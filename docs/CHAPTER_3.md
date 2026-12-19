@@ -63,7 +63,7 @@ Perkiraan untuk pemain pertama kali:
 - Dialog dan momen tenang sekitar 9 menit.
 - Total sekitar 24 menit.
 
-Angka ini harus diukur ulang setelah bab jadi. Jika kolom Main di bawah 15 menit, tambah isi D1 sampai D3. Jangan menambah HP musuh.
+Angka ini harus diukur ulang setelah bab jadi. Uji robot pertama menunjukkan versi awal jauh di bawah target; lihat [Skala naik](#skala-naik-revisi-19-desember-2026).
 
 Urutan D1, D2, dan D3 bebas. Air naik setelah rantai pertama, kedua, dan ketiga putus, apa pun urutannya. Akibatnya, rantai terakhir selalu dilawan di air paling tinggi, saat petir paling kuat.
 
@@ -98,6 +98,70 @@ Perwira loyalis penjaga pintu air. Ia memakai perisai dengan aturan yang sama se
 | 3 (HP 4–0) | Pintu dalam terbuka setengah. Arus mendorong pelan ke timur. | Bertarung di lantai basah dengan perisai patah. Serangan putar besar dengan lingkaran bahaya, seperti Varric. | Dash melawan arus, lalu serang. Status basah membuat petir +1 damage. |
 
 Setelah kalah, ia tidak mati. Ia terduduk di air, dan Kael membuka pintu luar lewat engkol di menara. Lonceng alarm Ironhold berbunyi, dan segmen F dimulai.
+
+## Skala naik (revisi 19 Desember 2026)
+
+Versi pertama Bab 3 sudah bisa dimainkan, tetapi pemain robot di `test/ironhold-playthrough.test.js` menamatkannya dalam sekitar 45 detik, dan Selingan 1 dalam sekitar 22 detik. Penyebabnya:
+- Musuh 2 HP mati oleh satu sambaran, dan Storm menyapu satu kelompok sekaligus.
+- Jarak antar-titik pendek.
+- Tiap lokasi hanya berisi satu atau dua dorongan musuh.
+
+Keputusan pemilik: musuh biasa tetap 2 HP. Durasi ditambah lewat musuh jenis baru, gelombang yang lebih padat, dan tugas bertahan. Bagian ini menggantikan komposisi di "Musuh baru" dan menambah tugas di tiap lokasi. Alur cerita, dialog, dan urutan tahap tidak berubah.
+
+### Patokan waktu
+
+Robot bergerak dan membidik sempurna, jadi waktunya bukan waktu manusia. Sampai pemilik selesai mengukur, patokan sementaranya adalah **robot minimal 4 menit untuk Bab 3**, kira-kira setara 15 menit pemain pertama kali. Setelah pemilik main, rasio robot ke manusia diganti dengan angka nyata dan target robot disesuaikan.
+
+### Tiga musuh baru
+
+Ketiganya memakai warna Royal Guard. Masing-masing memaksa cara lawan yang berbeda, jadi Storm tidak lagi menyelesaikan semua masalah.
+
+| Musuh | HP | Perilaku | Cara melawan |
+| --- | --- | --- | --- |
+| Tarshield | 3 | Perisai besar berlapis ter. Dari depan, pedang dan petir tertahan; petir hanya memercik. Berjalan pelan. Hantaman perisai dengan ancang-ancang 0,8 detik mendorong Kael 60 unit. | Serang dari belakang. Q (Thunder Strike) membuat perisainya terlempar ke samping selama 2 detik. Parry hantaman membuatnya terhuyung 1,5 detik. |
+| Rodbearer | 2 | Menancapkan batang besi selama 1,2 detik. Batang yang berdiri menarik semua petir Kael (Q, E, R) dalam radius 150: sambaran mengenai batang, bukan musuh. Kalau Rodbearer masih hidup, ia menancapkan batang baru 6 detik setelah batang lama hilang. | Bunuh Rodbearer dengan pedang. Batang punya 3 HP dari pedang. Setelah menyerap tiga sambaran, batang melepas muatan sekali dengan aturan logam (radius 90, damage 2), jadi pemain bisa memancing musuh mendekat lalu meledakkannya. |
+| Crossbowman | 2 | Berdiri di tempat tinggi (loteng, gantry, geladak kapal) yang hanya bisa dicapai lewat tangga. Menembak tiap 3 detik dengan garis peringatan di tanah 0,7 detik sebelumnya, seperti tanda panah di Bab 1. | Naik tangga lalu pukul, atau E dari bawah kalau tidak ada batang Rodbearer di dekatnya. Garis peringatannya bisa dihindari dengan dash. |
+
+Aturan bersama:
+- Tidak ada meteran HUD baru. Kemunculan pertama tiap musuh baru memberi satu notifikasi singkat: `Tar turns the lightning.`, `The rod drinks the lightning.`, dan `Crossbows on the gantry.`
+- Wet status tetap berlaku. Tarshield yang basah tetap kebal petir dari depan.
+- Guard Sergeant tetap seperti sebelumnya.
+
+### Tugas di tiap lokasi rantai
+
+Rantai tidak lagi putus hanya dengan satu Q. Tiap lokasi punya tugas pendek, dan musuh datang selama tugas itu berjalan. Tidak ada batas waktu yang bisa membuat gagal: kalau Kael mati, ia kembali ke checkpoint dan tugas yang sudah selesai tetap selesai.
+
+| Lokasi | Tugas | Gelombang musuh |
+| --- | --- | --- |
+| A, jalan batu (dua kali lebih panjang) | Pos tol di tengah jalan: buka palang dengan engkol, tahan `F` 3 detik dua kali. | Patroli 1: 3 loyalis. Patroli 2: 2 loyalis dan 1 Tarshield (pengenalan). Pos tol: 2 Crossbowman di atas pos dan 3 loyalis. |
+| D1, gudang | Buka pintu air kecil di halaman (bertahan 20 detik di lingkaran seperti lonceng Bab 1) supaya halaman banjir dan sambaran menjalar ke jangkar rantai. Lalu sambar genangannya. | 1: 3 loyalis dan 1 Netter. 2: 2 Tarshield, 1 Netter, dan 1 Rodbearer (pengenalan). 3: 2 Crossbowman di loteng, dengan tangga di sisi barat. |
+| D2, lapangan derek | Putar derek supaya kaitnya tergantung di atas rantai (tahan `F` di dua engkol), lalu naik gantry dan sambar rantai derek. Kejutan listrik derek tetap terjadi sekali, berapa pun tinggi airnya. | 1: 4 loyalis dan 2 Hookman. Susulan setelah sambaran derek: 3 loyalis dan 1 Tarshield. 3: 2 Rodbearer dan 2 Crossbowman di gantry. |
+| D3, dermaga timur | Rantai terkait ke kapal tambat. Turunkan papan titian (tahan `F` 3 detik), naik geladak, lalu putus rantai di sana. | 1: Guard Sergeant, 2 Tarshield, dan 2 loyalis. 2: 2 Crossbowman di geladak dan 1 Rodbearer di dermaga. |
+
+### Boss dan lari pulang
+
+- **The Lockkeeper:** HP tetap 14 dan perpindahan fase tetap di HP 9 dan 4. Fase 1 ditambah 1 Rodbearer di jalan setapak, yang harus dibunuh dulu supaya petir mengenai boss. Fase 2 ditambah 2 Crossbowman di rim kolam.
+- **Lari pulang (F):** empat kelompok, bukan tiga. Satu kelompok berisi 1 Tarshield, satu kelompok berisi 2 Crossbowman di atap gudang, dan dua kelompok lain seperti sebelumnya. Jalur pulang melewati gudang yang sudah banjir, bukan jalan lurus.
+
+### Peta
+
+- Jalan batu dua kali lebih panjang, dengan pos tol di tengah.
+- Pelabuhan bawah sekitar 1,5 kali lebih luas, supaya ketiga lokasi rantai terasa sebagai tempat yang berbeda.
+- Gudang punya loteng, gantry derek punya dua tangga, dan kapal tambat di dermaga timur bisa dinaiki.
+- Panah emas tetap menunjuk tujuan berikutnya.
+
+### Selingan 1
+
+Selingan tetap jeda santai, dengan target sekitar 3 menit main. Jalan kota diperpanjang menjadi tiga gang dengan bayangan, dan tiap gang berisi satu patroli. Patrolinya tetap paling banyak empat, jadi roti tidak pernah habis. Tambah satu momen kerumunan di persimpangan pasar: Odile harus menunggu barisan pasukan lewat. Tidak ada aturan gagal baru.
+
+### Urutan pengerjaan skala naik
+
+1. Agy memperbaiki 5 bug dari uji robot pertama, yang ditandai `todo` di `test/ironhold-playthrough.test.js`.
+2. Agy membuat Tarshield, Rodbearer, dan Crossbowman di `src/harbor.js` beserta tes unitnya.
+3. Kiro menggambar ketiga musuh dan bangunan tambahan (pos tol, loteng, tangga, kapal tambat, papan titian).
+4. Agy memperluas peta dan menambah tugas lokasi di `src/ironhold.js`, lalu memperbarui pemain robot.
+5. Robot harus mencapai minimal 4 menit. Kalau belum, tambah gelombang di D1 sampai D3, bukan HP.
+6. Pemilik main dan mengukur waktu.
 
 ## Naskah dialog
 
