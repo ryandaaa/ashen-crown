@@ -12,6 +12,8 @@ import {
   syncLockkeeperPhase,
   dropPlatform,
   PLATFORM_DROP_DAMAGE,
+  PHASE2_HP,
+  PHASE3_HP,
 } from './lockkeeper.js'
 
 const ISO = 1.55
@@ -56,7 +58,7 @@ export const CRANE_GANTRY = Object.freeze([
   { x: 656, y: 64 },
   { x: 826, y: 149 },
 ])
-export const LOCK_DOOR = { x: 1562, y: -105 }
+export const LOCK_DOOR = Object.freeze({ x: 1642, y: -65 })
 export const LOCK_CENTER = { x: 1960, y: 0 }
 export const LOCK_TOWER = { x: 2384, y: -52 }
 export const LOCK_WINCH = { x: 2340, y: 0 }
@@ -632,7 +634,7 @@ export class IronholdGame extends Game {
     if (this.stage === 'chains') {
       this.warehouseWave = 0
       this.craneSpawned = false
-      this.craneFollowupSpawned = false
+      this.craneFollowupSpawned = !!this.craneMetal?.used
       this.eastSpawned = false
     }
     if (this.stage === 'lock') {
@@ -708,14 +710,16 @@ export class IronholdGame extends Game {
         const ty = ev.ty ?? ev.y
         const reach = ev.type === 'storm' ? this.weather.stormRadius : ev.type === 'thunder' ? 175 : ev.type === 'bolt' ? 180 : 88
 
-        // Lock chains in lower harbour
-        for (const site of CHAIN_SITES) {
-          if (this.chainsCut.includes(site.id)) continue
-          const d = Math.min(
-            Math.hypot(site.x - ev.x, (site.y - ev.y) * ISO),
-            Math.hypot(site.x - tx, (site.y - ty) * ISO),
-          )
-          if (d <= reach) this.hitChain(site.id, isLightning ? 3 : 1, isLightning, events)
+        // Lock chains in lower harbour (only cuttable after Ilse starts the chains stage)
+        if (this.stage === 'chains') {
+          for (const site of CHAIN_SITES) {
+            if (this.chainsCut.includes(site.id)) continue
+            const d = Math.min(
+              Math.hypot(site.x - ev.x, (site.y - ev.y) * ISO),
+              Math.hypot(site.x - tx, (site.y - ty) * ISO),
+            )
+            if (d <= reach) this.hitChain(site.id, isLightning ? 3 : 1, isLightning, events)
+          }
         }
 
         // Phase 2 platform chains inside sea-lock chamber (Q or E, and also R)
@@ -768,9 +772,15 @@ export class IronholdGame extends Game {
       if (!passed) return
       damage = passed
       knock = 0
+      // Prevent a single heavy hit from skipping phase 2 (flood + platform + dialogue).
+      if ((e.phase ?? 1) === 1 && e.hp - damage <= PHASE3_HP) {
+        if (e.hp > PHASE2_HP) damage = e.hp - PHASE2_HP
+        else if (e.hp > PHASE3_HP + 1) damage = e.hp - (PHASE3_HP + 1)
+        else damage = 0
+      }
     }
     const wasAlive = e.hp > 0
-    super._hitEnemy(e, damage, knock, dir, events, meta)
+    if (damage > 0) super._hitEnemy(e, damage, knock, dir, events, meta)
 
     if (e.sergeant && wasAlive && e.hp <= 0 && !this.sergeantDefeatDone) {
       this.sergeantDefeatDone = true
@@ -798,7 +808,13 @@ export class IronholdGame extends Game {
   }
 
   _spawnPatrol(coords) {
-    for (const [x, y] of coords) this._spawnEnemy(x, y)
+    const spawned = []
+    for (const [x, y] of coords) {
+      const before = this.enemies.length
+      this._spawnEnemy(x, y)
+      if (this.enemies.length > before) spawned.push(this.enemies.at(-1))
+    }
+    return spawned
   }
 
   _spawnRunGroups() {
@@ -890,17 +906,19 @@ export class IronholdGame extends Game {
       // D1: Warehouse (north)
       if (this.warehouseWave === 0 && p.x > 580 && p.y < -165) {
         this.warehouseWave = 1
-        this._spawnPatrol([
+        const w1 = this._spawnPatrol([
           [735, -340],
-          [770, -295],
+          [795, -330],
           [855, -335],
         ])
+        for (const e of w1) e.warehouseWave = 1
         const n = createNetter(895, -285)
+        n.warehouseWave = 1
         this.enemies.push(n)
         this._meta(n)
       } else if (
         this.warehouseWave === 1 &&
-        !this.enemies.some((e) => e.y < -160)
+        !this.enemies.some((e) => e.warehouseWave === 1 && !this._meta(e).dead)
       ) {
         this.warehouseWave = 2
         this._spawnPatrol([
@@ -928,7 +946,7 @@ export class IronholdGame extends Game {
         this._meta(h2)
       }
       // Follow-up wave when crane chain metal is spent
-      if (this.craneMetal?.used && !this.craneFollowupSpawned) {
+      if (this.craneMetal?.used && !this.craneFollowupSpawned && p.x > 580 && p.y > 105) {
         this.craneFollowupSpawned = true
         this._spawnPatrol([
           [735, 235],

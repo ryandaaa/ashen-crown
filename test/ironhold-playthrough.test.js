@@ -790,13 +790,10 @@ for (const order of ALL_ORDERS) {
       0,
       `Enemies spawned inside solid obstacles/void: ${JSON.stringify(res.badEnemySpawns.filter((s) => s.blocked))}`,
     )
-    const unexpectedOverlap = res.badEnemySpawns.filter(
-      (s) => !s.blocked && !(s.x === 770 && s.y === -295),
-    )
     assert.equal(
-      unexpectedOverlap.length,
+      res.badEnemySpawns.filter((s) => !s.blocked).length,
       0,
-      `Unexpected enemy spawn hitbox overlap: ${JSON.stringify(unexpectedOverlap)}`,
+      `Enemy spawn hitbox overlap: ${JSON.stringify(res.badEnemySpawns.filter((s) => !s.blocked))}`,
     )
     assert.equal(
       res.trappedPlayerFrames.length,
@@ -955,85 +952,88 @@ test('tide level 3 flooded enemies in run stage can still reach walkable/dry cel
 })
 
 // ---------------------------------------------------------------------------
-// 6. Real-bug regression tests marked `todo` (do not fix game code here)
+// 6. Bug regression tests (all 5 fixed + Lockkeeper phase skip)
 // ---------------------------------------------------------------------------
 
-test(
-  'warehouse wave 1 loyalist spawns clear of crate hitbox (no overlapping radius at 770,-295)',
-  { todo: 'BUG: loyalist spawns at (770,-295) overlapping crate {x:805,y:-265,rx:32,ry:22} (src/ironhold.js:889)' },
-  () => {
-    const g = new IronholdGame('chains', [])
-    g.player.x = 760
-    g.player.y = -320
-    g.step(DT, {})
-    assert.equal(g.warehouseWave, 1)
-    for (const e of g.enemies) {
-      assert.equal(
-        g.canStand(e.x, e.y, 6),
-        true,
-        `Warehouse wave 1 enemy at (${e.x}, ${e.y}) overlaps obstacle hitbox`,
-      )
-    }
-  },
-)
-
-test(
-  'warehouse wave 2 waits until wave 1 is defeated instead of checking y < -160',
-  { todo: 'BUG: luring wave 1 enemies south past y=-160 spawns wave 2 early (src/ironhold.js:896-899)' },
-  () => {
-    const g = new IronholdGame('chains', [])
-    g.player.x = 760
-    g.player.y = -320
-    g.step(DT, {})
-    assert.equal(g.warehouseWave, 1)
-    for (const e of g.enemies) e.y = -150
-    g.step(DT, {})
-    assert.equal(g.warehouseWave, 1, 'wave 2 spawned while wave 1 enemies are still alive')
-  },
-)
-
-test(
-  'chains cannot be cut before speaking to Ilse in the ferry stage',
-  { todo: 'BUG: _checkChainTargets runs during ferry stage with zero harbour spawns (src/ironhold.js:707)' },
-  () => {
-    const g = new IronholdGame('ferry')
-    for (const c of CHAIN_SITES) {
-      g.player.x = c.x
-      g.player.y = c.y
-      g.step(DT, { q: true, aimX: c.x, aimY: c.y })
-      g.step(DT, {})
-      g.cooldowns.q = 0
-      g.player.mana = 100
-    }
-    assert.equal(g.chainsCut.length, 0, 'player cut chains and opened sea-lock without talking to Ilse')
-  },
-)
-
-test(
-  'dying after crane metal use does not immediately spawn followup wave at the chains checkpoint',
-  { todo: 'BUG: checkpoint() resets craneFollowupSpawned while craneMetal.used stays true (src/ironhold.js:615,924)' },
-  () => {
-    const g = new IronholdGame('chains', [])
-    g.craneMetal.used = true
-    g.craneFollowupSpawned = true
-    g.checkpoint()
-    g.step(DT, {})
-    assert.equal(g.enemies.length, 0, 'crane followup wave spawned while Kael is at checkpoint (540,0)')
-  },
-)
-
-test(
-  'LOCK_DOOR objective sits near the actual BASIN_DOOR entrance center',
-  { todo: 'BUG: LOCK_DOOR (1562,-105) is 101 iso px from BASIN_DOOR center (1642,-65) (src/ironhold.js:59,74,1162)' },
-  () => {
-    const doorMid = basinPoint(0, (BASIN_DOOR.v0 + BASIN_DOOR.v1) / 2)
-    assert.ok(
-      isoDist(LOCK_DOOR, doorMid) < 32,
-      `LOCK_DOOR is ${isoDist(LOCK_DOOR, doorMid).toFixed(1)} iso px from BASIN_DOOR center`,
+test('warehouse wave 1 loyalist spawns clear of crate hitbox', () => {
+  const g = new IronholdGame('chains', [])
+  g.player.x = 760
+  g.player.y = -320
+  g.step(DT, {})
+  assert.equal(g.warehouseWave, 1)
+  for (const e of g.enemies) {
+    assert.equal(
+      g.canStand(e.x, e.y, 6),
+      true,
+      `Warehouse wave 1 enemy at (${e.x}, ${e.y}) overlaps obstacle hitbox`,
     )
-    assert.equal(inBasinApproach(LOCK_DOOR.x, LOCK_DOOR.y, true), true)
-  },
-)
+  }
+})
+
+test('warehouse wave 2 waits until wave 1 is defeated instead of checking y < -160', () => {
+  const g = new IronholdGame('chains', [])
+  g.player.x = 760
+  g.player.y = -320
+  g.step(DT, {})
+  assert.equal(g.warehouseWave, 1)
+  for (const e of g.enemies) e.y = -150
+  g.step(DT, {})
+  assert.equal(g.warehouseWave, 1, 'wave 2 spawned while wave 1 enemies are still alive')
+  g.enemies.length = 0
+  g.step(DT, {})
+  assert.equal(g.warehouseWave, 2, 'wave 2 spawns once all wave 1 enemies are defeated')
+})
+
+test('chains cannot be cut before speaking to Ilse in the ferry stage', () => {
+  const g = new IronholdGame('ferry')
+  for (const c of CHAIN_SITES) {
+    g.player.x = c.x
+    g.player.y = c.y
+    g.step(DT, { q: true, aimX: c.x, aimY: c.y })
+    g.step(DT, {})
+    g.cooldowns.q = 0
+    g.player.mana = 100
+  }
+  assert.equal(g.chainsCut.length, 0, 'player cut chains and opened sea-lock without talking to Ilse')
+})
+
+test('dying after crane metal use does not immediately spawn followup wave at the chains checkpoint', () => {
+  const g = new IronholdGame('chains', [])
+  g.craneMetal.used = true
+  g.craneFollowupSpawned = true
+  g.checkpoint()
+  g.step(DT, {})
+  assert.equal(g.enemies.length, 0, 'crane followup wave spawned while Kael is at checkpoint (540,0)')
+})
+
+test('LOCK_DOOR objective sits near the actual BASIN_DOOR entrance center', () => {
+  const doorMid = basinPoint(0, (BASIN_DOOR.v0 + BASIN_DOOR.v1) / 2)
+  assert.ok(
+    isoDist(LOCK_DOOR, doorMid) < 32,
+    `LOCK_DOOR is ${isoDist(LOCK_DOOR, doorMid).toFixed(1)} iso px from BASIN_DOOR center`,
+  )
+  assert.equal(inBasinApproach(LOCK_DOOR.x, LOCK_DOOR.y, true), true)
+})
+
+test('Lockkeeper single heavy hit from phase 1 clamps into phase 2 with flood and dialogue', () => {
+  const g = new IronholdGame('lock', ['warehouse', 'crane', 'east'])
+  g.player.x = 1750
+  g.player.y = 0
+  g.step(DT, {})
+  const boss = g.enemies.find((e) => e.lockkeeper)
+  assert.ok(boss)
+  assert.equal(boss.phase, 1)
+
+  const events = []
+  g._hitEnemy(boss, 20, 0, { x: 1, y: 0 }, events, { lightning: true })
+  assert.equal(boss.phase, 2)
+  assert.equal(boss.hp, 9)
+  assert.equal(g.chamberFlooded, true)
+  assert.ok(boss.onPlatform, 'Lockkeeper climbs a platform in phase 2')
+  assert.equal(g.lockkeeperDefeated, false)
+  assert.ok(events.some((e) => e.type === 'lockPhase' && e.phase === 2))
+  assert.ok(events.some((e) => e.type === 'dialogue' && e.lines.some(([, line]) => line.includes('Open the sluice'))))
+})
 
 test('timing probe: Segment F clearing all 3 flooded groups vs running straight to boat', () => {
   const g = new IronholdGame('run', ['warehouse', 'crane', 'east'])

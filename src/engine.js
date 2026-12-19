@@ -11,7 +11,18 @@ import {
   isSky,
   lerpWeather,
 } from './weather.js'
-import { NET_SLOW_MULT, drySteer, harborHit, updateHarborEnemy } from './harbor.js'
+import {
+  NET_SLOW_MULT,
+  ROD_PULL_RADIUS,
+  absorbRodStrike,
+  drySteer,
+  findAttractingRod,
+  harborHit,
+  hitRod,
+  isHarborEnemy,
+  samePerch,
+  updateHarborEnemy,
+} from './harbor.js'
 
 const MAX_HP = 100
 const MAX_MANA = 100
@@ -165,6 +176,7 @@ export class Game {
       netted: 0,
     }
     this.enemies = []
+    this.rods = []
     this.cooldowns = { q: 0, e: 0, r: 0, space: 0 }
     this.kills = 0
     this.wave = 0
@@ -258,6 +270,9 @@ export class Game {
         const dmg = this._lightningDamage(e, metal.damage)
         this._hitEnemy(e, dmg, BOLT_KNOCK, unit(sx - metal.x, sy - metal.y), events, {
           lightning: true,
+          source: 'metal',
+          originX: metal.x,
+          originY: metal.y,
         })
         if (body && e.hp < beforeHp) seeds.push({ x: sx, y: sy, body, base: metal.damage })
       }
@@ -282,6 +297,9 @@ export class Game {
         })
         this._hitEnemy(o, dmg, BOLT_KNOCK, unit(o.x - seed.x, o.y - seed.y), events, {
           lightning: true,
+          source: 'conduct',
+          originX: seed.x,
+          originY: seed.y,
         })
       }
     }
@@ -498,13 +516,25 @@ export class Game {
 
     for (const e of this.enemies) {
       if (this._meta(e).dead) continue
+      if (!samePerch(p, e)) continue
       if (isoDist(p.x, p.y, e.x, e.y) > reach) continue
       const to = { x: e.x - p.x, y: e.y - p.y }
       if (angleBetween(dir, to) > arc) continue
       this._hitEnemy(e, MELEE_DAMAGE, knock, unit(to.x, to.y), events, {
         lightning: false,
         combo: s.combo,
+        originX: p.x,
+        originY: p.y,
       })
+      p.mana = Math.min(MAX_MANA, p.mana + MANA_PER_HIT)
+    }
+
+    for (const rod of [...this.rods]) {
+      if (!rod.active) continue
+      if (isoDist(p.x, p.y, rod.x, rod.y) > reach) continue
+      const to = { x: rod.x - p.x, y: rod.y - p.y }
+      if (angleBetween(dir, to) > arc) continue
+      hitRod(this, rod, MELEE_DAMAGE, events)
       p.mana = Math.min(MAX_MANA, p.mana + MANA_PER_HIT)
     }
   }
@@ -520,6 +550,36 @@ export class Game {
     const dir = this._meleeDir(aimDir)
     setFacing(p, dir)
     p.attack = SWING_TIME
+
+    // An active iron rod within 150 (or inside the cone) pulls the entire strike.
+    const coneEnemies = this.enemies.filter(
+      (e) =>
+        !this._meta(e).dead &&
+        isoDist(p.x, p.y, e.x, e.y) <= THUNDER_RANGE &&
+        angleBetween(dir, { x: e.x - p.x, y: e.y - p.y }) <= THUNDER_HALF_ARC,
+    )
+    let rod = findAttractingRod(this, p.x, p.y, ROD_PULL_RADIUS)
+    if (!rod) {
+      for (const e of coneEnemies) {
+        rod = findAttractingRod(this, e.x, e.y, ROD_PULL_RADIUS)
+        if (rod) break
+      }
+    }
+    if (!rod) {
+      rod =
+        this.rods.find(
+          (r) =>
+            r.active &&
+            isoDist(p.x, p.y, r.x, r.y) <= THUNDER_RANGE &&
+            angleBetween(dir, { x: r.x - p.x, y: r.y - p.y }) <= THUNDER_HALF_ARC,
+        ) || null
+    }
+    if (rod) {
+      events.push({ type: 'thunder', x: p.x, y: p.y, tx: rod.x, ty: rod.y, rod: true })
+      absorbRodStrike(this, rod, events, 'thunder')
+      return
+    }
+
     events.push({
       type: 'thunder',
       x: p.x,
@@ -529,17 +589,17 @@ export class Game {
     })
 
     const directHits = []
-    for (const e of this.enemies) {
-      if (this._meta(e).dead) continue
-      if (isoDist(p.x, p.y, e.x, e.y) > THUNDER_RANGE) continue
+    for (const e of coneEnemies) {
       const to = { x: e.x - p.x, y: e.y - p.y }
-      if (angleBetween(dir, to) > THUNDER_HALF_ARC) continue
       const sx = e.x
       const sy = e.y
       const body = this.tide ? this.tide.bodyAt(sx, sy) : null
       const beforeHp = e.hp
       this._hitEnemy(e, this._lightningDamage(e, THUNDER_DAMAGE), THUNDER_KNOCK, unit(to.x, to.y), events, {
         lightning: true,
+        source: 'thunder',
+        originX: p.x,
+        originY: p.y,
       })
       directHits.push({ enemy: e, x: sx, y: sy, body, base: THUNDER_DAMAGE, dealt: e.hp < beforeHp })
     }
@@ -563,10 +623,27 @@ export class Game {
     const cd = this.cooldowns
     if (cd.e > 0 || p.mana < BOLT_COST) return
     const first = this._nearestEnemy(p.x, p.y, BOLT_RANGE, null)
-    const firstMetal = !first && this.tide ? this._nearestMetal(p.x, p.y, BOLT_RANGE) : null
-    if (!first && !firstMetal) return
+    const firstRod =
+      (first && (findAttractingRod(this, first.x, first.y, ROD_PULL_RADIUS) || findAttractingRod(this, p.x, p.y, ROD_PULL_RADIUS))) ||
+      (!first ? findAttractingRod(this, p.x, p.y, BOLT_RANGE) : null)
+    const firstMetal = !first && !firstRod && this.tide ? this._nearestMetal(p.x, p.y, BOLT_RANGE) : null
+    if (!first && !firstRod && !firstMetal) return
     p.mana -= BOLT_COST
     cd.e = BOLT_COOLDOWN * cooldownMultiplier(this.weather, 'e')
+
+    if (firstRod) {
+      events.push({
+        type: 'bolt',
+        x: p.x,
+        y: p.y,
+        tx: firstRod.x,
+        ty: firstRod.y,
+        amount: BOLT_DAMAGE,
+        rod: true,
+      })
+      absorbRodStrike(this, firstRod, events, 'bolt')
+      return
+    }
 
     if (!first && firstMetal) {
       events.push({
@@ -600,7 +677,7 @@ export class Game {
         BOLT_KNOCK,
         unit(tx - from.x, ty - from.y),
         events,
-        { lightning: true },
+        { lightning: true, source: 'bolt', originX: from.x, originY: from.y },
       )
       directHits.push({ enemy: target, x: tx, y: ty, body, base: BOLT_DAMAGE, dealt: target.hp < beforeHp })
       if (this.tide) {
@@ -651,6 +728,14 @@ export class Game {
 
     p.mana -= stormCost
     cd.r = STORM_COOLDOWN * cooldownMultiplier(this.weather, 'r')
+
+    const rod = findAttractingRod(this, cx, cy, ROD_PULL_RADIUS)
+    if (rod) {
+      events.push({ type: 'storm', x: rod.x, y: rod.y, amount: STORM_DAMAGE, rod: true })
+      absorbRodStrike(this, rod, events, 'storm')
+      return
+    }
+
     events.push({ type: 'storm', x: cx, y: cy, amount: STORM_DAMAGE })
 
     const directHits = []
@@ -667,7 +752,7 @@ export class Game {
         STORM_KNOCK,
         unit(sx - cx, sy - cy),
         events,
-        { lightning: true },
+        { lightning: true, source: 'storm', originX: p.x, originY: p.y },
       )
       directHits.push({ enemy: e, x: sx, y: sy, body, base: STORM_DAMAGE, dealt: e.hp < beforeHp })
     }
@@ -687,7 +772,7 @@ export class Game {
   _hitEnemy(e, damage, knock, dir, events, meta) {
     const m = this._meta(e)
     if (m.dead) return
-    if (e.sergeant || e.netter || e.hookman) {
+    if (isHarborEnemy(e)) {
       damage = harborHit(this, e, damage, events, meta)
       if (!damage) return
     }
@@ -744,6 +829,7 @@ export class Game {
     // Enemies vanish without death events. An unfinished encounter restarts
     // when the player returns to the east side. A cleared one stays cleared.
     this.enemies.length = 0
+    this.rods.length = 0
     if (this.wave === 1 || this.wave === 2) this.wave = 0
     events.push({ type: 'respawn', x: 0, y: 0 })
   }
