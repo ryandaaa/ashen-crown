@@ -337,12 +337,6 @@ def make_causeway():
         + [lambda u, v: weed(u, v, 51), lambda u, v: shells(u, v, 52), lambda u, v: mud(u, v, 53), lambda u, v: mud(u, v, 54)]
     )
 
-    # row 3, timber deck and dark wet slabs (ferry terrace, harbour yard)
-    rows.append(
-        [lambda u, v, s=s: plank(u, v, s) for s in (61, 62, 63, 64)]
-        + [lambda u, v, s=s: cobble(u, v, s, wet=1.0, slab=True) for s in (71, 72, 73, 74)]
-    )
-
     def edge(side, seed):
         def fn(u, v):
             dd = edge_dist(u, v, side)
@@ -373,10 +367,40 @@ def make_causeway():
 
         return fn
 
+    SIDES = ("ne", "se", "sw", "nw")
     rows.append(
-        [edge(s, 61 + i) for i, s in enumerate(("ne", "se", "sw", "nw"))]
+        [edge(s, 61 + i) for i, s in enumerate(SIDES)]
         + [corner(0, 0, 71), corner(32, 0, 72), corner(32, 32, 73), corner(0, 32, 74)]
     )
+
+    # row 3, timber deck and dark wet slabs (ferry terrace, harbour yard)
+    rows.append(
+        [lambda u, v, s=s: plank(u, v, s) for s in (61, 62, 63, 64)]
+        + [lambda u, v, s=s: cobble(u, v, s, wet=1.0, slab=True) for s in (71, 72, 73, 74)]
+    )
+
+    # rows 4 and 5, the cobble-to-sand edge for any set of sides. Cell index mask - 1 where
+    # mask = ne 1 + se 2 + sw 4 + nw 8, so a cell that borders sand on several sides is one tile.
+    def multi_edge(mask):
+        fns = [edge(SIDES[i], 61 + i) for i in range(4) if mask & (1 << i)]
+
+        def fn(u, v):
+            base = cobble(u, v, 11, wet=0.3)
+            best, rank = base, 9
+            for f in fns:
+                c = f(u, v)
+                if c == base:
+                    continue
+                k = 0 if c == sand(u, v, 41) else (1 if c in (S[1], M[1]) else 2)
+                if k < rank:
+                    best, rank = c, k
+            return best
+
+        return fn
+
+    masks = [multi_edge(m) for m in range(1, 16)] + [lambda u, v: cobble(u, v, 11, wet=0.3)]
+    rows.append(masks[:8])
+    rows.append(masks[8:])
     sheet = tile("causeway", rows)
     global im, d
     im = sheet

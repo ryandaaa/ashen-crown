@@ -23,6 +23,8 @@ import {
   NOTICE_BOARD,
   WALL_NAMES,
   basinPoint,
+  isoCells,
+  isoOutline,
 } from './ironhold.js'
 
 const TAU = Math.PI * 2
@@ -126,75 +128,70 @@ export function makeIronholdArt(imgs, shade) {
   if (!have) return null
 
   // ---------------------------------------------------------------- patterns
+  const picks = {}
+  const mk = (name, list, seed) => {
+    picks[name] = weighted(list, seed)
+    return latticeTile(sheet, picks[name])
+  }
   const tilesets = {
-    cobble: latticeTile(
-      sheet,
-      weighted(
-        [
-          [[0, 0], 3],
-          [[1, 0], 3],
-          [[2, 0], 3],
-          [[3, 0], 3],
-          [[6, 0], 2],
-          [[7, 0], 1],
-        ],
-        11,
-      ),
+    cobble: mk(
+      'cobble',
+      [
+        [[0, 0], 3],
+        [[1, 0], 3],
+        [[2, 0], 3],
+        [[3, 0], 3],
+        [[6, 0], 2],
+        [[7, 0], 1],
+      ],
+      11,
     ),
-    slab: latticeTile(
-      sheet,
-      weighted(
-        [
-          [[4, 0], 3],
-          [[5, 0], 3],
-          [[0, 0], 2],
-          [[1, 0], 2],
-          [[6, 0], 1],
-        ],
-        12,
-      ),
+    slab: mk(
+      'slab',
+      [
+        [[4, 0], 3],
+        [[5, 0], 3],
+        [[0, 0], 2],
+        [[1, 0], 2],
+        [[6, 0], 1],
+      ],
+      12,
     ),
-    yard: latticeTile(
-      sheet,
-      weighted(
-        [
-          [[4, 3], 3],
-          [[5, 3], 3],
-          [[6, 3], 3],
-          [[7, 3], 3],
-          [[6, 0], 2],
-          [[7, 0], 1],
-        ],
-        13,
-      ),
+    yard: mk(
+      'yard',
+      [
+        [[4, 3], 3],
+        [[5, 3], 3],
+        [[6, 3], 3],
+        [[7, 3], 3],
+        [[6, 0], 2],
+        [[7, 0], 1],
+      ],
+      13,
     ),
-    sand: latticeTile(
-      sheet,
-      weighted(
-        [
-          [[0, 1], 3],
-          [[1, 1], 3],
-          [[2, 1], 3],
-          [[3, 1], 3],
-          [[4, 1], 1],
-          [[5, 1], 1],
-          [[6, 1], 1],
-          [[7, 1], 1],
-        ],
-        14,
-      ),
+    sand: mk(
+      'sand',
+      [
+        [[0, 1], 3],
+        [[1, 1], 3],
+        [[2, 1], 3],
+        [[3, 1], 3],
+        [[4, 1], 1],
+        [[5, 1], 1],
+        [[6, 1], 1],
+        [[7, 1], 1],
+      ],
+      14,
     ),
-    plank: latticeTile(
-      sheet,
-      weighted(
-        [
-          [[0, 3], 1],
-          [[1, 3], 1],
-          [[2, 3], 1],
-          [[3, 3], 1],
-        ],
-        15,
-      ),
+    plank: mk(
+      'plank',
+      [
+        [[0, 3], 1],
+        [[1, 3], 1],
+        [[2, 3], 1],
+        [[3, 3], 1],
+      ],
+      15,
     ),
   }
   const water = [] // water[row][frame]: row 0 ankle, 1 knee, 2 waist
@@ -287,7 +284,7 @@ export function makeIronholdArt(imgs, shade) {
     // the damp climbing from the water, slime, and a dark foot where it meets the bay
     for (let x = x0; x < x1; x += 2) {
       for (let yy = y + 14; yy < y + h; yy += 2) {
-        if (rnd(x, yy, 3) > (yy - y - 14) / (h - 14) * 1.1 + 0.2) {
+        if (rnd(x, yy, 3) > ((yy - y - 14) / (h - 14)) * 1.1 + 0.2) {
           g.fillStyle = P.s[0]
           g.fillRect(x, yy, 1, 1)
         }
@@ -304,25 +301,78 @@ export function makeIronholdArt(imgs, shade) {
     g.restore()
   }
 
-  // Causeway: a sand shelf on both sides, the cobbled road on top.
-  const shelf = rectPts(-1330, -156, -330, 156)
-  fillPoly(shelf, patterns.sand)
-  g.save()
-  g.fillStyle = '#16142744'
-  g.fillRect(-1330, 120, 1000, 36)
-  g.fillRect(-1330, -156, 1000, 24)
-  g.restore()
-  edges(-1330, -156, -330, 156)
-  fillPoly(rectPts(-1230, -112, -360, 112), patterns.cobble)
-  edges(-1230, -112, -360, 112, { south: true, east: false })
-  // the road ends as a dressed step at the west end
-  g.fillStyle = P.s[1]
-  g.fillRect(-1236, -112, 6, 224)
+  // Whole diamonds drawn straight from the sheet, so an edge made of them follows the 2:1 lattice.
+  const cellPaint = (cells, name) => {
+    for (const [a, b] of cells) {
+      const [sx, sy] = picks[name](((a % 8) + 8) % 8, ((b % 8) + 8) % 8)
+      g.drawImage(sheet, sx, sy, 64, 32, a * 32, b * 16, 64, 32)
+    }
+  }
+  const cellKey = ([a, b]) => a * 8192 + b
 
-  // Harbour square
-  fillPoly(rectPts(-360, -235, 220, 235), patterns.slab)
-  edges(-360, -235, 220, 235, { east: false, west: false })
-  quayFace(-360, 220, 235)
+  // Causeway: a shelf of wet sand, the cobbled road on it. Where the road meets the sand each
+  // diamond takes the edge tile for the sides that touch sand (sheet rows 4 and 5).
+  const shelfCells = isoCells(-1298, -144, -330, 144)
+  const roadCells = isoCells(-1198, -96, -330, 96)
+  const shelfSet = new Set(shelfCells.map(cellKey))
+  const roadSet = new Set(roadCells.map(cellKey))
+  cellPaint(shelfCells, 'sand')
+  for (const [a, b] of roadCells) {
+    const sandy = (da, db) => {
+      const k = (a + da) * 8192 + b + db
+      return shelfSet.has(k) && !roadSet.has(k)
+    }
+    const mask = (sandy(1, -1) ? 1 : 0) | (sandy(1, 1) ? 2 : 0) | (sandy(-1, 1) ? 4 : 0) | (sandy(-1, -1) ? 8 : 0)
+    if (mask === 0) {
+      cellPaint([[a, b]], 'cobble')
+    } else {
+      const i = mask - 1
+      g.drawImage(sheet, (i % 8) * 64, (4 + (i >> 3)) * 32, 64, 32, a * 32, b * 16, 64, 32)
+    }
+  }
+  // The shore: the sand darkens as it goes under, and a foam line runs along the outline.
+  {
+    const shore = isoOutline(shelfCells)
+    g.save()
+    polyPath(g, shore)
+    g.clip()
+    g.lineJoin = 'miter'
+    g.lineWidth = 18
+    g.strokeStyle = '#0e1c2c55'
+    polyPath(g, shore)
+    g.stroke()
+    g.lineWidth = 8
+    g.strokeStyle = '#25506877'
+    polyPath(g, shore)
+    g.stroke()
+    g.restore()
+    g.lineWidth = 2
+    g.strokeStyle = '#93c6c9aa'
+    polyPath(g, shore)
+    g.stroke()
+    g.lineWidth = 1
+    g.strokeStyle = '#d4efec55'
+    g.translate(0, -1)
+    polyPath(g, shore)
+    g.stroke()
+    g.translate(0, 1)
+  }
+
+  // Harbour square. Its west end is a column of whole diamonds, so it meets the causeway on the lattice.
+  const squareWest = isoCells(-352, -219, -300, 219)
+  cellPaint(squareWest, 'slab')
+  {
+    const rim = isoOutline(squareWest)
+    g.save()
+    polyPath(g, rim)
+    g.strokeStyle = P.k
+    g.lineWidth = 2
+    g.stroke()
+    g.restore()
+  }
+  fillPoly(rectPts(-320, -235, 220, 235), patterns.slab)
+  edges(-320, -235, 220, 235, { east: false, west: false })
+  quayFace(-320, 220, 235)
 
   // Ferry terrace, timber boards on a stone footing
   fillPoly(rectPts(220, -220, 520, 225), patterns.plank)
@@ -410,7 +460,12 @@ export function makeIronholdArt(imgs, shade) {
   }
 
   // The basin floor: wet slabs on the iso diamond.
-  const floorPts = [basinPoint(0, 0), basinPoint(BASIN.size, 0), basinPoint(BASIN.size, BASIN.size), basinPoint(0, BASIN.size)]
+  const floorPts = [
+    basinPoint(0, 0),
+    basinPoint(BASIN.size, 0),
+    basinPoint(BASIN.size, BASIN.size),
+    basinPoint(0, BASIN.size),
+  ]
   fillPoly(floorPts, patterns.yard)
   // the wet dark of the floor under the walls
   g.save()
@@ -539,10 +594,21 @@ export function makeIronholdArt(imgs, shade) {
       const dy = b.y - BUILDING_CELL.ay
       const x0 = b.cell * BUILDING_CELL.w
       const key = buildingKey(b)
-      const behind =
-        p.y < key(p.x) && key(p.x) - p.y < 190 && p.x > b.x - b.a - 4 && p.x < b.x + b.b + 4
+      const behind = p.y < key(p.x) && key(p.x) - p.y < 190 && p.x > b.x - b.a - 4 && p.x < b.x + b.b + 4
       const alpha = fadeFor('b' + b.id, behind, dt)
-      shadowOf(list, b.y - 400, 'ironhold_buildings', x0, 0, BUILDING_CELL.w, BUILDING_CELL.h, b.x, b.y, BUILDING_CELL.ax, BUILDING_CELL.ay)
+      shadowOf(
+        list,
+        b.y - 400,
+        'ironhold_buildings',
+        x0,
+        0,
+        BUILDING_CELL.w,
+        BUILDING_CELL.h,
+        b.x,
+        b.y,
+        BUILDING_CELL.ax,
+        BUILDING_CELL.ay,
+      )
       pushStrips(list, view, bay, x0, 0, BUILDING_CELL.w, BUILDING_CELL.h, dx, dy, key, alpha, b.id)
       if (b.id === 'chalked' && imgs.narrative_chalk) {
         // Mira's mark, centred on the lit left face beside the door (no prompt, no comment)
@@ -638,7 +704,17 @@ export function makeIronholdArt(imgs, shade) {
         list.push({
           y: plat.y,
           draw(c) {
-            c.drawImage(imgs.ironhold_platform, frame * PLATFORM.w, 0, PLATFORM.w, PLATFORM.h, plat.x - PLATFORM.ax, plat.y - PLATFORM.ay, PLATFORM.w, PLATFORM.h)
+            c.drawImage(
+              imgs.ironhold_platform,
+              frame * PLATFORM.w,
+              0,
+              PLATFORM.w,
+              PLATFORM.h,
+              plat.x - PLATFORM.ax,
+              plat.y - PLATFORM.ay,
+              PLATFORM.w,
+              PLATFORM.h,
+            )
           },
         })
       }
@@ -649,7 +725,17 @@ export function makeIronholdArt(imgs, shade) {
       list.push({
         y: site.y,
         draw(c) {
-          c.drawImage(imgs.ironhold_chain, (cut ? 1 : 0) * CHAIN.w, 0, CHAIN.w, CHAIN.h, site.x - CHAIN.ax, site.y - CHAIN.ay, CHAIN.w, CHAIN.h)
+          c.drawImage(
+            imgs.ironhold_chain,
+            (cut ? 1 : 0) * CHAIN.w,
+            0,
+            CHAIN.w,
+            CHAIN.h,
+            site.x - CHAIN.ax,
+            site.y - CHAIN.ay,
+            CHAIN.w,
+            CHAIN.h,
+          )
         },
       })
     }
@@ -752,7 +838,17 @@ export function makeIronholdArt(imgs, shade) {
       list.push({
         y: BOAT_SPOT.y,
         draw(c) {
-          c.drawImage(imgs.ironhold_boat, frame * BOAT.w, 0, BOAT.w, BOAT.h, BOAT_SPOT.x - BOAT.ax, by - BOAT.ay, BOAT.w, BOAT.h)
+          c.drawImage(
+            imgs.ironhold_boat,
+            frame * BOAT.w,
+            0,
+            BOAT.w,
+            BOAT.h,
+            BOAT_SPOT.x - BOAT.ax,
+            by - BOAT.ay,
+            BOAT.w,
+            BOAT.h,
+          )
         },
       })
       if (game.stage === 'boat') {
@@ -850,7 +946,8 @@ export function makeIronholdArt(imgs, shade) {
       c.save()
       c.translate(0, -lift)
       polyPath(c, pts)
-      c.fillStyle = body.id === 'lock-chamber' ? '#1b3a5088' : row === 2 ? '#14293d99' : row === 1 ? '#1b3a5070' : '#255068'
+      c.fillStyle =
+        body.id === 'lock-chamber' ? '#1b3a5088' : row === 2 ? '#14293d99' : row === 1 ? '#1b3a5070' : '#255068'
       c.fill()
       c.fillStyle = waterPatterns[row][f]
       c.fill()

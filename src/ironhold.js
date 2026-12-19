@@ -3,7 +3,7 @@
 // interactions and verbatim English dialogue from docs/CHAPTER_3.md.
 
 import { Game } from './engine.js'
-import { Tide } from './tide.js'
+import { Tide, pointInPolygon } from './tide.js'
 import { createNetter, createHookman, createSergeant } from './harbor.js'
 import {
   createLockkeeper,
@@ -125,13 +125,8 @@ const rect = (x0, y0, x1, y1) => [
   { x: x0, y: y1 },
 ]
 
-// Water bodies are drawn as isometric shapes: ellipses with a 2:1 ratio for puddles, and
-// rectangles with 2:1 chamfered corners for the flooded harbour.
-const ellipse = (cx, cy, rx, ry, n = 24) =>
-  Array.from({ length: n }, (_, i) => ({
-    x: Math.round(cx + rx * Math.cos((i / n) * Math.PI * 2)),
-    y: Math.round(cy + ry * Math.sin((i / n) * Math.PI * 2)),
-  }))
+// Water bodies are made of whole lattice cells (see isoCells): rough blobs for puddles and the
+// flooded harbour as a chamfered rectangle that is stepped along the 2:1 lines.
 const chamfer = (x0, y0, x1, y1, cy) => [
   { x: x0 + 2 * cy, y: y0 },
   { x: x1 - 2 * cy, y: y0 },
@@ -143,18 +138,103 @@ const chamfer = (x0, y0, x1, y1, cy) => [
   { x: x0, y: y0 + cy },
 ]
 
+// The ground is a lattice of 64 x 32 diamonds. Cell (a, b), with a + b even, has its centre at
+// (32a + 32, 16b + 16). Water and paving are made of whole cells, so their edges run along the
+// 2:1 lines of the lattice and never cut a diamond.
+const cellHash = (a, b, seed) => {
+  let h = 2166136261
+  for (const v of [a, b, seed]) {
+    h ^= v | 0
+    h = Math.imul(h, 16777619)
+    h ^= h >>> 15
+  }
+  return (h >>> 0) / 4294967296
+}
+export function isoCells(x0, y0, x1, y1, keep = () => true) {
+  const cells = []
+  for (let b = Math.ceil((y0 - 16) / 16); b <= Math.floor((y1 - 16) / 16); b++) {
+    for (let a = Math.ceil((x0 - 32) / 32); a <= Math.floor((x1 - 32) / 32); a++) {
+      if ((a + b) & 1) continue
+      if (keep(32 * a + 32, 16 * b + 16, a, b)) cells.push([a, b])
+    }
+  }
+  return cells
+}
+// Whole cells that fit inside a polygon.
+export function isoCellsInside(poly) {
+  const xs = poly.map((q) => q.x)
+  const ys = poly.map((q) => q.y)
+  return isoCells(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys), (cx, cy) =>
+    [
+      [cx, cy],
+      [cx - 31, cy],
+      [cx + 31, cy],
+      [cx, cy - 15],
+      [cx, cy + 15],
+    ].every(([x, y]) => pointInPolygon(x, y, poly)),
+  )
+}
+// A rough 2:1 blob of whole cells, for puddles.
+export function isoBlobCells(cx, cy, rx, ry, seed) {
+  return isoCells(cx - rx - 32, cy - ry - 16, cx + rx + 32, cy + ry + 16, (x, y, a, b) => {
+    const k = ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2
+    return k < 1 + (cellHash(a, b, seed) - 0.5) * 0.7
+  })
+}
+// The outline of a set of cells, clockwise on screen, with straight runs merged.
+export function isoOutline(cells) {
+  const has = new Set(cells.map(([a, b]) => a * 8192 + b))
+  const edges = new Map()
+  const vk = (x, y) => x * 65536 + y
+  const add = (x0, y0, x1, y1) => {
+    const k = vk(x0, y0)
+    if (!edges.has(k)) edges.set(k, [])
+    edges.get(k).push({ x0, y0, x1, y1, used: false })
+  }
+  for (const [a, b] of cells) {
+    const x = 32 * a
+    const y = 16 * b
+    if (!has.has((a + 1) * 8192 + b - 1)) add(x + 32, y, x + 64, y + 16)
+    if (!has.has((a + 1) * 8192 + b + 1)) add(x + 64, y + 16, x + 32, y + 32)
+    if (!has.has((a - 1) * 8192 + b + 1)) add(x + 32, y + 32, x, y + 16)
+    if (!has.has((a - 1) * 8192 + b - 1)) add(x, y + 16, x + 32, y)
+  }
+  let best = []
+  for (const list of edges.values()) {
+    for (const first of list) {
+      if (first.used) continue
+      const loop = []
+      let e = first
+      while (e && !e.used) {
+        e.used = true
+        loop.push({ x: e.x0, y: e.y0 })
+        const next = edges.get(vk(e.x1, e.y1)) || []
+        e = next.find((n) => !n.used)
+      }
+      if (loop.length > best.length) best = loop
+    }
+  }
+  return best.filter((q, i) => {
+    const p0 = best[(i + best.length - 1) % best.length]
+    const p1 = best[(i + 1) % best.length]
+    return (q.x - p0.x) * (p1.y - q.y) !== (q.y - p0.y) * (p1.x - q.x)
+  })
+}
+const snap = (poly) => isoOutline(isoCellsInside(poly))
+const puddle = (cx, cy, rx, ry, seed) => isoOutline(isoBlobCells(cx, cy, rx, ry, seed))
+
 export const TIDE_LEVELS = Object.freeze({
   // Level 0: two separate puddles on the causeway so conduction stays inside one puddle.
   0: [
-    { id: 'causeway-west', level: 0, points: ellipse(-772, 0, 133, 66) },
-    { id: 'causeway-east', level: 0, points: ellipse(-465, 0, 95, 48) },
+    { id: 'causeway-west', level: 0, points: puddle(-772, 0, 133, 66, 3) },
+    { id: 'causeway-east', level: 0, points: puddle(-465, 0, 95, 48, 5) },
   ],
   // Level 1 (1st chain cut): lowest channel & edges of warehouse/crane yard.
-  1: [{ id: 'harbor-low', level: 1, points: chamfer(555, -108, 1495, 108, 54) }],
+  1: [{ id: 'harbor-low', level: 1, points: snap(chamfer(555, -108, 1495, 108, 54)) }],
   // Level 2 (2nd chain cut): spreads across most of the lower harbour floor.
-  2: [{ id: 'harbor-mid', level: 2, points: chamfer(530, -375, 1515, 375, 100) }],
+  2: [{ id: 'harbor-mid', level: 2, points: snap(chamfer(530, -375, 1515, 375, 100)) }],
   // Level 3 (3rd chain cut): floods virtually the entire lower harbour basin.
-  3: [{ id: 'harbor-high', level: 3, points: chamfer(515, -470, 1525, 470, 130) }],
+  3: [{ id: 'harbor-high', level: 3, points: snap(chamfer(515, -470, 1525, 470, 130)) }],
 })
 
 // The floor of the sea-lock basin, floods in phase 2.
