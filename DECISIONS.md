@@ -13,7 +13,7 @@ Baca [progres](PROGRESS.md) untuk kondisi build dan [desain](GAME_DESIGN.md) unt
 
 ## Cara kerja
 
-Pemilik mengizinkan kerja mandiri dan ingin menghemat kuota ChatGPT. Preferensi terbaru menggantikan saran awal memakai Astra. Utamakan Kiro headless untuk pemrograman dan Claude Code Sonnet dengan effort high untuk aset. Terapkan skill antialgorithm pada kerja kreatif semua agen. Ikuti [AGENTS.md](AGENTS.md) untuk perintah, aturan sesi dan pembagian kerja. Simpan memori proyek dalam berkas bersama agar pekerjaan bisa dilanjutkan dari harness lain.
+Pemilik mengizinkan kerja mandiri dan ingin menghemat kuota ChatGPT. Sejak 19 Desember 2026, pekerjaan aset dan pekerjaan yang butuh kecerdasan diberikan ke Kiro headless dengan Claude Sonnet 5.5 high. Pekerjaan workhorse diberikan ke Agy dengan Gemini Helium high. Terapkan skill antialgorithm pada kerja kreatif semua agen. Ikuti [AGENTS.md](AGENTS.md) untuk perintah, aturan sesi dan pembagian kerja. Simpan memori proyek dalam berkas bersama agar pekerjaan bisa dilanjutkan dari harness lain.
 
 ## Kampanye penuh (disetujui 19 Desember 2026)
 
