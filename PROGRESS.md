@@ -27,7 +27,7 @@ Kunci simpanan `ashen-v1` (semua opsional, simpanan lama tetap jalan): `area`, `
 
 1. **Gelombang Bab 3 terlalu banyak dan mirip** (gudang 9, derek 5, dermaga 6). Kurangi dan variasikan setelah playtest pemilik.
 2. **Hutan masih area terberat** di laptop lemah (sekitar 20 fps pada simulasi CPU 4x). Diukur tanpa GPU; perlu dicek di perangkat sungguhan.
-3. Di Selingan 1, jendela rumah tukang tong (gang 2) dan bara rumah lemak (gang 3) memberi genangan cahaya tipis di tepi ceruk bayangan. Bersembunyi tetap berfungsi.
+3. Di Selingan 1, cahaya lampu jalan di x 550 (gang 2 dan 3) masih menyentuh 24 px tepi kiri ceruk ketiga. Bersembunyi tetap berfungsi.
 4. Belum ada manusia yang menamatkan Bab 3. Rasio waktu robot ke manusia belum diketahui. Pertarungan Lockkeeper fase 3 baru dites robot dan lewat halaman uji.
 5. Naskah penanaman ulang Bab 1 adalah draf koordinator; pemilik belum meninjau.
 
