@@ -55,6 +55,8 @@ test('the sixth door opens with or without Guard, and only then does the bell st
     assert.equal(script.action, 'knock')
     assert.ok(script.lines.length >= 3)
     assert.equal(script.effect.type, 'knock')
+    assert.equal(script.effect.x, bakehouse.x - 22)
+    assert.equal(script.effect.y, bakehouse.y - 18)
     g.takeAction(script.action)
     assert.equal(g.road, 'bell')
   }

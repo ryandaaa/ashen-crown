@@ -1127,7 +1127,15 @@ function hud() {
 }
 function frame(now) {
   requestAnimationFrame(frame)
-  if (!playing) return
+  if (!playing) {
+    // Keep rendering active one-shot effects (such as the hilt knock) while a dialogue modal is open.
+    if ($('#story').open && scene.hasEffects()) {
+      const dt = Math.max(0, Math.min(0.1, (now - last) / 1000))
+      last = now
+      camera = scene.draw(game, dt)
+    }
+    return
+  }
   const dt = Math.max(0, Math.min(0.1, (now - last) / 1000))
   last = now
   elapsed += dt
@@ -1194,6 +1202,13 @@ function frame(now) {
   }
   const layers = scene.narrative()
   if (canvas.dataset.narrative !== layers) canvas.dataset.narrative = layers
+  const gStats = scene.groundStats()
+  if (gStats) {
+    const gb = String(gStats.bytes)
+    if (canvas.dataset.groundBytes !== gb) canvas.dataset.groundBytes = gb
+    const gt = `${gStats.nonEmpty}/${gStats.empty}/${gStats.totalSlots}`
+    if (canvas.dataset.groundTiles !== gt) canvas.dataset.groundTiles = gt
+  }
   hud()
 }
 async function init() {

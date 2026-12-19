@@ -20,6 +20,13 @@ import {
 } from '../src/ironhold.js'
 import { pointInPolygon } from '../src/tide.js'
 import {
+  GROUND,
+  GROUND_TILE,
+  GROUND_TILE_COLS,
+  GROUND_TILE_ROWS,
+  groundTileRange,
+} from '../src/ironholdart.js'
+import {
   createLockkeeper,
   lockkeeperHit,
   syncLockkeeperPhase,
@@ -322,4 +329,22 @@ test('harbour yard polygon uses 2:1 diagonal exterior edges and matches walkabil
       }
     }
   }
+})
+
+test('ironhold ground tiles align to the 256x128 lattice and clamp viewports cleanly', () => {
+  assert.equal(((GROUND.x % 256) + 256) % 256, 0)
+  assert.equal(((GROUND.y % 128) + 128) % 128, 0)
+  assert.equal(GROUND_TILE % 256, 0)
+  assert.equal(GROUND_TILE % 128, 0)
+  assert.equal(GROUND_TILE_COLS * GROUND_TILE >= GROUND.w, true)
+  assert.equal(GROUND_TILE_ROWS * GROUND_TILE >= GROUND.h, true)
+
+  const cw = groundTileRange({ left: -2290, right: -1010, top: -400, bottom: 400 })
+  assert.deepEqual(cw, { c0: 0, c1: 2, r0: 0, r1: 2 })
+
+  const outWest = groundTileRange({ left: -4000, right: -2500, top: -200, bottom: 200 })
+  assert.equal(outWest.c1 < outWest.c0, true)
+
+  const full = groundTileRange({ left: GROUND.x - 100, right: GROUND.x + GROUND.w + 100, top: -900, bottom: 900 })
+  assert.deepEqual(full, { c0: 0, c1: GROUND_TILE_COLS - 1, r0: 0, r1: GROUND_TILE_ROWS - 1 })
 })

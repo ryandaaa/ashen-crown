@@ -67,9 +67,21 @@ const P = {
   alg: ['#1d2b2e', '#2d3a2a', '#44563a', '#5f7345', '#7e9358'],
 }
 
-// World rectangle covered by the pre-painted ground. Both offsets are multiples of the 256 x 128
-// pattern period so the 2:1 diamond lattice aligns identically on ground and screen.
-const GROUND = { x: -2304, y: -768, w: 5376, h: 1536 }
+// World rectangle covered by the lazy tiled ground. Both offsets and the tile size are multiples
+// of the 256 x 128 pattern period so the 2:1 diamond lattice aligns identically across tiles and screen.
+export const GROUND = { x: -2304, y: -768, w: 5376, h: 1536 }
+export const GROUND_TILE = 512
+export const GROUND_TILE_COLS = Math.ceil(GROUND.w / GROUND_TILE)
+export const GROUND_TILE_ROWS = Math.ceil(GROUND.h / GROUND_TILE)
+
+export function groundTileRange(view) {
+  return {
+    c0: Math.max(0, Math.floor((view.left - GROUND.x) / GROUND_TILE)),
+    c1: Math.min(GROUND_TILE_COLS - 1, Math.floor((view.right + 1 - GROUND.x) / GROUND_TILE)),
+    r0: Math.max(0, Math.floor((view.top - GROUND.y) / GROUND_TILE)),
+    r1: Math.min(GROUND_TILE_ROWS - 1, Math.floor((view.bottom + 1 - GROUND.y) / GROUND_TILE)),
+  }
+}
 
 const BUILDING_CELL = { w: 256, h: 240, ax: 142, ay: 238 }
 const LIGHTS_BY_CELL = [
@@ -269,56 +281,31 @@ export function makeIronholdArt(imgs, shade) {
   })
 
   // ------------------------------------------------------------------ ground
-  const ground = canvasOf(GROUND.w, GROUND.h)
-  const g = ground.getContext('2d')
-  g.imageSmoothingEnabled = false
-  g.translate(-GROUND.x, -GROUND.y)
-
-  const rectPts = (x0, y0, x1, y1) => [
-    { x: x0, y: y0 },
-    { x: x1, y: y0 },
-    { x: x1, y: y1 },
-    { x: x0, y: y1 },
-  ]
-  function fillPoly(pts, pattern) {
+  // Precompute ground geometry once (a few KB of JS arrays) and paint 512x512 tiles lazily on
+  // first view. Empty pure-sea tiles are discarded and cached as null so they hold 0 bytes.
+  const rectOverlap = (ax0, ay0, ax1, ay1, bx0, by0, bx1, by1) =>
+    ax1 > bx0 && ax0 < bx1 && ay1 > by0 && ay0 < by1
+  const boundsOf = (pts, pad = 0) => {
+    let x0 = Infinity,
+      y0 = Infinity,
+      x1 = -Infinity,
+      y1 = -Infinity
+    for (const q of pts) {
+      if (q.x < x0) x0 = q.x
+      if (q.y < y0) y0 = q.y
+      if (q.x > x1) x1 = q.x
+      if (q.y > y1) y1 = q.y
+    }
+    return { x0: x0 - pad, y0: y0 - pad, x1: x1 + pad, y1: y1 + pad }
+  }
+  function fillPoly(g, pts, pattern) {
     g.save()
     polyPath(g, pts)
     g.fillStyle = pattern
     g.fill()
     g.restore()
   }
-  function edges(x0, y0, x1, y1, { south = true, east = true, north = true, west = true } = {}) {
-    g.save()
-    g.lineWidth = 1
-    if (north) {
-      g.fillStyle = P.k
-      g.fillRect(x0, y0 - 1, x1 - x0, 1)
-      g.fillStyle = P.s[5]
-      g.fillRect(x0, y0, x1 - x0, 1)
-      g.fillStyle = '#6a809688'
-      g.fillRect(x0, y0 + 1, x1 - x0, 1)
-    }
-    if (west) {
-      g.fillStyle = P.k
-      g.fillRect(x0 - 1, y0, 1, y1 - y0)
-      g.fillStyle = P.s[5]
-      g.fillRect(x0, y0, 1, y1 - y0)
-    }
-    if (east) {
-      g.fillStyle = P.sh[0]
-      g.fillRect(x1 - 1, y0, 1, y1 - y0)
-      g.fillStyle = '#16142755'
-      g.fillRect(x1 - 6, y0, 5, y1 - y0)
-    }
-    if (south) {
-      g.fillStyle = '#16142744'
-      g.fillRect(x0, y1 - 6, x1 - x0, 5)
-      g.fillStyle = P.sh[0]
-      g.fillRect(x0, y1 - 1, x1 - x0, 1)
-    }
-    g.restore()
-  }
-  function quayFace(x0, x1, y, h = 38) {
+  function quayFace(g, x0, x1, y, h = 38) {
     g.save()
     g.fillStyle = P.s[1]
     g.fillRect(x0, y, x1 - x0, h)
@@ -361,11 +348,9 @@ export function makeIronholdArt(imgs, shade) {
     g.restore()
   }
 
-  const cellPaint = (cells, name) => {
-    for (const [a, b] of cells) {
-      const [sx, sy] = picks[name](((a % 8) + 8) % 8, ((b % 8) + 8) % 8)
-      g.drawImage(sheet, sx, sy, 64, 32, a * 32, b * 16, 64, 32)
-    }
+  const paintCell = (g, a, b, name) => {
+    const [sx, sy] = picks[name](((a % 8) + 8) % 8, ((b % 8) + 8) % 8)
+    g.drawImage(sheet, sx, sy, 64, 32, a * 32, b * 16, 64, 32)
   }
   const cellKey = ([a, b]) => a * 8192 + b
 
@@ -374,59 +359,22 @@ export function makeIronholdArt(imgs, shade) {
   const roadCells = isoCells(-2062, -96, -330, 96)
   const shelfSet = new Set(shelfCells.map(cellKey))
   const roadSet = new Set(roadCells.map(cellKey))
-  cellPaint(shelfCells, 'sand')
-  for (const [a, b] of roadCells) {
+  const roadItems = roadCells.map(([a, b]) => {
     const sandy = (da, db) => {
       const k = (a + da) * 8192 + b + db
       return shelfSet.has(k) && !roadSet.has(k)
     }
     const mask = (sandy(1, -1) ? 1 : 0) | (sandy(1, 1) ? 2 : 0) | (sandy(-1, 1) ? 4 : 0) | (sandy(-1, -1) ? 8 : 0)
-    if (mask === 0) {
-      cellPaint([[a, b]], 'cobble')
-    } else {
-      const i = mask - 1
-      g.drawImage(sheet, (i % 8) * 64, (4 + (i >> 3)) * 32, 64, 32, a * 32, b * 16, 64, 32)
-    }
-  }
-  {
-    const shore = isoOutline(shelfCells)
-    g.save()
-    polyPath(g, shore)
-    g.clip()
-    g.lineJoin = 'miter'
-    g.lineWidth = 18
-    g.strokeStyle = '#0e1c2c55'
-    polyPath(g, shore)
-    g.stroke()
-    g.lineWidth = 8
-    g.strokeStyle = '#25506877'
-    polyPath(g, shore)
-    g.stroke()
-    g.restore()
-    g.lineWidth = 2
-    g.strokeStyle = '#93c6c9aa'
-    polyPath(g, shore)
-    g.stroke()
-    g.lineWidth = 1
-    g.strokeStyle = '#d4efec55'
-    g.translate(0, -1)
-    polyPath(g, shore)
-    g.stroke()
-    g.translate(0, 1)
-  }
+    return [a, b, mask]
+  })
+  const shore = isoOutline(shelfCells)
+  const shoreBounds = boundsOf(shore, 18)
 
   // Harbour square (unchanged coordinates)
   const squareWest = isoCells(-352, -219, -300, 219)
-  cellPaint(squareWest, 'slab')
-  {
-    const rim = isoOutline(squareWest)
-    g.save()
-    polyPath(g, rim)
-    g.strokeStyle = P.k
-    g.lineWidth = 2
-    g.stroke()
-    g.restore()
-  }
+  const squareRim = isoOutline(squareWest)
+  const squareRimBounds = boundsOf(squareRim, 4)
+
   // The land of the harbour: the square, the ferry terrace and the lower yard are painted cell by cell on
   // the 2:1 lattice, so every shore is a run of diagonals and every quay wall follows it.
   const R_SQUARE = { x0: -320, y0: -235, x1: 220, y1: 235 }
@@ -450,9 +398,9 @@ export function makeIronholdArt(imgs, shade) {
     landSet.add(cellKey([a, b]))
   }
   const isLand = (a, b) => landSet.has(a * 8192 + b)
-  // quay walls first, so the land is painted over whatever of them it covers
   const wallH = 36
-  const steps = (x) => x > 300 && x < 420
+  const isFerrySteps = (x) => x > 300 && x < 420
+  const quaySegs = []
   for (const kind of ['slab', 'plank', 'yard']) {
     for (const [a, b] of landCells[kind]) {
       const x = 32 * a
@@ -462,84 +410,48 @@ export function makeIronholdArt(imgs, shade) {
         [-1, 1, x, y + 16, 0.5],
       ]) {
         if (isLand(a + dx, b + dy)) continue
-        if (kind === 'plank' && steps(xl + 16) && yl > 200) continue
-        g.save()
-        g.translate(0, yl - slope * xl)
-        g.transform(1, slope, 0, 1, 0, 0)
-        quayFace(xl, xl + 32, 0, wallH)
-        g.restore()
+        if (kind === 'plank' && isFerrySteps(xl + 16) && yl > 200) continue
+        quaySegs.push({
+          xl,
+          yl,
+          slope,
+          x0: xl - 2,
+          y0: yl + Math.min(0, slope * 32) - 2,
+          x1: xl + 34,
+          y1: yl + wallH + Math.max(0, slope * 32) + 2,
+        })
       }
     }
   }
-  for (const kind of ['slab', 'plank', 'yard']) cellPaint(landCells[kind], kind)
-  // the shore line: dark all round, a lit lip on the edges that face away from us
-  g.save()
-  g.lineCap = 'square'
+  const shoreEdgeSegs = []
   for (const [a, b] of Object.values(landCells).flat()) {
     const x = 32 * a
     const y = 16 * b
-    const edge = (x0, y0, x1, y1, lit) => {
-      g.strokeStyle = P.k
-      g.lineWidth = 2
-      g.beginPath()
-      g.moveTo(x0, y0 - 1)
-      g.lineTo(x1, y1 - 1)
-      g.stroke()
-      if (lit) {
-        g.strokeStyle = P.s[5]
-        g.lineWidth = 1
-        g.beginPath()
-        g.moveTo(x0, y0 + 1)
-        g.lineTo(x1, y1 + 1)
-        g.stroke()
-        g.strokeStyle = '#6a809688'
-        g.beginPath()
-        g.moveTo(x0, y0 + 2)
-        g.lineTo(x1, y1 + 2)
-        g.stroke()
-      }
+    const addEdge = (x0, y0, x1, y1, lit) => {
+      shoreEdgeSegs.push({
+        x0,
+        y0,
+        x1,
+        y1,
+        lit,
+        bx0: Math.min(x0, x1) - 3,
+        by0: Math.min(y0, y1) - 4,
+        bx1: Math.max(x0, x1) + 3,
+        by1: Math.max(y0, y1) + 5,
+      })
     }
-    if (!isLand(a + 1, b - 1)) edge(x + 32, y, x + 64, y + 16, true)
-    if (!isLand(a - 1, b - 1)) edge(x, y + 16, x + 32, y, true)
-    if (!isLand(a + 1, b + 1)) edge(x + 64, y + 16, x + 32, y + 32, false)
-    if (!isLand(a - 1, b + 1)) edge(x + 32, y + 32, x, y + 16, false)
-  }
-  g.restore()
-
-  // Ferry steps and their posts, timber on the stone
-  for (let s = 0; s < 4; s++) {
-    const y = 225 + s * 9
-    g.fillStyle = P.t[1]
-    g.fillRect(316, y, 88, 10)
-    g.fillStyle = s % 2 ? P.t[3] : P.t[4]
-    g.fillRect(317, y, 86, 6)
-    g.fillStyle = P.t[5]
-    g.fillRect(317, y, 86, 1)
-    g.fillStyle = P.t[0]
-    g.fillRect(317, y + 6, 86, 3)
-  }
-  for (const x of [316, 404]) {
-    g.fillStyle = P.k
-    g.fillRect(x - 3, 196, 7, 52)
-    g.fillStyle = P.t[3]
-    g.fillRect(x - 2, 196, 5, 50)
-    g.fillStyle = P.t[5]
-    g.fillRect(x - 2, 196, 1, 50)
-    g.fillStyle = P.i[3]
-    g.fillRect(x - 3, 200, 7, 2)
+    if (!isLand(a + 1, b - 1)) addEdge(x + 32, y, x + 64, y + 16, true)
+    if (!isLand(a - 1, b - 1)) addEdge(x, y + 16, x + 32, y, true)
+    if (!isLand(a + 1, b + 1)) addEdge(x + 64, y + 16, x + 32, y + 32, false)
+    if (!isLand(a - 1, b + 1)) addEdge(x + 32, y + 32, x, y + 16, false)
   }
 
-  // Stone mooring bollards on the jetty beside the ship (the hull lies along the berth, quay on its lit side)
-  for (const [u, v] of [[40, -24], [135, -24], [215, -24]]) {
-    const bx = SHIP_ART.x - u + v
-    const by = SHIP_ART.y - 0.5 * (u + v)
-    g.fillStyle = P.k
-    g.fillRect(bx - 5, by - 10, 10, 12)
-    g.fillStyle = P.i[3]
-    g.fillRect(bx - 4, by - 9, 8, 9)
-    g.fillStyle = P.i[5]
-    g.fillRect(bx - 4, by - 9, 3, 2)
-  }
+  // Stone mooring bollards on the jetty beside the ship
+  const bollards = [
+    [40, -24],
+    [135, -24],
+    [215, -24],
+  ].map(([u, v]) => [SHIP_ART.x - u + v, SHIP_ART.y - 0.5 * (u + v)])
 
   // Yard behind the sea-lock basin (shifted +512 east)
   const yardBehind = [
@@ -551,47 +463,15 @@ export function makeIronholdArt(imgs, shade) {
     { x: 2024, y: 0 },
     { x: 2037, y: 40 },
   ]
-  fillPoly(yardBehind, patterns.yard)
-  g.save()
-  // outline the diagonal run only: the straight sides sit against land and would draw a line across it
-  g.beginPath()
-  g.moveTo(3200, 40)
-  for (const q of [yardBehind[3], yardBehind[4], yardBehind[5], yardBehind[6]]) g.lineTo(q.x, q.y)
-  g.strokeStyle = P.k
-  g.lineWidth = 2
-  g.stroke()
-  g.restore()
+  const yardBounds = boundsOf(yardBehind, 4)
 
   // Ramp to sea-lock entrance gate
   const ramp = (u0, u1, v0, v1) => [basinPoint(u0, v0), basinPoint(u1, v0), basinPoint(u1, v1), basinPoint(u0, v1)]
   const rv0 = BASIN_DOOR.v0 + 14
   const rv1 = BASIN_DOOR.v1 - 14
-  fillPoly(ramp(-270, 4, rv0 - 4, rv1 + 4), patterns.slab)
-  for (const v of [rv0 - 4, rv1 + 4]) {
-    const a = basinPoint(-270, v)
-    const b = basinPoint(4, v)
-    g.save()
-    g.lineCap = 'butt'
-    g.strokeStyle = P.k
-    g.lineWidth = 7
-    g.beginPath()
-    g.moveTo(a.x, a.y - 5)
-    g.lineTo(b.x, b.y - 5)
-    g.stroke()
-    g.strokeStyle = P.s[3]
-    g.lineWidth = 5
-    g.beginPath()
-    g.moveTo(a.x, a.y - 5)
-    g.lineTo(b.x, b.y - 5)
-    g.stroke()
-    g.strokeStyle = P.s[5]
-    g.lineWidth = 1
-    g.beginPath()
-    g.moveTo(a.x, a.y - 7)
-    g.lineTo(b.x, b.y - 7)
-    g.stroke()
-    g.restore()
-  }
+  const rampPts = ramp(-270, 4, rv0 - 4, rv1 + 4)
+  const rampCurbs = [rv0 - 4, rv1 + 4].map((v) => [basinPoint(-270, v), basinPoint(4, v)])
+  const rampBounds = boundsOf(rampPts, 16)
 
   // Sea-lock basin floor
   const floorPts = [
@@ -600,48 +480,299 @@ export function makeIronholdArt(imgs, shade) {
     basinPoint(BASIN.size, BASIN.size),
     basinPoint(0, BASIN.size),
   ]
-  fillPoly(floorPts, patterns.yard)
-  g.save()
-  polyPath(g, floorPts)
-  g.clip()
-  for (const [a, b, c2, d2] of [
+  const floorBounds = boundsOf(floorPts, 4)
+  const floorShadows = [
     [basinPoint(0, 0), basinPoint(BASIN.size, 0), basinPoint(BASIN.size, 22), basinPoint(0, 22)],
     [basinPoint(0, 0), basinPoint(22, 0), basinPoint(22, BASIN.size), basinPoint(0, BASIN.size)],
-  ]) {
-    g.fillStyle = '#16142755'
-    g.beginPath()
-    g.moveTo(a.x, a.y)
-    g.lineTo(b.x, b.y)
-    g.lineTo(c2.x, c2.y)
-    g.lineTo(d2.x, d2.y)
-    g.closePath()
-    g.fill()
-  }
-  g.restore()
+  ]
 
   // Puddles on dry stone
   const pud = imgs.ironhold_puddle
-  if (pud) {
-    for (const [x, y, k] of [
-      [-1560, 65, 1],
-      [-1040, -45, 2],
-      [-190, 150, 3],
-      [-70, 40, 2],
-      [60, -40, 0],
-      [150, 160, 4],
-      [-300, 110, 1],
-      [330, 90, 3],
-      [455, -130, 2],
-      [630, 100, 4],
-      [740, -165, 1],
-      [1260, -210, 3],
-      [1480, -340, 0],
-      [1180, 495, 2],
-      [1430, 330, 4],
-      [1720, -20, 3],
-      [2160, 70, 5],
-    ])
-      g.drawImage(pud, k * 112, 0, 112, 56, x - 56, y - 30, 112, 56)
+  const puddles = pud
+    ? [
+        [-1560, 65, 1],
+        [-1040, -45, 2],
+        [-190, 150, 3],
+        [-70, 40, 2],
+        [60, -40, 0],
+        [150, 160, 4],
+        [-300, 110, 1],
+        [330, 90, 3],
+        [455, -130, 2],
+        [630, 100, 4],
+        [740, -165, 1],
+        [1260, -210, 3],
+        [1480, -340, 0],
+        [1180, 495, 2],
+        [1430, 330, 4],
+        [1720, -20, 3],
+        [2160, 70, 5],
+      ]
+    : []
+
+  const groundTiles = new Map()
+  let groundBytes = 0
+  let groundPeakBytes = 0
+  function groundStats() {
+    let nonEmpty = 0
+    let empty = 0
+    for (const v of groundTiles.values()) {
+      if (v) nonEmpty++
+      else empty++
+    }
+    return {
+      tileSize: GROUND_TILE,
+      gridCols: GROUND_TILE_COLS,
+      gridRows: GROUND_TILE_ROWS,
+      totalSlots: GROUND_TILE_COLS * GROUND_TILE_ROWS,
+      visited: groundTiles.size,
+      nonEmpty,
+      empty,
+      bytes: groundBytes,
+      mib: Number((groundBytes / (1024 * 1024)).toFixed(2)),
+      peakBytes: groundPeakBytes,
+      peakMiB: Number((groundPeakBytes / (1024 * 1024)).toFixed(2)),
+    }
+  }
+
+  function paintGroundTile(col, row) {
+    const tx = GROUND.x + col * GROUND_TILE
+    const ty = GROUND.y + row * GROUND_TILE
+    const tw = Math.min(GROUND_TILE, GROUND.x + GROUND.w - tx)
+    const th = Math.min(GROUND_TILE, GROUND.y + GROUND.h - ty)
+    const vx0 = tx
+    const vy0 = ty
+    const vx1 = tx + tw
+    const vy1 = ty + th
+    let cv = null
+    let g = null
+    const ensure = () => {
+      if (!g) {
+        cv = canvasOf(tw, th)
+        g = cv.getContext('2d')
+        g.imageSmoothingEnabled = false
+        g.translate(-tx, -ty)
+      }
+      return g
+    }
+    const cellHits = (a, b) => rectOverlap(a * 32, b * 16, a * 32 + 64, b * 16 + 32, vx0, vy0, vx1, vy1)
+    const boxHits = (b) => rectOverlap(b.x0, b.y0, b.x1, b.y1, vx0, vy0, vx1, vy1)
+
+    for (const [a, b] of shelfCells) {
+      if (cellHits(a, b)) paintCell(ensure(), a, b, 'sand')
+    }
+    for (const [a, b, mask] of roadItems) {
+      if (!cellHits(a, b)) continue
+      const ctx = ensure()
+      if (mask === 0) paintCell(ctx, a, b, 'cobble')
+      else {
+        const i = mask - 1
+        ctx.drawImage(sheet, (i % 8) * 64, (4 + (i >> 3)) * 32, 64, 32, a * 32, b * 16, 64, 32)
+      }
+    }
+    if (boxHits(shoreBounds)) {
+      const ctx = ensure()
+      ctx.save()
+      polyPath(ctx, shore)
+      ctx.clip()
+      ctx.lineJoin = 'miter'
+      ctx.lineWidth = 18
+      ctx.strokeStyle = '#0e1c2c55'
+      polyPath(ctx, shore)
+      ctx.stroke()
+      ctx.lineWidth = 8
+      ctx.strokeStyle = '#25506877'
+      polyPath(ctx, shore)
+      ctx.stroke()
+      ctx.restore()
+      ctx.lineWidth = 2
+      ctx.strokeStyle = '#93c6c9aa'
+      polyPath(ctx, shore)
+      ctx.stroke()
+      ctx.save()
+      ctx.lineWidth = 1
+      ctx.strokeStyle = '#d4efec55'
+      ctx.translate(0, -1)
+      polyPath(ctx, shore)
+      ctx.stroke()
+      ctx.restore()
+    }
+    for (const [a, b] of squareWest) {
+      if (cellHits(a, b)) paintCell(ensure(), a, b, 'slab')
+    }
+    if (boxHits(squareRimBounds)) {
+      const ctx = ensure()
+      ctx.save()
+      polyPath(ctx, squareRim)
+      ctx.strokeStyle = P.k
+      ctx.lineWidth = 2
+      ctx.stroke()
+      ctx.restore()
+    }
+    for (const q of quaySegs) {
+      if (!rectOverlap(q.x0, q.y0, q.x1, q.y1, vx0, vy0, vx1, vy1)) continue
+      const ctx = ensure()
+      ctx.save()
+      ctx.translate(0, q.yl - q.slope * q.xl)
+      ctx.transform(1, q.slope, 0, 1, 0, 0)
+      quayFace(ctx, q.xl, q.xl + 32, 0, wallH)
+      ctx.restore()
+    }
+    for (const kind of ['slab', 'plank', 'yard']) {
+      for (const [a, b] of landCells[kind]) {
+        if (cellHits(a, b)) paintCell(ensure(), a, b, kind)
+      }
+    }
+    let edgeCtx = null
+    for (const e of shoreEdgeSegs) {
+      if (!rectOverlap(e.bx0, e.by0, e.bx1, e.by1, vx0, vy0, vx1, vy1)) continue
+      if (!edgeCtx) {
+        edgeCtx = ensure()
+        edgeCtx.save()
+        edgeCtx.lineCap = 'square'
+      }
+      edgeCtx.strokeStyle = P.k
+      edgeCtx.lineWidth = 2
+      edgeCtx.beginPath()
+      edgeCtx.moveTo(e.x0, e.y0 - 1)
+      edgeCtx.lineTo(e.x1, e.y1 - 1)
+      edgeCtx.stroke()
+      if (e.lit) {
+        edgeCtx.strokeStyle = P.s[5]
+        edgeCtx.lineWidth = 1
+        edgeCtx.beginPath()
+        edgeCtx.moveTo(e.x0, e.y0 + 1)
+        edgeCtx.lineTo(e.x1, e.y1 + 1)
+        edgeCtx.stroke()
+        edgeCtx.strokeStyle = '#6a809688'
+        edgeCtx.beginPath()
+        edgeCtx.moveTo(e.x0, e.y0 + 2)
+        edgeCtx.lineTo(e.x1, e.y1 + 2)
+        edgeCtx.stroke()
+      }
+    }
+    if (edgeCtx) edgeCtx.restore()
+
+    if (rectOverlap(310, 194, 412, 266, vx0, vy0, vx1, vy1)) {
+      const ctx = ensure()
+      for (let s = 0; s < 4; s++) {
+        const y = 225 + s * 9
+        ctx.fillStyle = P.t[1]
+        ctx.fillRect(316, y, 88, 10)
+        ctx.fillStyle = s % 2 ? P.t[3] : P.t[4]
+        ctx.fillRect(317, y, 86, 6)
+        ctx.fillStyle = P.t[5]
+        ctx.fillRect(317, y, 86, 1)
+        ctx.fillStyle = P.t[0]
+        ctx.fillRect(317, y + 6, 86, 3)
+      }
+      for (const x of [316, 404]) {
+        ctx.fillStyle = P.k
+        ctx.fillRect(x - 3, 196, 7, 52)
+        ctx.fillStyle = P.t[3]
+        ctx.fillRect(x - 2, 196, 5, 50)
+        ctx.fillStyle = P.t[5]
+        ctx.fillRect(x - 2, 196, 1, 50)
+        ctx.fillStyle = P.i[3]
+        ctx.fillRect(x - 3, 200, 7, 2)
+      }
+    }
+    for (const [bx, by] of bollards) {
+      if (!rectOverlap(bx - 6, by - 11, bx + 6, by + 3, vx0, vy0, vx1, vy1)) continue
+      const ctx = ensure()
+      ctx.fillStyle = P.k
+      ctx.fillRect(bx - 5, by - 10, 10, 12)
+      ctx.fillStyle = P.i[3]
+      ctx.fillRect(bx - 4, by - 9, 8, 9)
+      ctx.fillStyle = P.i[5]
+      ctx.fillRect(bx - 4, by - 9, 3, 2)
+    }
+    if (boxHits(yardBounds)) {
+      const ctx = ensure()
+      fillPoly(ctx, yardBehind, patterns.yard)
+      ctx.save()
+      ctx.beginPath()
+      ctx.moveTo(3200, 40)
+      for (const q of [yardBehind[3], yardBehind[4], yardBehind[5], yardBehind[6]]) ctx.lineTo(q.x, q.y)
+      ctx.strokeStyle = P.k
+      ctx.lineWidth = 2
+      ctx.stroke()
+      ctx.restore()
+    }
+    if (boxHits(rampBounds)) {
+      const ctx = ensure()
+      fillPoly(ctx, rampPts, patterns.slab)
+      for (const [a, b] of rampCurbs) {
+        ctx.save()
+        ctx.lineCap = 'butt'
+        ctx.strokeStyle = P.k
+        ctx.lineWidth = 7
+        ctx.beginPath()
+        ctx.moveTo(a.x, a.y - 5)
+        ctx.lineTo(b.x, b.y - 5)
+        ctx.stroke()
+        ctx.strokeStyle = P.s[3]
+        ctx.lineWidth = 5
+        ctx.beginPath()
+        ctx.moveTo(a.x, a.y - 5)
+        ctx.lineTo(b.x, b.y - 5)
+        ctx.stroke()
+        ctx.strokeStyle = P.s[5]
+        ctx.lineWidth = 1
+        ctx.beginPath()
+        ctx.moveTo(a.x, a.y - 7)
+        ctx.lineTo(b.x, b.y - 7)
+        ctx.stroke()
+        ctx.restore()
+      }
+    }
+    if (boxHits(floorBounds)) {
+      const ctx = ensure()
+      fillPoly(ctx, floorPts, patterns.yard)
+      ctx.save()
+      polyPath(ctx, floorPts)
+      ctx.clip()
+      for (const [a, b, c2, d2] of floorShadows) {
+        ctx.fillStyle = '#16142755'
+        ctx.beginPath()
+        ctx.moveTo(a.x, a.y)
+        ctx.lineTo(b.x, b.y)
+        ctx.lineTo(c2.x, c2.y)
+        ctx.lineTo(d2.x, d2.y)
+        ctx.closePath()
+        ctx.fill()
+      }
+      ctx.restore()
+    }
+    for (const [x, y, k] of puddles) {
+      if (!rectOverlap(x - 56, y - 30, x + 56, y + 26, vx0, vy0, vx1, vy1)) continue
+      ensure().drawImage(pud, k * 112, 0, 112, 56, x - 56, y - 30, 112, 56)
+    }
+
+    if (!cv) return null
+    // Discard pure sea-margin tiles whose bounding box overlapped a polygon without painting pixels.
+    const data = new Uint32Array(g.getImageData(0, 0, tw, th).data.buffer)
+    let hasPixel = false
+    for (let i = 0; i < data.length; i++) {
+      if (data[i] !== 0) {
+        hasPixel = true
+        break
+      }
+    }
+    if (!hasPixel) {
+      cv.width = cv.height = 0
+      return null
+    }
+    groundBytes += tw * th * 4
+    if (groundBytes > groundPeakBytes) groundPeakBytes = groundBytes
+    return cv
+  }
+  function getGroundTile(col, row) {
+    const key = row * GROUND_TILE_COLS + col
+    if (groundTiles.has(key)) return groundTiles.get(key)
+    const cv = paintGroundTile(col, row)
+    groundTiles.set(key, cv)
+    return cv
   }
 
   // ----------------------------------------------------------- static lights
@@ -1303,12 +1434,13 @@ export function makeIronholdArt(imgs, shade) {
     c.fillRect(view.left - 4, view.top - 4, view.right - view.left + 8, view.bottom - view.top + 8)
   }
   function drawGround(c, view) {
-    const sx = Math.max(0, view.left - GROUND.x)
-    const sy = Math.max(0, view.top - GROUND.y)
-    const sw = Math.min(GROUND.w - sx, view.right - view.left + 2)
-    const sh = Math.min(GROUND.h - sy, view.bottom - view.top + 2)
-    if (sw <= 0 || sh <= 0) return
-    c.drawImage(ground, sx, sy, sw, sh, sx + GROUND.x, sy + GROUND.y, sw, sh)
+    const { c0, c1, r0, r1 } = groundTileRange(view)
+    for (let row = r0; row <= r1; row++) {
+      for (let col = c0; col <= c1; col++) {
+        const cv = getGroundTile(col, row)
+        if (cv) c.drawImage(cv, GROUND.x + col * GROUND_TILE, GROUND.y + row * GROUND_TILE)
+      }
+    }
   }
   function drawTide(c, game, time, view) {
     if (!game.tide) return
@@ -1450,7 +1582,7 @@ export function makeIronholdArt(imgs, shade) {
   }
 
   return Object.assign(api, {
-    ground,
+    groundStats,
     lights,
     collect,
     drawWater,

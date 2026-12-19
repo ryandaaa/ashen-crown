@@ -7,6 +7,8 @@ export const courier = { x: -350, y: 103 }
 export const bell = { x: 155, y: 116 }
 // The sixth house. The courier was bandaged with its linen, and its door stays shut until Kael knocks.
 export const bakehouse = { x: -511, y: 80 }
+// Door centre at ground on the 208x232 narrative_house sprite (82, 214) with anchor (104, 232).
+export const bakehouseDoor = { x: bakehouse.x - 22, y: bakehouse.y - 18 }
 // The village well, matching the prop placed in world.js.
 const well = { x: -110, y: 140 }
 export const wardRadius = 160
@@ -243,7 +245,7 @@ export function roadAction(g) {
       name: armed ? 'Knock with the hilt' : 'Knock on the sixth door',
       lines: armed ? knockArmed : knockBare,
       action: 'knock',
-      effect: { type: 'knock', x: bakehouse.x, y: bakehouse.y, row: 0 },
+      effect: { type: 'knock', x: bakehouseDoor.x, y: bakehouseDoor.y, row: 0 },
     }
   }
   if ((g.road === 'doors' || g.road === 'bell') && dist(g.player, well) < 105)

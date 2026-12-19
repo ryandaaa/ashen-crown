@@ -4,13 +4,14 @@ import { chromium } from 'playwright'
 const SETTLE_MS = Number(process.env.PERF_SETTLE_MS ?? 2000)
 const SAMPLE_MS = Number(process.env.PERF_SAMPLE_MS ?? 10000)
 const OUT_PATH = process.env.PERF_OUT ?? '/tmp/ashen-perf.json'
+const SCENE_FILTER = process.env.PERF_SCENES ? new Set(process.env.PERF_SCENES.split(',').map((s) => s.trim())) : null
 const GAME_URL = new URL('../dist/Ashen-Crown.html', import.meta.url).href
 
 // Read Ironhold pre-painted ground dimensions directly from src/ironholdart.js without editing it.
 function getIronholdGroundBytes() {
   try {
     const src = readFileSync(new URL('../src/ironholdart.js', import.meta.url), 'utf8')
-    const m = src.match(/const GROUND\s*=\s*\{[^}]*w:\s*(\d+)[^}]*h:\s*(\d+)/)
+    const m = src.match(/(?:export\s+)?const GROUND\s*=\s*\{[^}]*w:\s*(\d+)[^}]*h:\s*(\d+)/)
     if (!m) return null
     const w = Number(m[1])
     const h = Number(m[2])
@@ -151,7 +152,7 @@ const browser = await chromium.launch({
 const results = []
 try {
   for (const profile of PROFILES) {
-    for (const scene of SCENES) {
+    for (const scene of SCENE_FILTER ? SCENES.filter((s) => SCENE_FILTER.has(s.id)) : SCENES) {
       const page = await browser.newPage({
         viewport: profile.viewport,
         deviceScaleFactor: profile.deviceScaleFactor,

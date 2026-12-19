@@ -1341,6 +1341,8 @@ export function makeScene(canvas) {
     emit,
     portrait,
     inset,
+    hasEffects: () => effects.length > 0,
+    groundStats: () => art?.groundStats() ?? null,
     // What the last frame drew of the after-the-raid layers, for the browser check.
     narrative: () =>
       [drawnSword && 'sword', drawnShutter >= 0 && 'shutter' + drawnShutter].filter(Boolean).join(' '),
