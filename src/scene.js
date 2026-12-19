@@ -8,6 +8,7 @@ import { landscape, props, lights, ripples, foliage, onBridge } from './world.js
 import { makeIronholdArt, PLATFORM_ELEVATION } from './ironholdart.js'
 import { HOOK_WINDUP, NET_WINDUP, SPIN_WINDUP } from './lockkeeper.js'
 import { COAST_ROAD, BOAT_SPOT, KING_SHIP, CRANE_METAL, CHAIN_SITES, LOCK_TOWER, LOCK_WINCH } from './ironhold.js'
+import { createInterludeRenderer, INTERLUDE_OPTIONAL_FILES } from './interludeScene.js'
 const TAU = Math.PI * 2
 const anchors = {
   willow: 22,
@@ -82,6 +83,7 @@ export async function loadArt() {
   )
   await Promise.all(narrativeFiles.split(' ').map((n) => loadSprite(n).catch(() => {})))
   await Promise.all(ironholdFiles.split(' ').map((n) => loadSprite(n).catch(() => {})))
+  await Promise.all(INTERLUDE_OPTIONAL_FILES.map((n) => loadSprite(n).catch(() => {})))
 }
 // Resolves a logical prop name to the sprite key that is actually loaded.
 function spriteOf(name) {
@@ -125,6 +127,7 @@ function houseOverlays(game) {
 
 export function makeScene(canvas) {
   const drawGuide = makeGuide()
+  const drawInterlude = createInterludeRenderer(imgs)
   const c = canvas.getContext('2d', { alpha: false })
   const ground = landscape(),
     woodGround = woodland()
@@ -711,6 +714,7 @@ export function makeScene(canvas) {
   }
   function draw(game, dt, instant = false, travel = null) {
     t += dt
+    if (game.interlude) return drawInterlude(c, game, dt, instant)
     if (game.ironhold) return drawIronhold(game, dt, instant, travel)
     const p = travel?.actor ?? game.player,
       w = canvas.width,

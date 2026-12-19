@@ -11,6 +11,7 @@ import {
 } from './ironhold.js'
 import { scout } from './story.js'
 import { RoadGame, courier, bell } from './road.js'
+import { INTERLUDE_ID, InterludeGame } from './interlude.js'
 import { crossing } from './travel.js'
 import { loadArt, makeScene, spriteURL } from './scene.js'
 import { blocked, span, river } from './world.js'
@@ -29,6 +30,11 @@ let passage = null
 // Kael's grave marker lives in the woods but outlasts area changes and reloads.
 let woodsMarker = false
 let ironholdMeta = { stage: null, chainsCut: [] }
+let interludes = []
+let interludePending = false
+let interludeTimer = 0
+let activeInterlude = null
+let returnState = null
 const dialogueQueue = []
 let game = new RoadGame(),
   camera,
@@ -84,18 +90,24 @@ function pause() {
   playing = false
   resetInput()
   audio.mute(true)
-  $('#restart').textContent = game.ironhold
-    ? game.stage === 'complete'
-      ? "Replay The Ferryman's Price"
-      : 'Restart from checkpoint'
-    : game.woods
-      ? ['fallen', 'complete'].includes(game.stage)
-        ? 'Replay duel'
+  $('#restart').textContent = activeInterlude
+    ? 'Restart interlude'
+    : game.ironhold
+      ? game.stage === 'complete'
+        ? "Replay The Ferryman's Price"
         : 'Restart from checkpoint'
-      : game.finished
-        ? 'Replay The King’s Road'
-        : 'Restart encounter'
-  if (game.road && !game.finished) $('#restart').textContent = 'Restart from checkpoint'
+      : game.woods
+        ? ['fallen', 'complete'].includes(game.stage)
+          ? 'Replay duel'
+          : 'Restart from checkpoint'
+        : game.finished
+          ? 'Replay The King’s Road'
+          : 'Restart encounter'
+  if (!activeInterlude && game.road && !game.finished)
+    $('#restart').textContent = 'Restart from checkpoint'
+  $('#playBread').textContent = interludes.includes(INTERLUDE_ID)
+    ? 'Bread Before Midnight · Replay'
+    : 'Bread Before Midnight'
   menu.showModal()
 }
 function resume() {
@@ -109,6 +121,7 @@ function notify(msg) {
   messageUntil = elapsed + 2.1
 }
 function save(force = false) {
+  if (activeInterlude) return
   if (passage && !force) return
   const { player: p, wave } = game
   const woodsStage = game.woods ? game.savedStage : game.woodsStage
@@ -138,6 +151,8 @@ function save(force = false) {
     payload.ironholdStage = ironholdMeta.stage
     payload.chainsCut = [...ironholdMeta.chainsCut]
   }
+  if (interludes.length) payload.interludes = [...interludes]
+  if (interludePending && !interludes.includes(INTERLUDE_ID)) payload.interludePending = true
   try {
     localStorage.setItem('ashen-v1', JSON.stringify(payload))
   } catch {}
@@ -149,6 +164,10 @@ function restore() {
     const validIronStage = IRONHOLD_STAGES.includes(data?.ironholdStage)
     const savedChains = Array.isArray(data?.chainsCut) ? data.chainsCut : []
     woodsMarker = data?.markerPulled === true
+    interludes = Array.isArray(data?.interludes)
+      ? data.interludes.filter((v) => typeof v === 'string')
+      : []
+    interludePending = data?.interludePending === true && !interludes.includes(INTERLUDE_ID)
     if (validIronStage) {
       ironholdMeta = { stage: data.ironholdStage, chainsCut: savedChains }
     }
@@ -235,9 +254,90 @@ function showTitleCard(text, onDone) {
     close()
   }
 }
+function startInterlude(id = INTERLUDE_ID) {
+  if (id !== INTERLUDE_ID) return
+  if (!activeInterlude) {
+    returnState = { game, x: game.player.x, y: game.player.y }
+  }
+  passage = null
+  interludeTimer = 0
+  activeInterlude = new InterludeGame('kitchen')
+  dialogueQueue.length = 0
+  document.body.classList.add('interlude')
+  audio.woods = true
+  audio.battle(false)
+  resetInput()
+  $('#notice').textContent = ''
+  messageUntil = 0
+  camera = scene.draw(activeInterlude, 0, true)
+  $('#hud').hidden = false
+  hud()
+  last = performance.now()
+  playing = true
+}
+function finishInterlude() {
+  if (!interludes.includes(INTERLUDE_ID)) interludes.push(INTERLUDE_ID)
+  interludePending = false
+  interludeTimer = 0
+  const back = returnState
+  activeInterlude = null
+  returnState = null
+  document.body.classList.remove('interlude')
+  if (back?.game) {
+    game = back.game
+    game.player.x = back.x
+    game.player.y = back.y
+  }
+  audio.woods = !!game.woods || !!game.ironhold
+  audio.battle(false)
+  resetInput()
+  scene.reset()
+  camera = scene.draw(game, 0, true)
+  $('#notice').textContent = ''
+  messageUntil = 0
+  hud()
+  save(true)
+  last = performance.now()
+  playing = true
+}
+function handleInterludeEvents(events) {
+  for (const e of events) {
+    if (e.type === 'chime') audio.play('bell')
+    else if (e.type === 'spark') audio.play('spark')
+    else if (e.type === 'spotted' || e.type === 'loafTaken') audio.play('click')
+    else if (e.type === 'dialogue' && e.lines?.length) {
+      showDialogue(e.lines, {
+        allowCancel: false,
+        finalLabel: 'Continue',
+        onFinish: () => activeInterlude?.acknowledgeDialogue(e.tag),
+      })
+    } else if (e.type === 'interludeComplete') {
+      finishInterlude()
+      return true
+    }
+  }
+  return false
+}
+function stepInterlude() {
+  if (!activeInterlude) return
+  const x = stickX + Number(down('d')) - Number(down('a'))
+  const y = stickY + Number(down('s')) - Number(down('w'))
+  const events = activeInterlude.step(1 / 60, {
+    x,
+    y,
+    space: down('space'),
+    f: keys.has('f'),
+  })
+  taps.clear()
+  handleInterludeEvents(events)
+}
 function execute(action, data) {
   switch (action) {
     case 'enter': {
+      if (interludePending && !interludes.includes(INTERLUDE_ID)) {
+        startInterlude(INTERLUDE_ID)
+        return
+      }
       const woods = new WoodsGame(game.woodsStage, woodsMarker)
       // Re-enter through the gate even after unlocking later checkpoints.
       woods.player.x = -560
@@ -361,6 +461,10 @@ function showDialogue(lines, opts = {}) {
     Kael: 'kael',
     Mira: 'mira',
     'Lord Varric': 'varric',
+    Varric: 'varric',
+    Odile: 'interlude_odile',
+    Patrol: 'guard',
+    'Watch sergeant': 'guard',
     Ferrywoman: 'ilse',
     Ilse: 'ilse',
     'The Lockkeeper': 'lockkeeper',
@@ -414,6 +518,13 @@ function showDialogue(lines, opts = {}) {
   }
 }
 function interact() {
+  if (activeInterlude) {
+    if (!playing) return
+    const events = []
+    activeInterlude.interact(events)
+    handleInterludeEvents(events)
+    return
+  }
   const script = interaction(game)
   if (!script || !playing || passage) return
   if (!script.lines) {
@@ -438,6 +549,10 @@ function interact() {
       if (script.action) execute(script.action, script.data)
       if (script.finish && !game.finished) {
         game.finished = true
+        if (!interludes.includes(INTERLUDE_ID)) {
+          interludePending = true
+          interludeTimer = 1.6
+        }
         save()
         audio.play('clear')
         notify('The King’s Road complete')
@@ -447,6 +562,11 @@ function interact() {
 }
 function controls() {
   $('#interact').onclick = interact
+  $('#interact').onpointerdown = () => {
+    if (activeInterlude) keys.add('f')
+  }
+  $('#interact').onpointerup = () => keys.delete('f')
+  $('#interact').onpointercancel = () => keys.delete('f')
   const portrait = $('#portrait canvas'),
     ctx = portrait.getContext('2d')
   const knight = new Image()
@@ -495,7 +615,19 @@ function controls() {
   $('#audio').onclick = toggleAudio
   $('#pause').onclick = pause
   $('#resume').onclick = resume
+  $('#playBread').onclick = () => {
+    menu.close()
+    audio.mute(muted)
+    startInterlude(INTERLUDE_ID)
+  }
   $('#restart').onclick = () => {
+    if (activeInterlude) {
+      activeInterlude = new InterludeGame('kitchen')
+      dialogueQueue.length = 0
+      resetInput()
+      resume()
+      return
+    }
     passage = null
     $('#hud').hidden = false
     if (game.ironhold) {
@@ -533,6 +665,7 @@ function controls() {
     }
     if (passage) return
     if (e.code === 'KeyF') {
+      keys.add('f')
       interact()
       return
     }
@@ -722,6 +855,18 @@ function setText(node, text) {
   if (node.textContent !== text) node.textContent = text
 }
 function hud() {
+  if (activeInterlude) {
+    const prompt = activeInterlude.prompt()
+    $('#interact').hidden = !prompt
+    if (prompt) {
+      setText(
+        $('#interact'),
+        (matchMedia('(pointer: coarse)').matches ? '' : 'F  ·  ') + prompt.name,
+      )
+    }
+    setText($('#notice'), '')
+    return
+  }
   const p = game.player
   for (const key of ['hp', 'mana']) {
     const meter = $('#' + key)
@@ -817,6 +962,33 @@ function frame(now) {
       hud()
     }
     return
+  }
+  if (activeInterlude) {
+    accumulator += dt
+    while (accumulator >= 1 / 60) {
+      if (activeInterlude) stepInterlude()
+      accumulator -= 1 / 60
+    }
+    if (activeInterlude) {
+      camera = scene.draw(activeInterlude, dt)
+      hud()
+    }
+    return
+  }
+  if (
+    !game.woods &&
+    !game.ironhold &&
+    interludePending &&
+    !interludes.includes(INTERLUDE_ID) &&
+    interludeTimer > 0 &&
+    !$('#story').open &&
+    !$('#titlecard').open
+  ) {
+    interludeTimer -= dt
+    if (interludeTimer <= 0) {
+      startInterlude(INTERLUDE_ID)
+      return
+    }
   }
   accumulator += dt
   while (accumulator >= 1 / 60) {

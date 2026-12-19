@@ -50,6 +50,7 @@ try {
   await reloadAfterSave(page)
   await page.waitForSelector('#hud')
   assert.equal(await page.locator('#location span').textContent(), 'Emberfall')
+  await page.close()
   // Open a separate page with a save produced before the woods expansion.
   const saved = await browser.newPage({
     viewport: { width: 390, height: 844 },
@@ -87,6 +88,7 @@ try {
   await saved.waitForFunction(
     () => document.querySelector('#skills button:last-child em').textContent !== '',
   )
+  await saved.close()
   // The sixth door: the bakehouse stays shut until Kael knocks, then the bell stage begins.
   const seed = (save) => (page) =>
     page.addInitScript((data) => {
@@ -253,6 +255,91 @@ try {
     ['warehouse', 'crane', 'east'],
   )
   await runPage.close()
+
+  // Interlude 1: finishing Chapter 1 triggers Bread Before Midnight automatically.
+  const ch1Done = await open({
+    x: 967,
+    y: 10,
+    road: 'orders',
+    cleared: true,
+    finished: false,
+    woods: false,
+  })
+  await ch1Done.waitForFunction(() =>
+    document.querySelector('#interact').textContent.includes('Read the orders'),
+  )
+  await ch1Done.keyboard.press('f')
+  await ch1Done.waitForSelector('#story[open]')
+  for (let i = 0; i < 3; i++) await ch1Done.locator('#next').click()
+  await ch1Done.waitForFunction(() =>
+    document.querySelector('#notice').textContent.includes('complete'),
+  )
+  await ch1Done.waitForFunction(() => document.body.classList.contains('interlude'), {
+    timeout: 6000,
+  })
+  // Reloading mid-interlude never saves mid-interlude: returns to the present and offers it again.
+  await reloadAfterSave(ch1Done)
+  await ch1Done.waitForSelector('#hud')
+  assert.equal(await ch1Done.evaluate(() => document.body.classList.contains('interlude')), false)
+  const midSave = JSON.parse(await ch1Done.evaluate(() => localStorage.getItem('ashen-v1')))
+  assert.equal(midSave.interludePending, true)
+  assert.equal(midSave.interludes, undefined)
+
+  // Start from Esc menu -> Interludes and complete using ONLY movement key (d) + dialogue Continue.
+  await ch1Done.keyboard.press('Escape')
+  await ch1Done.waitForSelector('#menu[open]')
+  await ch1Done.locator('#playBread').click()
+  await ch1Done.waitForFunction(() => document.body.classList.contains('interlude'))
+
+  await ch1Done.keyboard.down('d')
+  const deadline = Date.now() + 45000
+  while (Date.now() < deadline) {
+    const inInterlude = await ch1Done.evaluate(() => document.body.classList.contains('interlude'))
+    if (!inInterlude) break
+    const storyOpen = await ch1Done.evaluate(() => document.querySelector('#story').open)
+    if (storyOpen) {
+      await ch1Done.locator('#next').click()
+      await ch1Done.waitForTimeout(80)
+      // showDialogue() clears held keys, and Playwright sends repeat=true if down('d') is
+      // called while already held, so release before re-pressing.
+      if (!(await ch1Done.evaluate(() => document.querySelector('#story').open))) {
+        await ch1Done.keyboard.up('d')
+        await ch1Done.keyboard.down('d')
+      }
+    } else {
+      await ch1Done.waitForTimeout(100)
+    }
+  }
+  await ch1Done.keyboard.up('d')
+  assert.equal(await ch1Done.evaluate(() => document.body.classList.contains('interlude')), false)
+  assert.equal(await ch1Done.locator('#notice').textContent(), '')
+  await reloadAfterSave(ch1Done)
+  await ch1Done.waitForSelector('#hud')
+  const afterInterlude = JSON.parse(await ch1Done.evaluate(() => localStorage.getItem('ashen-v1')))
+  assert.deepEqual(afterInterlude.interludes, ['bread'])
+  assert.equal(afterInterlude.interludePending, undefined)
+  assert.ok(Math.abs(afterInterlude.x - 967) < 2)
+  assert.ok(Math.abs(afterInterlude.y - 10) < 2)
+  await ch1Done.close()
+
+  // Old save past Chapter 1 is NOT forced into the interlude, and Esc menu replay works.
+  const oldSave = await open({
+    x: 1080,
+    y: -380,
+    woods: false,
+    woodsStage: 'complete',
+    finished: true,
+    cleared: true,
+  })
+  await oldSave.waitForTimeout(1900)
+  assert.equal(await oldSave.evaluate(() => document.body.classList.contains('interlude')), false)
+  await oldSave.keyboard.press('Escape')
+  await oldSave.waitForSelector('#menu[open]')
+  await oldSave.locator('#playBread').click()
+  await oldSave.waitForFunction(() => document.body.classList.contains('interlude'))
+  await oldSave.waitForSelector('#story[open]')
+  assert.equal(await oldSave.locator('#speaker').textContent(), 'Odile')
+  await oldSave.close()
 
   assert.deepEqual(errors, [])
   console.log('Standalone game passed offline Chromium checks.')

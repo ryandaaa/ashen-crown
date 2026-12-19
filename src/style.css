@@ -373,6 +373,31 @@ dialog button {
 #restart:hover {
   text-decoration: underline;
 }
+#interludeMenu {
+  margin: 14px 0 12px;
+  padding-top: 12px;
+  border-top: 1px solid #c5985852;
+}
+#interludeMenu h2 {
+  margin: 0 0 8px;
+  font-size: 16px;
+  text-align: left;
+  color: var(--gold);
+}
+#interludeMenu button {
+  font-size: 14px;
+  text-align: left;
+  padding: 8px 10px;
+  border: 1px solid #c5985855;
+  color: #fff0c8;
+  background: #231b30;
+}
+#interludeMenu button:hover {
+  filter: brightness(1.18);
+}
+body.interlude :is(#vitals, #location, #mission, #boss, #marker, #skills, #joystick) {
+  display: none !important;
+}
 @media (max-width: 850px), (max-height: 520px) {
   #vitals {
     transform: scale(0.74);
