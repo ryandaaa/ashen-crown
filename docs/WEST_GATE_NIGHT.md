@@ -172,9 +172,25 @@ Aturan untuk penulis. Kael tidak boleh mengucapkan sesuatu yang belum ia ketahui
 
 ## 9. Yang perlu ditanam ulang di Bab 1 dan 2
 
-Ini perubahan kecil pada bab yang sudah ada agar cocok dengan bible ini. Belum dikerjakan.
+Ini perubahan kecil pada bab yang sudah ada agar cocok dengan bible ini.
 
 1. Kael membawa dua pedang di punggung atau di pelana. Cukup terlihat lewat satu baris dialog atau satu sprite kecil.
 2. Setelah Bab 1 selesai, opsi di depan rumah roti: "Leave the sword at the door". Pintunya tidak dibuka. Simpan sebagai bagian dari save.
 3. Salah satu dari lima pintu berkapur, misalnya yang dekat sumur, berisi sosok yang menutup jendela ketika Kael lewat setelah serbuan.
 4. Satu baris Mira di akhir Bab 1 yang terasa biasa saat pertama, tetapi berbeda artinya setelah Bab 5. Contoh: *"Everyone in Emberfall knows which doors to knock on."*
+
+### Draf naskah (19 Desember 2026, ditulis koordinator, menunggu tinjauan pemilik)
+
+Teks ini dipasang di game supaya bisa langsung dicoba. Pemilik bebas mengubah kata-katanya.
+
+1. **Dua pedang.** Di dialog kurir (`account` di `src/road.js`), setelah baris kain rumah roti:
+   - Courier: `Two swords on one back. Expecting company?`
+   - Kael: `One of them is going home.`
+2. **Pedang di depan pintu.** Setelah Bab 1 selesai dan Kael sudah mengetuk rumah roti sekali lagi (`revisit`), muncul prompt `F · Leave the sword at the door`.
+   - Kael: `Your sister carried this to the west gate. It should come home.`
+   - Tidak ada jawaban. Notifikasi: `The door stays shut.`
+   - Disimpan sebagai `swordLeft`. Setelah itu sebuah pedang bersandar di pintu rumah roti.
+   - Ironinya untuk nanti: Odile sendiri yang ada di balik pintu itu, dan Kael mengira ia sudah mati.
+3. **Jendela yang ditutup.** Setelah serbuan, rumah berkapur terdekat dari sumur menampilkan sosok di jendela yang menutup daun jendela saat Kael lewat. Tanpa teks.
+4. **Baris Mira.** Di akhir percakapan Mira setelah perintah dibaca (`after` di `src/story.js`), sebagai baris terakhir:
+   - Mira: `Everyone in Emberfall knows which doors to knock on.`
