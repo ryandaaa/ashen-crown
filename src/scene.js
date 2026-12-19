@@ -185,6 +185,82 @@ export function makeScene(canvas) {
   }
   const mistSprite = glowSprite('#a0ddff', 256, 0, '26', '#80beff00')
   const fireflyGlow = glowSprite('#2dfdb7', 16, 0.35, '')
+  const SWAY_TREES = new Set(['oak', 'oak2', 'pine', 'willow', 'elder'])
+  const SWAY_FRAMES = 7
+  const SWAY_MAX = 1.5
+  const SWAY_PAD = 4
+  const swayCache = new Map()
+  function getSwayFrames(name, w, h) {
+    const key = name + '|' + w + '|' + h
+    let frames = swayCache.get(key)
+    if (frames) return frames
+    const image = imgs[name]
+    frames = []
+    for (let i = 0; i < SWAY_FRAMES; i++) {
+      const wind = -SWAY_MAX + (i / (SWAY_FRAMES - 1)) * SWAY_MAX * 2
+      const cv = document.createElement('canvas')
+      cv.width = w + SWAY_PAD * 2
+      cv.height = h
+      const sc = cv.getContext('2d')
+      sc.imageSmoothingEnabled = false
+      for (let offset = 0; offset < h; offset += 12) {
+        const end = Math.min(h, offset + 12)
+        const y0 = Math.round((offset * image.height) / h)
+        const y1 = Math.round((end * image.height) / h)
+        sc.drawImage(
+          image,
+          0,
+          y0,
+          image.width,
+          y1 - y0,
+          SWAY_PAD + Math.round(wind * 2 * (1 - offset / h) ** 2),
+          offset,
+          w,
+          end - offset,
+        )
+      }
+      frames.push(cv)
+    }
+    swayCache.set(key, frames)
+    return frames
+  }
+  const washCache = new Map()
+  function getWashSprite(forest) {
+    let cv = washCache.get(forest)
+    if (!cv) {
+      cv = document.createElement('canvas')
+      cv.width = 128
+      cv.height = 128
+      const wc = cv.getContext('2d')
+      const g = wc.createLinearGradient(0, 0, 128, 128)
+      g.addColorStop(0, forest ? '#41aed233' : '#ffba5466')
+      g.addColorStop(0.44, forest ? '#5dafff09' : '#ffbe4d0b')
+      g.addColorStop(1, forest ? '#0a0c315e' : '#2113425e')
+      wc.fillStyle = g
+      wc.fillRect(0, 0, 128, 128)
+      washCache.set(forest, cv)
+    }
+    return cv
+  }
+  const shaftSprite = (() => {
+    const cv = document.createElement('canvas')
+    cv.width = 313
+    cv.height = 480
+    const sc = cv.getContext('2d')
+    sc.scale(0.5, 0.5)
+    sc.translate(245, 700)
+    const ray = sc.createLinearGradient(0, -380, 360, 180)
+    ray.addColorStop(0, '#7cdfff2c')
+    ray.addColorStop(1, '#a8f7ff00')
+    sc.fillStyle = ray
+    sc.beginPath()
+    sc.moveTo(-245, -700)
+    sc.lineTo(-190, -700)
+    sc.lineTo(380, 260)
+    sc.lineTo(210, 260)
+    sc.fill()
+    return cv
+  })()
   const flashCache = new WeakMap()
   function getFlash(im) {
     let cached = flashCache.get(im)
@@ -920,13 +996,18 @@ export function makeScene(canvas) {
     }
     // The grave changes sprite when the marker is pulled, so re-measure renamed props.
     for (const p of woodProps) if (p.measured !== p.name) measure(p)
-    let list = (forest ? woodProps : props).filter(
-      (o) => o.x > left - 174 && o.x < right + 174 && o.y >= top - 40 && o.y < bottom + 410,
-    )
+    let list = (forest ? woodProps : props).filter((o) => {
+      if (!o.w) return o.x > left - 80 && o.x < right + 80 && o.y >= top - 40 && o.y < bottom + 60
+      if (o.y < top - 40 || o.y >= bottom + 410) return false
+      const padX = Math.max(o.ax, o.w - o.ax) + 12
+      const shadowReach = o.ay + 12
+      return o.x + padX + shadowReach >= left && o.x - padX <= right
+    })
     let sun = 0.81 + Math.sin(time * 0.065) * 0.16
     for (const o of list) {
       let { x, y, name, w, h, ax, ay } = o
       if (!w || y > bottom + 20) continue
+      if (x - ax > right + 160 || x - ax + w + ay < left) continue
       c.save()
       const lift = ['tavern', 'cottage', 'bakehouse'].includes(name) ? w * 0.17 : 0
       c.translate(x, y - lift)
@@ -1101,35 +1182,25 @@ export function makeScene(canvas) {
         continue
       }
       let { x, y, name, w, h, ax, ay } = o
+      const leftPad = name === 'gate' ? 80 : SWAY_PAD + 4
+      const topPad = name === 'gate' ? 80 : 4
+      if (x + Math.max(ax, w - ax) + leftPad < left || x - Math.max(ax, w - ax) - leftPad > right || y - ay + h < top || y - ay - topPad > bottom) {
+        continue
+      }
       const obscured = y > p.y + 3 && y - p.y < h - 12 && Math.abs(p.x - x) < w * 0.48 + 8
       o.opacity = (o.opacity ?? 1) + ((obscured ? 0.32 : 1) - (o.opacity ?? 1)) * Math.min(1, dt * 13)
       c.save()
       c.globalAlpha = o.opacity
       c.translate(x, y)
       if (o.flip) c.scale(-1, 1)
-      if (
-        !reduce &&
-        (name === 'oak' || name === 'oak2' || name === 'pine' || name === 'willow' || name === 'elder')
-      ) {
-        // Bend the canopy in horizontal strips while keeping the roots planted.
-        const image = imgs[name]
+      if (!reduce && SWAY_TREES.has(name)) {
         const wind = Math.sin(time * 1.55 + x * 0.025) + 0.45 * Math.sin(time * 2.2 + y)
-        for (let offset = 0; offset < h; offset += 12) {
-          const end = Math.min(h, offset + 12)
-          const y0 = Math.round((offset * image.height) / h),
-            y1 = Math.round((end * image.height) / h)
-          c.drawImage(
-            image,
-            0,
-            y0,
-            image.width,
-            y1 - y0,
-            -ax + Math.round(wind * 2 * (1 - offset / h) ** 2),
-            -ay + offset,
-            w,
-            end - offset,
-          )
-        }
+        const idx = Math.max(
+          0,
+          Math.min(SWAY_FRAMES - 1, Math.round(((wind + SWAY_MAX) / (SWAY_MAX * 2)) * (SWAY_FRAMES - 1))),
+        )
+        const frames = getSwayFrames(name, w, h)
+        c.drawImage(frames[idx], -ax - SWAY_PAD, -ay)
       } else c.drawImage(imgs[o.sprite], -ax, -ay, w, h)
       if (o.sprite === 'narrative_house') {
         for (const layer of houseOverlays(game))
@@ -1165,27 +1236,14 @@ export function makeScene(canvas) {
       }
     }
     c.globalAlpha = 1
-    const light = c.createLinearGradient(left, top, right, bottom)
-    light.addColorStop(0, forest ? '#41aed233' : '#ffba5466')
-    light.addColorStop(0.44, forest ? '#5dafff09' : '#ffbe4d0b')
-    light.addColorStop(1, forest ? '#0a0c315e' : '#2113425e')
-    c.fillStyle = light
-    c.fillRect(left, top, w, h)
+    c.drawImage(getWashSprite(forest), left, top, w, h)
     if (forest) {
       // Moonlit shafts behind drifting banks of ground fog.
       c.save()
       for (let i = -3; i < 5; i++) {
-        const x = i * 378 + Math.sin(i * 16 + time * 0.14) * 29
-        const ray = c.createLinearGradient(x, -380, x + 360, 180)
-        ray.addColorStop(0, '#7cdfff2c')
-        ray.addColorStop(1, '#a8f7ff00')
-        c.fillStyle = ray
-        c.beginPath()
-        c.moveTo(x - 245, -700)
-        c.lineTo(x - 190, -700)
-        c.lineTo(x + 380, 260)
-        c.lineTo(x + 210, 260)
-        c.fill()
+        const sx = i * 378 + Math.sin(i * 16 + time * 0.14) * 29
+        if (sx + 380 < left || sx - 245 > right) continue
+        c.drawImage(shaftSprite, sx - 245, -700, 625, 960)
       }
       c.scale(1, 0.21)
       for (let i = 0; i < 24; i++) {
