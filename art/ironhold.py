@@ -7,7 +7,7 @@ It never touches another sprite. The seed is fixed, so the output is stable.
 """
 import inspect
 import sys
-from math import atan2, cos, floor, pi, radians, sin, sqrt
+from math import atan2, cos, floor, hypot, pi, radians, sin, sqrt
 from pathlib import Path
 from random import Random
 
@@ -194,7 +194,7 @@ def paste(img, x, y):
 OWNED = (
     "ironhold_causeway ironhold_buildings ironhold_tide ironhold_puddle ironhold_lock ironhold_tower "
     "ironhold_chain ironhold_crane ironhold_wall ironhold_platform ironhold_notice ironhold_boat ironhold_ship ilse "
-    "ilse_portrait lockkeeper netter hookman guard_sergeant fx_net fx_drizzle fx_conduct"
+    "ilse_portrait lockkeeper netter hookman guard_sergeant fx_net fx_drizzle fx_conduct tarshield rodbearer crossbowman ironhold_rod_anim ironhold_toll ironhold_loft ironhold_gantry ironhold_moored ironhold_sluice_gate"
 ).split()
 
 
@@ -1498,7 +1498,7 @@ def timber(f, x, z, w, h, lit, seed):
             rect(f, x + w - 1, z, 1, h, T[0])
 
 
-def make_crane(frame):
+def make_crane(frame, two=False):
     """Harbour crane: a timber gantry on two trestles, a stair, a winch with a treadwheel,
     a mast and a jib carrying one long chain. frame 1: chain struck, links blued and charred."""
     begin(CRW, CRH, 701)
@@ -1644,7 +1644,22 @@ def make_crane(frame):
         oval(K, a[0], a[1], 3, 2)
         oval(HEMP[1], a[0], a[1], 2, 1)
         dot(HEMP[3], a[0] - 1, a[1] - 1)
+    if two:
+        # the second stair leaves the front of the deck between the trestles and comes down toward
+        # the viewer. The sea end is taken by the chain and its hook, so it cannot go there.
+        istair_v(IW(CRO), -62, -2, 54, 70, Hd, seed=7100)
     return im
+
+
+def make_gantry():
+    """ironhold_gantry: the crane again, same size and frames, with a second stair at the sea end."""
+    sheet = Image.new("RGBA", (CRW * 2, CRH))
+    for k in range(2):
+        sheet.alpha_composite(make_crane(k, two=True), (k * CRW, 0))
+    global im, d
+    im = sheet
+    d = ImageDraw.Draw(im)
+    return save("ironhold_gantry", sheet)
 
 
 def make_cranes():
@@ -2158,6 +2173,7 @@ def make_ship():
 sys.path.insert(0, str(HERE))
 import knight as _knight  # noqa: E402  (needs the path line above)
 
+POSE = {"name": ""}  # the pose the scale-up variants are drawing right now (set by Variant.posed)
 GUARD_PAL = "100e19 251d29 503333 885341 c48049 f2bc68 fff1ab 301531 572158 853485 ba60ab fa9985 e94327 ffa335 fffec9".split()
 
 
@@ -2165,8 +2181,9 @@ class Variant:
     """Rebuilds knight.frame with hooks for the weapon, the weapon angle, the hand
     position and extra drawing. The source text is patched in memory only."""
 
-    def __init__(self, weapon=None, angle=None, hand=None, front=None, back=None, finish=None):
+    def __init__(self, weapon=None, angle=None, hand=None, front=None, back=None, finish=None, offset=None):
         src = inspect.getsource(_knight.frame)
+        src = src.replace("X,Y=72+lean,40+bob", "X,Y=72+lean+_OF(i,row)[0],40+bob+_OF(i,row)[1]", 1)
         src = src.replace("if rear: sword()", "if rear: _SW(locals(), sword)")
         src = src.replace("if not rear: sword()", "if not rear: _SW(locals(), sword)")
         src = src.replace("    arm(1,(X+18-round(6*step),Y+36))", "    hand=_HO(locals(), hand)\n    arm(1,(X+18-round(6*step),Y+36))", 1)
@@ -2174,6 +2191,10 @@ class Variant:
         head, tail = src.rsplit("    return img", 1)
         src = head + "    _EX(locals())\n    return img" + tail
         self.weapon, self.angle, self.handf, self.front, self.back, self.finish = weapon, angle, hand, front, back, finish
+        self.offset = offset
+
+        def _OF(i, row):
+            return self.offset(i, row) if self.offset else (0, 0)
 
         def _SW(c, orig):
             if not c["rear"] and self.front:
@@ -2195,7 +2216,7 @@ class Variant:
             if self.finish:
                 self.finish(c)
 
-        ns = dict(Image=Image, ImageDraw=ImageDraw, sin=sin, cos=cos, radians=radians, pi=pi, _SW=_SW, _HO=_HO, _AN=_AN, _EX=_EX)
+        ns = dict(Image=Image, ImageDraw=ImageDraw, sin=sin, cos=cos, radians=radians, pi=pi, _SW=_SW, _HO=_HO, _AN=_AN, _EX=_EX, _OF=_OF)
         exec(compile(src, "knight_variant", "exec"), ns)
         self.frame = ns["frame"]
 
@@ -2204,6 +2225,17 @@ class Variant:
         for row in range(6):
             for i in range(8):
                 sheet.alpha_composite(self.frame(1, row, i), (144 * i, 144 * row))
+        return sheet
+
+    def posed(self, rows):
+        """A taller sheet. rows is a list of (knight row 0..5, pose name); the pose name is
+        put in POSE so the hooks know which drawing to do. Output row n is rows[n]."""
+        sheet = Image.new("RGBA", (1152, 144 * len(rows)))
+        for n, (krow, pose) in enumerate(rows):
+            POSE["name"] = pose
+            for i in range(8):
+                sheet.alpha_composite(self.frame(1, krow, i), (144 * i, 144 * n))
+        POSE["name"] = ""
         return sheet
 
 
@@ -3197,6 +3229,1592 @@ def make_fx_conduct():
     return save("fx_conduct", sheet)
 
 
+# ===================================================== chapter 3 scale-up: new enemies
+# Tarshield, Rodbearer and Crossbowman are complete sheets on the guard grid (144 px cell,
+# feet at about (72, 108)), built with the same Variant trick as the loyalists above, plus
+# an `offset` hook that moves the hips so a pose can lean, stagger or recoil.
+
+
+def _paste(img, layer, cx, cy, rot=0):
+    """Put an opaque pixel layer on a cell, centred on (cx, cy), optionally turned (nearest)."""
+    if rot:
+        layer = layer.rotate(rot, resample=Image.NEAREST, expand=True)
+    img.paste(layer, (px(cx - layer.width / 2), px(cy - layer.height / 2)), layer)
+
+
+def _under(img, layer, cx, cy, rot=0):
+    """Same, but behind what is already on the cell (the shield held out of sight from behind)."""
+    if rot:
+        layer = layer.rotate(rot, resample=Image.NEAREST, expand=True)
+    back = Image.new("RGBA", img.size)
+    back.paste(layer, (px(cx - layer.width / 2), px(cy - layer.height / 2)), layer)
+    img.paste(Image.alpha_composite(back, img))
+
+
+def _poly_l(g, pts, col):
+    g.polygon([(px(x), px(y)) for x, y in pts], "#" + col)
+
+
+TS_W, TS_H = 44, 56
+
+
+def tar_shield_img(scorch=0, seed=0, back=False):
+    """The Tarshield's tower shield from the front. A Royal Guard shield of oak planks with
+    its bronze diamond, and a bucket of tar poured over the top: black down to a ragged edge,
+    long drips, bare brown wood below it. The tar keeps a cold shine on its edges.
+    scorch 1..3 adds the blue burn of lightning that did not get through."""
+    img = Image.new("RGBA", (TS_W, TS_H))
+    g = ImageDraw.Draw(img)
+    rr = Random(4141)
+    outer = [(5, 0), (38, 0), (43, 5), (43, 36), (36, 50), (22, 55), (8, 50), (0, 36), (0, 5)]
+    rim = [(6, 1), (37, 1), (42, 6), (42, 36), (35, 49), (22, 54), (9, 49), (1, 36), (1, 6)]
+    face = [(7, 3), (36, 3), (40, 7), (40, 35), (34, 47), (22, 52), (10, 47), (3, 35), (3, 7)]
+    _poly_l(g, outer, K)
+    _poly_l(g, rim, I[2])
+    g.line([(px(x), px(y)) for x, y in rim[8:] + rim[:1]], "#" + I[5], 1)
+    g.line([(px(x), px(y)) for x, y in rim[:3]], "#" + I[4], 1)
+    g.line([(px(x), px(y)) for x, y in rim[3:7]], "#" + I[1], 1)
+    _poly_l(g, face, T[2])
+    pl = Image.new("RGBA", img.size)
+    pg = ImageDraw.Draw(pl)
+    x = 3
+    tone = 0
+    cols = {}
+    while x < 41:
+        w = rr.choice((5, 6, 6, 7))
+        base = [T[2], T[3], T[2], T[3]][tone % 4]
+        pg.rectangle((x, 0, x + w - 1, TS_H), "#" + base)
+        pg.line((x, 0, x, TS_H), "#" + T[4], 1)
+        pg.line((x + w - 1, 0, x + w - 1, TS_H), "#" + T[1], 1)
+        for _ in range(w * 3):
+            pg.point((x + rr.randint(1, w - 2), rr.randint(2, 52)), "#" + (T[1] if rr.random() < 0.6 else T[4]))
+        for xx in range(x, x + w):
+            cols[xx] = (x, w)
+        x += w
+        tone += 1
+    # tar: the depth of the pour for every column, deep where a drip runs
+    depth = {}
+    for xx in range(3, 41):
+        depth[xx] = 13 + int(7 * vn(xx * 3, 5, 64, 4141, 6))
+    for x0, ln in ((6, 16), (11, 30), (16, 21), (24, 36), (29, 18), (33, 27), (37, 14)):
+        for k in range(3 + (ln > 20)):
+            depth[x0 + k] = max(depth.get(x0 + k, 0), ln - k * 3)
+    if back:
+        depth = {}
+    for xx, dd in depth.items():
+        pg.line((xx, 0, xx, dd), "#" + TARB[0], 1)
+        if xx > 3 and depth.get(xx - 1, 0) < dd - 1:  # a lit edge where a drip begins
+            pg.line((xx, 3, xx, dd - 1), "#" + TARB[2], 1)
+        pg.point((xx, dd + 1 if rr.random() < 0.5 else dd), "#" + TARB[0])
+    for xx, dd in depth.items():  # the beads at the ends still shine
+        if dd > 17 and depth.get(xx - 1, 0) < dd - 1:
+            pg.point((xx, dd - 1), "#" + I[4])
+            pg.point((xx, dd - 4), "#" + I[3])
+    for xx in range(4, 40, 3):  # cold shine across the pour, upper left of every swell
+        if not back:
+            pg.point((xx, 5 + (xx % 5)), "#" + TARB[3])
+    mask = Image.new("L", img.size)
+    ImageDraw.Draw(mask).polygon([(px(a), px(b)) for a, b in face], 255)
+    img.paste(pl, (0, 0), mask)
+    for y0 in (15, 37):
+        g.rectangle((3, y0 - 1, 40, y0 + 4), "#" + K)
+        g.rectangle((3, y0, 40, y0 + 3), "#" + I[2])
+        g.line((3, y0, 40, y0), "#" + I[4], 1)
+        g.line((3, y0 + 3, 40, y0 + 3), "#" + I[1], 1)
+        for xx in (6, 14, 22, 30, 37):
+            g.point((xx, y0 + 1), "#" + I[6])
+    if back:
+        # the inside: bare oak, two cleats and the leather arm strap and grip
+        for xx in (10, 31):
+            g.rectangle((xx, 3, xx + 3, 51), "#" + K)
+            g.rectangle((xx + 1, 3, xx + 2, 51), "#" + T[1])
+            g.line((xx + 1, 3, xx + 1, 51), "#" + T[3], 1)
+        g.rectangle((13, 24, 30, 28), "#" + K)
+        g.rectangle((14, 25, 29, 27), "#" + HEMP[1])
+        g.line((14, 25, 29, 25), "#" + HEMP[2], 1)
+        g.rectangle((16, 36, 28, 38), "#" + K)
+        g.line((17, 37, 27, 37), "#" + T[0], 1)
+    # the Guard diamond, bronze, scraped, and half under the tar of the second strap
+    cx, cy = 22, 29
+    if back:
+        cx = -99
+    if not back:
+        _poly_l(g, [(cx, cy - 11), (cx + 8, cy), (cx, cy + 11), (cx - 8, cy)], K)
+        _poly_l(g, [(cx, cy - 9), (cx + 6, cy), (cx, cy + 9), (cx - 6, cy)], BRZ[1])
+        _poly_l(g, [(cx, cy - 9), (cx - 6, cy), (cx, cy + 9)], BRZ[2])
+        g.line((cx - 1, cy - 7, cx - 4, cy - 1), "#" + BRZ[3], 1)
+        for _ in range(20):
+            a_, b_ = cx + rr.randint(-5, 5), cy + rr.randint(-9, 4)
+            if abs(a_ - cx) / 6 + abs(b_ - cy) / 9 < 1:
+                g.point((a_, b_), "#" + TARB[0])
+    for (a, b) in ((38, 44), (37, 45), (38, 45), (36, 46), (37, 46), (35, 47), (36, 47), (34, 48), (35, 48), (36, 48)):
+        img.putpixel((a, b), (0, 0, 0, 0))
+    if scorch:
+        sr = Random(seed * 13 + 5)
+        for _ in range(22 + scorch * 10):
+            a, b = sr.randint(2, 41), sr.randint(2, 52)
+            if img.getpixel((a, b))[3]:
+                img.putpixel((a, b), rgb(sr.choice((K, K, ZAP[0], ZAP[1]))))
+        for _ in range(10 + scorch * 4):
+            t = sr.randrange(len(rim))
+            x0, y0 = rim[t]
+            x1, y1 = rim[(t + 1) % len(rim)]
+            f = sr.random()
+            a, b = px(x0 + (x1 - x0) * f), px(y0 + (y1 - y0) * f)
+            img.putpixel((a, b), rgb(sr.choice((ZAP[2], ZAP[3], ZAP[4]))))
+    return img
+
+
+TS_SHIELD = tar_shield_img()
+TS_BACK = tar_shield_img(back=True)
+
+# pose name -> (hips dx, hips dy) per frame, and the shield (dx, dy, turn in degrees)
+TS_BODY = {
+    "idle": [(0, 0)] * 8,
+    "walk": [(0, 0)] * 8,
+    "bash": [(-2, 0), (-4, 1), (-6, 2), (-6, 2), (8, 0), (12, -1), (8, 0), (2, 0)],
+    "aside": [(-3, 1), (-3, 1), (-2, 1), (-2, 2), (-3, 2), (-3, 1), (-4, 1), (-4, 1)],
+    "stagger": [(-6, 1), (-9, 2), (-8, 2), (-6, 1), (-5, 1), (-4, 0), (-3, 0), (-2, 0)],
+    "hit": [(-5, 0), (-7, 1), (-4, 1), (-2, 0), (-1, 0), (0, 0), (0, 0), (0, 0)],
+}
+TS_SHLD = {
+    "idle": [(0, 0, 0)] * 8,
+    "walk": [(1, 0, 0), (2, 1, 0), (1, 1, 0), (0, 0, 0), (-1, 0, 0), (-2, 1, 0), (-1, 1, 0), (0, 0, 0)],
+    "bash": [(0, 0, 0), (-2, -2, 3), (-4, -4, 6), (-5, -6, 9), (12, -2, -4), (17, -2, -7), (11, -1, -3), (3, 0, 0)],
+    "aside": [(-30, 8, 38), (-31, 8, 40), (-30, 9, 40), (-30, 9, 38), (-31, 8, 36), (-30, 8, 38), (-29, 9, 40), (-30, 8, 38)],
+    "stagger": [(8, -10, -22), (10, -12, -26), (9, -11, -24), (7, -9, -20), (6, -7, -16), (4, -5, -12), (2, -3, -8), (1, -1, -4)],
+    "hit": [(-6, 1, 5), (-9, 2, 8), (-4, 1, 4), (-1, 0, 1), (0, 0, 0), (0, 0, 0), (0, 0, 0), (0, 0, 0)],
+}
+
+
+def tar_offset(i, row):
+    name = POSE["name"]
+    if name in TS_BODY:
+        return TS_BODY[name][i]
+    return (0, 0)
+
+
+def tar_hand(c, hnd):
+    name = POSE["name"]
+    X, Y = c["X"], c["Y"]
+    if name == "aside":
+        return (X + 14, Y + 20)  # a hand up to the face, dazed
+    if name == "stagger":
+        return (X + 13, Y + 26)
+    return hnd
+
+
+def _tar_layer(c, scorch=0):
+    name, i = POSE["name"], c["i"]
+    sx, sy, turn = TS_SHLD[name][i]
+    X, Y = c["X"], c["Y"]
+    cx, cy = X + 2 + sx, Y + 52 + sy - (2 if c["row"] == 1 and name == "walk" else 0)
+    if c["rear"]:
+        return TS_BACK if not scorch else tar_shield_img(scorch, i, back=True), cx, cy, turn
+    return TS_SHIELD if not scorch else tar_shield_img(scorch, i), cx, cy, turn
+
+
+def tar_weapon(c):
+    """Front view: the shield stands in front of the body."""
+    if c["rear"]:
+        return
+    name, i = POSE["name"], c["i"]
+    scorch = {"aside": 2, "stagger": 1}.get(name, 0)
+    lay, cx, cy, turn = _tar_layer(c, scorch)
+    _paste(c["img"], lay, cx, cy, turn)
+
+
+def tar_finish(c):
+    """Seen from behind the shield is on the far side of the body: only its edges show."""
+    name, i = POSE["name"], c["i"]
+    img = c["img"]
+    if c["rear"]:
+        scorch = {"aside": 2, "stagger": 1}.get(name, 0)
+        lay, cx, cy, turn = _tar_layer(c, scorch)
+        _under(img, lay, cx, cy, turn)
+    g = ImageDraw.Draw(img)
+    X, Y = c["X"], c["Y"]
+    rr = Random(900 + i * 7 + len(name))
+    if name == "aside":
+        # blue sparks crawl over the flung shield and a thread of smoke rises from the tar
+        sx, sy, turn = TS_SHLD[name][i]
+        for _ in range(7):
+            a, b = X + 2 + sx + rr.randint(-14, 14), Y + 52 + sy + rr.randint(-18, 18)
+            if 0 <= a < 144 and 0 <= b < 144 and img.getpixel((a, b))[3]:
+                img.putpixel((a, b), rgb(rr.choice((ZAP[2], ZAP[3], ZAP[4]))))
+        for k in range(5):
+            a, b = X + 2 + sx - 4 + (k % 2) * (1 if i % 2 else -1), Y + 30 + sy - k * 4 - (i % 4)
+            if 0 <= a < 144 and 0 <= b < 144:
+                img.putpixel((a, b), (110, 104, 122, 120 - k * 18))
+    if name == "stagger":
+        # a few stars of ringing metal round the shield
+        sx, sy, turn = TS_SHLD[name][i]
+        if i < 4:
+            for k in range(3):
+                a, b = X + 14 + sx + rr.randint(-10, 12), Y + 40 + sy + rr.randint(-16, 4)
+                if 0 <= a < 144 and 0 <= b < 144:
+                    for da, db in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)):
+                        img.putpixel((a + da, b + db), rgb(LAMP[3] if (da, db) != (0, 0) else LAMP[4]))
+    if name == "hit" and i < 3:
+        # the tar spits where the blow lands
+        for _ in range(6 - i * 2):
+            a, b = X + 18 + rr.randint(-4, 14), Y + 30 + rr.randint(-10, 22)
+            if 0 <= a < 144 and 0 <= b < 144:
+                img.putpixel((a, b), rgb(TARB[1]))
+                if a + 1 < 144:
+                    img.putpixel((a + 1, b), rgb(I[3]))
+    if name == "bash" and c["i"] in (4, 5):
+        # dust pushed out from under the rim
+        for k in range(4):
+            a, b = X + 26 + k * 3 + (c["i"] - 4) * 4, Y + 66 + (k % 2)
+            if 0 <= a < 144 and 0 <= b < 144:
+                img.putpixel((a, b), rgb(M[4], ) if False else (139, 124, 112, 150 - k * 25))
+    # tar stains on the boots and a drip trail on the cape
+    for _ in range(3):
+        a, b = X + rr.randint(-14, 14), Y + 36 + rr.randint(0, 20)
+        if 0 <= a < 144 and 0 <= b < 144 and img.getpixel((a, b))[3] and not c["rear"] and False:
+            img.putpixel((a, b), rgb(TARB[0]))
+
+
+def make_tarshield():
+    v = Variant(weapon=tar_weapon, hand=tar_hand, finish=tar_finish, offset=tar_offset)
+    rows = [
+        (0, "idle"), (1, "walk"), (2, "bash"), (3, "idle"), (4, "walk"), (5, "bash"),
+        (0, "aside"), (0, "stagger"), (0, "hit"), (3, "aside"), (3, "stagger"), (3, "hit"),
+    ]
+    return v.posed(rows)
+
+
+
+
+# ---------------------------------------------------------------- Rodbearer
+def iron_rod(dr, hx, hy, ang, up=48, down=30, charge=0, spike=True, lit=0):
+    """A lightning rod: a long iron shaft through (hx, hy) at `ang` degrees (up = finial end),
+    banded every 12 px, a ring under a three pronged finial and a flanged spike at the foot.
+    charge 0..3 blues the finial."""
+    a = radians(ang)
+    ca, sa = cos(a), sin(a)
+
+    def P(u, v=0.0):
+        return hx + u * ca - v * sa, hy + u * sa + v * ca
+
+    def ln(col, w, *pts):
+        dr.line([(px(x), px(y)) for x, y in pts], "#" + col, w)
+
+    ln(K, 6, P(-down), P(up))
+    ln(I[2], 4, P(-down), P(up))
+    ln(I[5], 1, P(-down, -1.2), P(up, -1.2))
+    ln(I[1], 1, P(-down, 1.4), P(up, 1.4))
+    collars = list(range(-down + 9, up - 12, 13))  # forged collars
+    for n_, u in enumerate(collars):
+        on = lit and n_ >= len(collars) - lit  # the top ones glow as the rod fills
+        ln(K, 7, P(u, 0), P(u + 3, 0))
+        ln(ZAP[2] if on else I[4], 5, P(u, 0), P(u + 3, 0))
+        ln(ZAP[4] if on else I[6], 1, P(u, -1.5), P(u + 2, -1.5))
+    c0 = P(up - 8)  # ring that keeps the finial on
+    dr.ellipse((px(c0[0] - 4), px(c0[1] - 4), px(c0[0] + 4), px(c0[1] + 4)), "#" + K)
+    dr.ellipse((px(c0[0] - 3), px(c0[1] - 3), px(c0[0] + 3), px(c0[1] + 3)), "#" + I[4])
+    dr.ellipse((px(c0[0] - 1), px(c0[1] - 1), px(c0[0] + 1), px(c0[1] + 1)), "#" + K)
+    tip = (ZAP[2] if charge < 2 else ZAP[3]) if charge else I[6]
+    ln(K, 5, P(up - 6), P(up + 10))
+    ln(K, 5, P(up - 5), P(up + 4, -6))
+    ln(K, 5, P(up - 5), P(up + 4, 6))
+    ln(I[4], 3, P(up - 6), P(up + 10))
+    ln(I[3], 2, P(up - 5), P(up + 4, -5))
+    ln(I[3], 2, P(up - 5), P(up + 4, 5))
+    for pt in (P(up + 10), P(up + 4, -6), P(up + 4, 6)):
+        dr.point((px(pt[0]), px(pt[1])), "#" + tip)
+    if spike:
+        s0, s1 = P(-down + 6), P(-down - 7)
+        ln(K, 8, P(-down + 9), P(-down + 5))
+        ln(I[1], 6, P(-down + 9), P(-down + 5))  # flange
+        ln(I[3], 1, P(-down + 9, -2), P(-down + 5, -2))
+        ln(K, 5, s0, s1)
+        ln(I[3], 3, s0, s1)
+        dr.point((px(s1[0]), px(s1[1])), "#" + I[6])
+    return P(-down - 7)
+
+
+RB_PLANT = [  # (hand dx, hand dy from X, Y, angle, rod drawn)
+    (16, 30, -98, True), (15, 20, -104, True), (13, 12, -100, True), (13, 8, -96, True),
+    (15, 16, -90, True), (18, 26, -90, True), (20, 32, -89, True), (20, 32, -89, False),
+]
+RB_OFF = {  # hips dx, dy during the plant
+    "plant": [(0, 0), (-1, 0), (-2, -1), (-2, -2), (1, 0), (3, 2), (4, 3), (3, 2)],
+}
+
+
+def rod_offset(i, row):
+    if POSE["name"] == "plant":
+        return RB_OFF["plant"][i]
+    return (0, 0)
+
+
+def rod_hand(c, hnd):
+    X, Y, i = c["X"], c["Y"], c["i"]
+    n = POSE["name"]
+    if n == "plant":
+        dx, dy, a, shown = RB_PLANT[i]
+        return (X + dx, Y + dy) if shown else (X + 10, Y + 38)
+    if n == "idle":
+        return (X + 17, Y + 32)
+    return (X + 15, Y + 33 + round(c["step"] * 2))
+
+
+def rod_weapon(c):
+    n, i = POSE["name"], c["i"]
+    dr, X, Y = c["draw"], c["X"], c["Y"]
+    hx, hy = c["hand"]
+    rear = c["rear"]
+    if n == "plant":
+        a, shown = RB_PLANT[i][2], RB_PLANT[i][3]
+        if not shown:
+            return
+        ang = a + (14 if rear else 0)
+        iron_rod(dr, hx, hy, ang)
+    elif n == "idle":
+        iron_rod(dr, hx, hy, -90 + (-8 if rear else 0))
+    else:
+        iron_rod(dr, hx, hy, -64 + c["step"] * 7 + (-10 if rear else 0), up=46, down=28)
+
+
+def rod_front(c):
+    """An earthing chain from the belt to the ground, links swinging."""
+    dr, X, Y, i = c["draw"], c["X"], c["Y"], c["i"]
+    sw = [0, 1, 2, 1, 0, -1, -2, -1][i] if POSE["name"] == "walk" else [0, 0, 1, 1, 0, 0, -1, -1][i]
+    pts = []
+    for k in range(8):
+        t = k / 7
+        pts.append((X - 12 - 2 * t + sw * t, Y + 46 + t * 19))
+    for k, (x, y) in enumerate(pts):
+        dr.rectangle((px(x - 1), px(y), px(x + 1), px(y + 2)), "#" + (K if k % 2 else I[1]))
+        dr.point((px(x), px(y + 1)), "#" + (I[5] if k % 2 else I[3]))
+    dr.polygon([(px(X - 17 + sw), px(Y + 65)), (px(X - 11 + sw), px(Y + 65)), (px(X - 14 + sw), px(Y + 69))], "#" + K)  # the spike it drags
+    dr.point((px(X - 15 + sw), px(Y + 66)), "#" + I[4])
+    # spare rods on the back: three finials over the near shoulder
+    for k, (a, b) in enumerate(((-21, 4), (-15, 1))):
+        x0, y0 = X + a, Y + b + 12
+        dr.line([(px(x0), px(y0 + 8)), (px(x0 + 1), px(y0 - 6))], "#" + K, 5)
+        dr.line([(px(x0), px(y0 + 8)), (px(x0 + 1), px(y0 - 6))], "#" + I[2], 3)
+        dr.point((px(x0), px(y0 - 5)), "#" + I[5])
+        dr.line([(px(x0 - 2), px(y0 - 7)), (px(x0 + 1), px(y0 - 11)), (px(x0 + 4), px(y0 - 7))], "#" + K, 2)
+        dr.point((px(x0 + 1), px(y0 - 11)), "#" + I[6])
+    # copper wire on the forearm guard
+    for k in range(2):
+        dr.line([(px(X + 21 + k * 3), px(Y + 31)), (px(X + 23 + k * 3), px(Y + 36))], "#" + R[3], 1)
+
+
+def rod_back(c):
+    dr, X, Y = c["draw"], c["X"], c["Y"]
+    # the rack: spare rods strapped across the back. Two stand up past the near shoulder, the
+    # others stop under the neck so they never cross the helm.
+    for k, (x0, top, bot) in enumerate(((-20, 6, 52), (-16, 9, 55), (-6, 30, 62), (15, 24, 58))):
+        dr.line([(px(X + x0), px(Y + bot)), (px(X + x0 + (1 if x0 < 0 else 0)), px(Y + top))], "#" + K, 5)
+        dr.line([(px(X + x0), px(Y + bot)), (px(X + x0 + (1 if x0 < 0 else 0)), px(Y + top))], "#" + I[2 + (k % 2)], 3)
+        dr.line([(px(X + x0 - 1), px(Y + bot - 2)), (px(X + x0 - 1), px(Y + top + 1))], "#" + I[5], 1)
+        if top < 20:
+            dr.line([(px(X + x0 - 2), px(Y + top - 1)), (px(X + x0 + 1), px(Y + top - 5)), (px(X + x0 + 4), px(Y + top - 1))], "#" + K, 2)
+            dr.point((px(X + x0 + 1), px(Y + top - 5)), "#" + I[6])
+    for yy in (34, 48):
+        dr.line([(px(X - 22), px(Y + yy)), (px(X + 19), px(Y + yy + 6))], "#" + K, 4)
+        dr.line([(px(X - 22), px(Y + yy)), (px(X + 19), px(Y + yy + 6))], "#" + T[3], 2)
+    sw = [0, 0, 1, 1, 0, 0, -1, -1][c["i"]]
+    for k in range(4):
+        dr.rectangle((px(X + 12 + sw * k / 3), px(Y + 56 + k * 4), px(X + 14), px(Y + 58 + k * 4)), "#" + (K if k % 2 else I[2]))
+
+
+def rod_finish(c):
+    n, i, img = POSE["name"], c["i"], c["img"]
+    X, Y = c["X"], c["Y"]
+    if n == "plant" and i in (5, 6):
+        for k in range(7):  # dust thrown out as the spike goes in
+            a = X + 20 + (k - 3) * 4 + (i - 5) * (k - 3)
+            b = 108 - (k % 3) - (i - 5) * 2
+            if 0 <= a < 144 and 0 <= b < 144:
+                img.putpixel((a, b), (139, 124, 112, 190 - 20 * abs(k - 3)))
+                if b - 1 >= 0:
+                    img.putpixel((a, b - 1), (170, 154, 137, 110))
+
+
+def make_rodbearer():
+    v = Variant(weapon=rod_weapon, hand=rod_hand, front=rod_front, back=rod_back, finish=rod_finish, offset=rod_offset)
+    return v.posed([(0, "idle"), (1, "walk"), (2, "plant"), (3, "idle"), (4, "walk"), (5, "plant")])
+
+
+
+
+# ---------------------------------------------------------------- Crossbowman
+def crossbow(dr, hx, hy, ang, cocked=True, bolt=True, rear=False, glint=0, flash=0):
+    """A crossbow through (hx, hy), the fore grip, aimed `ang` degrees below the horizon.
+    From the front it is seen in profile: a stock, the steel prod standing as a short bar at
+    the far end, the string as a narrow wedge back to the nut. From behind the prod is a wide
+    bar across the far end."""
+    a = radians(ang)
+    ca, sa = cos(a), sin(a)
+
+    def P(u, v=0.0):
+        return hx + u * ca - v * sa, hy + u * sa + v * ca
+
+    def ln(col, w, *pts):
+        dr.line([(px(x), px(y)) for x, y in pts], "#" + col, w)
+
+    L1 = 20 if not rear else 14  # prod end
+    ln(K, 6, P(-23), P(L1 + 2))
+    ln(T[4], 4, P(-22), P(L1))
+    ln(T[5], 1, P(-22, -1.5), P(L1, -1.5))
+    ln(T[2], 1, P(-22, 1.5), P(L1, 1.5))
+    # butt plate, and the cheek of the stock
+    ln(K, 8, P(-25), P(-20))
+    ln(T[3], 6, P(-24), P(-21))
+    # steel track and the lock under the stock
+    ln(I[3], 1, P(-9, -2), P(L1, -2))
+    bx0, by0 = P(-12, 2)
+    dr.rectangle((px(bx0 - 3), px(by0), px(bx0 + 3), px(by0 + 5)), "#" + K)
+    dr.rectangle((px(bx0 - 2), px(by0 + 1), px(bx0 + 2), px(by0 + 4)), "#" + I[3])
+    dr.point((px(bx0 - 2), px(by0 + 1)), "#" + I[6])
+    ln(I[1], 1, (bx0 + 1, by0 + 5), (bx0 + 2, by0 + 8))  # trigger
+    if not rear:
+        tip0, tip1 = P(L1 - 2, -8), P(L1 - 2, 8)
+        mid = P(L1 + 2, 0)
+        ln(K, 5, tip0, mid, tip1)
+        ln(I[3], 3, tip0, mid, tip1)
+        ln(I[5], 1, (tip0[0] - 1, tip0[1]), (mid[0] - 1, mid[1] - 1))
+        # stirrup ring at the foot of the prod
+        st = P(L1 - 2, 11)
+        dr.ellipse((px(st[0] - 3), px(st[1] - 3), px(st[0] + 3), px(st[1] + 3)), "#" + K)
+        dr.ellipse((px(st[0] - 2), px(st[1] - 2), px(st[0] + 2), px(st[1] + 2)), "#" + I[4])
+        dr.ellipse((px(st[0] - 1), px(st[1] - 1), px(st[0] + 1), px(st[1] + 1)), "#" + K)
+        nut = P(-8)
+        if cocked:
+            ln(HEMP[3], 1, tip0, nut, tip1)
+        else:
+            ln(HEMP[3], 1, tip0, tip1)
+    else:
+        tip0, tip1 = P(L1, -13), P(L1, 13)
+        mid = P(L1 + 4, 0)
+        ln(K, 5, tip0, mid, tip1)
+        ln(I[3], 3, tip0, mid, tip1)
+        ln(I[5], 1, tip0, mid)
+        if not cocked:
+            ln(HEMP[3], 1, tip0, tip1)
+        else:
+            ln(HEMP[3], 1, tip0, P(-8), tip1)
+    if bolt:
+        b0, b1 = P(-10, -3), P(L1 + 9, -3)
+        ln(K, 3, b0, b1)
+        ln(I[5], 1, b0, b1)
+        ln(LINEN[3], 1, P(-10, -3), P(-6, -3))
+        hd = P(L1 + 9, -3)
+        dr.point((px(hd[0]), px(hd[1])), "#" + I[6])
+        if glint:
+            for k in range(glint):
+                dr.point((px(hd[0] + 1 + k), px(hd[1] - 1 - k)), "#" + LAMP[3 + (k % 2)])
+                dr.point((px(hd[0] + 1 + k), px(hd[1] + 1 + k)), "#" + LAMP[3])
+            dr.point((px(hd[0] + 1), px(hd[1])), "#" + LAMP[4])
+    if flash:
+        f0 = P(L1 + 10, 0)
+        for k in range(6):
+            aa = k * pi / 3
+            dr.line([(px(f0[0]), px(f0[1])), (px(f0[0] + cos(aa) * (6 + flash * 3)), px(f0[1] + sin(aa) * (4 + flash * 2)))], "#" + LAMP[2 + (k % 2)], 1)
+        dr.point((px(f0[0]), px(f0[1])), "#" + LAMP[4])
+    return P(L1 + 9, -3)
+
+
+XB_AIM = [0, 0, 1, 1, 0, 0, -1, -1]
+XB_SHOT = [  # (angle, grip dx, grip dy, cocked, bolt, flash)
+    (2, 23, 27, False, False, 3), (4, 23, 28, False, False, 1), (8, 24, 30, False, False, 0), (14, 24, 33, False, False, 0),
+    (46, 21, 40, False, False, 0), (52, 20, 42, False, False, 0), (26, 23, 36, True, True, 0), (14, 26, 31, True, True, 0),
+]
+XB_HIT = [(34, 19, 38), (40, 18, 40), (30, 20, 38), (22, 22, 35), (16, 24, 33), (14, 25, 32), (13, 26, 31), (12, 26, 31)]
+XB_BODY = {
+    "aim": [(0, 0)] * 8,
+    "warn": [(0, 0), (1, 0), (1, 1), (2, 1), (2, 1), (3, 2), (3, 2), (3, 2)],
+    "shot": [(-3, -1), (-3, 0), (-2, 0), (-1, 0), (0, 1), (0, 2), (0, 1), (0, 0)],
+    "hit": [(-6, 0), (-8, 1), (-5, 1), (-3, 0), (-2, 0), (-1, 0), (0, 0), (0, 0)],
+}
+
+
+def xb_offset(i, row):
+    n = POSE["name"]
+    return XB_BODY[n][i] if n in XB_BODY else (0, 0)
+
+
+def xb_pose(i):
+    """(angle, grip dx, grip dy, cocked, bolt, flash, glint) for this pose and frame."""
+    n = POSE["name"]
+    if n == "aim":
+        return 12, 26, 30 + XB_AIM[i], True, True, 0, 0
+    if n == "warn":
+        return 12 + (i + 1) // 2, 27 + (i > 2), 31 + (i > 4), True, True, 0, 1 + i // 3
+    if n == "shot":
+        a, gx, gy, cock, bolt, fl = XB_SHOT[i]
+        return a, gx, gy, cock, bolt, fl, 0
+    a, gx, gy = XB_HIT[i]
+    return a, gx, gy, True, True, 0, 0
+
+
+def xb_hand(c, hnd):
+    a, gx, gy = xb_pose(c["i"])[:3]
+    return (c["X"] + gx, c["Y"] + gy)
+
+
+def xb_weapon(c):
+    ang, gx, gy, cocked, bolt, flash, glint = xb_pose(c["i"])
+    hx, hy = c["hand"]
+    if c["rear"]:
+        crossbow(c["draw"], hx - 6, hy - 6, -38 + (ang - 12) * 0.6, cocked, bolt, True, glint, 0)
+    else:
+        crossbow(c["draw"], hx, hy, ang, cocked, bolt, False, glint, flash)
+
+
+def xb_front(c):
+    """A bandolier of bolts across the chest and a flat leather quiver peeking over the shoulder."""
+    dr, X, Y = c["draw"], c["X"], c["Y"]
+    pts = [(X - 14, Y + 27), (X - 2, Y + 35), (X + 9, Y + 48)]
+    dr.line([(px(x), px(y)) for x, y in pts], "#" + K, 5)
+    dr.line([(px(x), px(y)) for x, y in pts], "#" + T[4], 3)
+    for k in range(5):
+        x = pts[0][0] + (pts[2][0] - pts[0][0]) * (k + 0.5) / 5.5
+        y = pts[0][1] + (pts[2][1] - pts[0][1]) * (k + 0.5) / 5.5
+        dr.line([(px(x), px(y) - 1), (px(x), px(y) - 4)], "#" + K, 3)
+        dr.line([(px(x), px(y)), (px(x), px(y) - 3)], "#" + I[4], 1)
+        dr.point((px(x), px(y) - 4), "#" + LINEN[3])
+    for k, (a, b) in enumerate(((-21, 1), (-17, -2))):
+        dr.line([(px(X + a), px(Y + b + 14)), (px(X + a + 1), px(Y + b))], "#" + K, 4)
+        dr.line([(px(X + a), px(Y + b + 14)), (px(X + a + 1), px(Y + b))], "#" + T[3], 2)
+        dr.line([(px(X + a + 1), px(Y + b - 1)), (px(X + a + 1), px(Y + b - 6))], "#" + LINEN[2], 1)
+        dr.line([(px(X + a), px(Y + b - 6)), (px(X + a + 2), px(Y + b - 4))], "#" + LINEN[3], 1)
+
+
+def xb_back(c):
+    dr, X, Y = c["draw"], c["X"], c["Y"]
+    dr.line([(px(X - 8), px(Y + 28)), (px(X + 8), px(Y + 60))], "#" + K, 9)
+    dr.line([(px(X - 8), px(Y + 28)), (px(X + 8), px(Y + 60))], "#" + T[3], 7)
+    dr.line([(px(X - 9), px(Y + 29)), (px(X + 7), px(Y + 60))], "#" + T[5], 1)
+    for k in range(4):
+        x0 = X - 10 + k * 3
+        dr.line([(px(x0), px(Y + 29)), (px(x0 - 1), px(Y + 20 - k % 2))], "#" + K, 3)
+        dr.line([(px(x0), px(Y + 28)), (px(x0 - 1), px(Y + 21 - k % 2))], "#" + LINEN[1 + k % 3], 1)
+    dr.line([(px(X - 16), px(Y + 28)), (px(X + 14), px(Y + 40))], "#" + K, 4)
+    dr.line([(px(X - 16), px(Y + 28)), (px(X + 14), px(Y + 40))], "#" + T[4], 2)
+
+
+def xb_finish(c):
+    n, i, img = POSE["name"], c["i"], c["img"]
+    if n == "shot" and i in (0, 1) and not c["rear"]:
+        X, Y = c["X"], c["Y"]
+        for k in range(5):  # a puff of smoke off the prod and the string
+            a, b = X + 48 + k * 2 + i * 3, Y + 28 - k + i * -2
+            if 0 <= a < 144 and 0 <= b < 144:
+                img.putpixel((a, b), (150, 144, 160, 150 - k * 22))
+
+
+def make_crossbowman():
+    v = Variant(weapon=xb_weapon, hand=xb_hand, front=xb_front, back=xb_back, finish=xb_finish, offset=xb_offset)
+    return v.posed([
+        (0, "aim"), (0, "warn"), (0, "shot"), (3, "aim"), (3, "warn"), (3, "shot"), (0, "hit"), (3, "hit"),
+    ])
+
+
+
+
+# ---------------------------------------------------------------- the planted rod
+RDW, RDH = 208, 224
+RDG = (104, 172)  # ground point of the spike in every cell
+RD_TOP = (104, 63)  # the finial, where lightning lands
+RD_FRAMES = 6
+
+
+def zig(p0, p1, rr, step=7, jit=4):
+    """A jagged path from p0 to p1."""
+    n = max(2, int(hypot(p1[0] - p0[0], p1[1] - p0[1]) // step))
+    pts = [p0]
+    for k in range(1, n):
+        t = k / n
+        pts.append((p0[0] + (p1[0] - p0[0]) * t + rr.randint(-jit, jit), p0[1] + (p1[1] - p0[1]) * t + rr.randint(-jit // 2, jit // 2)))
+    pts.append(p1)
+    return pts
+
+
+def zap_line(pts, wide=1, glow=True):
+    """White core, cyan edge, a faint halo, painted straight into the working image."""
+    global im, d
+    if glow:
+        blend([[(x + dx, y + dy) for x, y in pts] + [(x + dx + 1, y + dy + 1) for x, y in reversed(pts)] for dx, dy in ((-2, 0), (2, 0))], ZAP[1], 70)
+    line(ZAP[1], 3 + wide, *pts)
+    line(ZAP[3], 1 + wide, *pts)
+    line(ZAP[4], max(1, wide - 1) if wide > 1 else 1, *pts)
+
+
+def glow_ball(cx, cy, r, alpha=120):
+    global im, d
+    lay = Image.new("RGBA", im.size)
+    ld = ImageDraw.Draw(lay)
+    for rad, a in ((r, alpha // 4), (r * 2 // 3, alpha // 2), (r // 3, alpha)):
+        ld.ellipse((cx - rad, cy - rad, cx + rad, cy + rad), (*bytes.fromhex(ZAP[2 if rad > r // 2 else 3]), a))
+    im = Image.alpha_composite(im, lay)
+    d = ImageDraw.Draw(im)
+
+
+def rod_cell(row, k):
+    """Row 0 planted and waiting (the collars lit 0..3 in cells 0..3 of row 3), row 1 a bolt
+    lands on it, row 2 it lets go, row 3 four charge states."""
+    global im, d
+    begin(RDW, RDH, 4100 + row * 10 + k)
+    rr = Random(7700 + row * 31 + k)
+    gx, gy = RDG
+    scorched = row == 2 and k >= 4
+    charge = {0: 0, 1: 1, 2: 3, 3: k}[row]
+    lit = {0: 0, 1: 1, 2: 3, 3: k}[row]
+    # footing: a mound of mud with four stones, the spike goes in between them
+    for _ in range(46):
+        a, b = rr.randint(-14, 14), rr.randint(-5, 5)
+        if (a / 14) ** 2 + (b / 5) ** 2 < 1:
+            put(gx + a, gy + b, [M[1], M[2], M[2], M[3]][rr.randint(0, 3)])
+    for sx_, sy_, sw in ((-11, 1, 4), (9, 2, 3), (-4, 5, 3), (4, -3, 3)):
+        oval(K, gx + sx_, gy + sy_, sw, 2)
+        oval(S[3], gx + sx_, gy + sy_, sw - 1, 1)
+        dot(S[5], gx + sx_ - 1, gy + sy_ - 1)
+    if row == 2 and k == 5:
+        # all that is left: the rod bent over in the mud, scorched
+        iron_rod(d, gx + 12, gy - 6, -168, up=40, down=34, spike=False)
+        for _ in range(60):
+            a, b = rr.randint(-26, 30), rr.randint(-8, 8)
+            if (a / 30) ** 2 + (b / 9) ** 2 < 1:
+                put(gx + a, gy + b, [K, "1d1520", "2e2028"][rr.randint(0, 2)], 200)
+        for j in range(4):
+            for q in range(5):
+                put(gx + 14 + rr.randint(-2, 2) + j, gy - 12 - q * 5 - j * 2, "6d6159", 130 - q * 22)
+        return im
+    sway = 0
+    iron_rod(d, gx, gy - 25, -90, up=74, down=18, charge=charge, lit=lit)
+    if scorched:
+        for _ in range(70):
+            a, b = rr.randint(gx - 4, gx + 4), rr.randint(RD_TOP[1] + 4, gy - 8)
+            c0 = im.getpixel((a, b))
+            if c0[3]:
+                put(a, b, rr.choice((K, "1d1520", "2e2028")))
+    if row == 0:
+        # a few static pinpricks along the shaft, never the same ones twice
+        for _ in range(2 + k % 2):
+            y0 = rr.randint(RD_TOP[1] + 6, gy - 30)
+            put(gx + rr.choice((-3, 3)), y0, ZAP[3], 220)
+        if k in (2, 3):
+            put(RD_TOP[0] + rr.randint(-5, 5), RD_TOP[1] - rr.randint(0, 3), ZAP[2], 200)
+    if row == 1:
+        # frames: 0 the bolt, 1 bolt thinner and the head flares, 2 the charge runs down, 3 to 5 it drains
+        if k <= 1:
+            top = (RD_TOP[0] + rr.randint(-14, -8), 0)
+            main = zig(top, (RD_TOP[0], RD_TOP[1] - 2), rr, 8, 5)
+            zap_line(main, 2 if k == 0 else 1)
+            if k == 0:
+                zap_line(zig(main[len(main) // 2], (RD_TOP[0] + 26, RD_TOP[1] - 10), rr, 7, 3), 1, False)
+            glow_ball(*RD_TOP, 20 if k == 0 else 15, 150)
+        if k == 2:
+            glow_ball(*RD_TOP, 12, 110)
+            path = zig((RD_TOP[0], RD_TOP[1] + 6), (gx, gy - 12), rr, 7, 4)
+            for x_, y_ in path:
+                put(px(x_), px(y_), ZAP[4])
+                put(px(x_) + 1, px(y_), ZAP[2], 180)
+        if k >= 3:
+            glow_ball(*RD_TOP, 10 - (k - 3) * 3, 90 - (k - 3) * 30)
+            for _ in range(5 - k):
+                y0 = rr.randint(RD_TOP[1] + 8, gy - 20)
+                put(gx + rr.choice((-3, 3)), y0, ZAP[3], 200)
+                put(gx + rr.choice((-4, 4)), y0 + 1, ZAP[2], 140)
+        if k <= 2:
+            for _ in range(6):  # sparks thrown off the finial
+                a = rr.uniform(0, 2 * pi)
+                rd = rr.randint(8, 18)
+                put(px(RD_TOP[0] + cos(a) * rd), px(RD_TOP[1] + sin(a) * rd), ZAP[4 - rr.randint(0, 2)])
+    if row == 2:
+        # k 0: the rod flares white. 1..4 a ring runs out to 90 ground units (a 2:1 ellipse, radius 96 on screen)
+        radii = [0, 28, 58, 88, 96, 0][k]
+        if k <= 1:
+            glow_ball(gx, gy - 56, 28 if k == 0 else 22, 200)
+            line(ZAP[4], 3, (gx, gy - 24), (gx, RD_TOP[1] + 8))
+        if radii:
+            pts = []
+            for a in range(0, 360, 6):
+                j = rr.randint(-2, 2)
+                pts.append((gx + (radii + j) * cos(radians(a)), gy + (radii + j) * sin(radians(a)) / 2))
+            fade = k >= 4
+            for x_, y_ in pts:
+                if fade and rr.random() < 0.45:
+                    continue
+                put(px(x_), px(y_), ZAP[4] if not fade else ZAP[2])
+                put(px(x_), px(y_) + 1, ZAP[1], 200)
+                if rr.random() < 0.5:
+                    put(px(x_), px(y_) - 1, ZAP[2], 150)
+            if not fade:
+                blend([[(x_ , y_ ) for x_, y_ in pts]], ZAP[1], 38)
+            nA = 8 if k < 4 else 4
+            for q in range(nA):
+                a = radians(q * 360 / nA + 20 + k * 11)
+                end = (gx + radii * 0.97 * cos(a), gy + radii * 0.97 * sin(a) / 2)
+                zap_line(zig((gx, gy - 2), end, rr, 8, 3), 1 if k < 3 else 0, False)
+            if k == 1:
+                glow_ball(gx, gy - 4, 16, 160)
+    return im
+
+
+def make_rod_anim():
+    sheet = Image.new("RGBA", (RDW * RD_FRAMES, RDH * 4))
+    for row in range(4):
+        for k in range(RD_FRAMES if row < 3 else 4):
+            sheet.alpha_composite(rod_cell(row, k), (k * RDW, row * RDH))
+    global im, d
+    im = sheet
+    d = ImageDraw.Draw(im)
+    return save("ironhold_rod_anim", sheet)
+
+
+
+
+# ============================================ chapter 3 scale-up: structures
+# Same projection as the crane: u runs up-left, v runs up-right, z is height, the lit
+# face looks down-left (plane v = const) and the shaded face down-right (plane u = const).
+class IW:
+    def __init__(self, o):
+        self.o = o
+
+    def P(self, u, v, z=0):
+        return (self.o[0] - u + v, self.o[1] - 0.5 * (u + v) - z)
+
+    def Lf(self, v):
+        """The wall plane v = const: x runs along u, as `Face` expects."""
+        return Face((self.o[0] + v, self.o[1] - 0.5 * v), -1)
+
+    def Rf(self, u):
+        """The wall plane u = const: x runs along v."""
+        return Face((self.o[0] - u, self.o[1] - 0.5 * u), 1)
+
+
+def itop(W, u0, u1, v0, v1, z, c):
+    poly(c, W.P(u0, v0, z), W.P(u1, v0, z), W.P(u1, v1, z), W.P(u0, v1, z))
+
+
+def iedge(W, pts, c=K, w=1):
+    line(c, w, *[W.P(*p) for p in pts])
+
+
+def iplanks(W, u0, u1, v0, v1, z, base, dark, light, seed, along="u"):
+    """A deck top: planks running along u (or v), seams, a few nail dots and knots."""
+    rr = Random(seed)
+    itop(W, u0, u1, v0, v1, z, base)
+    if along == "u":
+        v = v0 + 4
+        while v < v1:
+            line(dark, 1, W.P(u0, v, z), W.P(u1, v, z))
+            line(light, 1, W.P(u0, v + 1, z), W.P(u1, v + 1, z))
+            u = u0 + rr.randint(6, 24)
+            while u < u1 - 4:
+                line(dark, 1, W.P(u, v - 3, z), W.P(u, v, z))
+                u += rr.randint(18, 40)
+            v += 4
+    else:
+        u = u0 + 4
+        while u < u1:
+            line(dark, 1, W.P(u, v0, z), W.P(u, v1, z))
+            line(light, 1, W.P(u + 1, v0, z), W.P(u + 1, v1, z))
+            v = v0 + rr.randint(6, 24)
+            while v < v1 - 4:
+                line(dark, 1, W.P(u - 3, v, z), W.P(u, v, z))
+                v += rr.randint(18, 40)
+            u += 4
+    for _ in range(max(2, int((u1 - u0) * (v1 - v0) / 600))):
+        a = W.P(rr.randint(u0 + 2, u1 - 2), rr.randint(v0 + 2, v1 - 2), z)
+        dot(dark, a[0], a[1])
+
+
+def post(W, u, v, z0, z1, wd=4, lit=True, seed=1):
+    """A square timber post standing at (u, v)."""
+    f = W.Lf(v - wd / 2)
+    timber(f, u - wd // 2, z0, wd, z1 - z0, lit, seed)
+    # the shaded side
+    g = W.Rf(u - wd / 2)
+    rect(g, v - wd / 2, z0, wd, z1 - z0, T[1])
+    rect(g, v - wd / 2, z0, 1, z1 - z0, K)
+
+
+def handrail(W, pts, z, h=18, posts=True, col=HEMP[1], seed=3):
+    """A rail along a path of (u, v) points: posts every few px and a rope-wrapped top bar."""
+    for a, b in zip(pts, pts[1:]):
+        n = max(1, int(hypot(b[0] - a[0], b[1] - a[1]) // 18))
+        for k in range(n + 1):
+            u = a[0] + (b[0] - a[0]) * k / n
+            v = a[1] + (b[1] - a[1]) * k / n
+            if posts:
+                p0, p1 = W.P(u, v, z), W.P(u, v, z + h)
+                line(K, 3, p0, p1)
+                line(T[4], 1, (p0[0] - 1, p0[1]), (p1[0] - 1, p1[1]))
+        line(K, 3, W.P(a[0], a[1], z + h), W.P(b[0], b[1], z + h))
+        line(col, 1, W.P(a[0], a[1], z + h + 0.5), W.P(b[0], b[1], z + h + 0.5))
+        line(T[2], 1, W.P(a[0], a[1], z + h * 0.5), W.P(b[0], b[1], z + h * 0.5))
+
+
+def istair_v(W, v_foot, v_top, u0, u1, z_top, seed=1):
+    """A stair that climbs toward larger v (up-right), so it comes down toward the viewer's
+    left. The shaded side (plane u = u0) shows the stepped profile, the treads show from above."""
+    n = max(6, int(z_top // 9))
+    dv = (v_top - v_foot) / n
+    dz = z_top / n
+    R = W.Rf(u0)
+    rr = Random(seed)
+    for s in range(n - 1, -1, -1):  # the high steps are far, draw them first
+        va, vb = v_foot + s * dv, v_foot + (s + 1) * dv
+        z = (s + 1) * dz
+        rect(R, va - 0.5, 0, vb - va + 1, z, K)
+        rect(R, va, 1, vb - va - 0.5, z - 1, [T[1], T[2]][s % 2])
+        rect(R, va, z - 2, vb - va, 2, T[2])
+        itop(W, u0, u1, va, vb, z, T[4] if s % 2 else T[3])
+        line(K, 1, W.P(u0, va, z), W.P(u1, va, z))
+        line(T[5], 1, W.P(u0, vb, z + 0.5), W.P(u1, vb, z + 0.5))
+        line(T[5], 1, W.P(u0, va, z), W.P(u0, vb, z))
+        for _ in range(2):
+            a = W.P(rr.uniform(u0 + 1, u1 - 1), rr.uniform(va + 1, vb - 1), z)
+            dot(T[1], a[0], a[1])
+    # the open side toward the viewer gets a handrail on posts
+    for k in range(0, n + 1, 2):
+        v = v_foot + k * dv
+        z = k * dz
+        p0, p1 = W.P(u0 + 1, v, z), W.P(u0 + 1, v, z + 20)
+        line(K, 3, p0, p1)
+        line(T[4], 1, (p0[0] - 1, p0[1]), (p1[0] - 1, p1[1]))
+    r0, r1 = W.P(u0 + 1, v_foot, 20), W.P(u0 + 1, v_top, z_top + 20)
+    line(K, 3, r0, r1)
+    line(HEMP[1], 1, (r0[0], r0[1] - 0.5), (r1[0], r1[1] - 0.5))
+
+
+# ------------------------------------------------------------------ sluice gate
+SLW, SLH = 208, 176
+SLO = (122, 150)
+SL_FRAMES = 5
+
+
+def sluice_frame(k):
+    """The little sluice gate for the warehouse yard: a stone head wall with a slot, a timber
+    gate in iron guides, a frame with a hand winch. k 0 closed, 1 and 2 opening, 3 and 4 open
+    with the water running (two frames of foam)."""
+    begin(SLW, SLH, 5200 + k)
+    W_ = IW(SLO)
+    rr = Random(5200 + k)
+    Wd, Th, Hw = 62, 22, 46  # wall length along u, thickness along v, height
+    ox0, ox1, oz0, oz1 = 20, 42, 5, 36  # the slot
+    raise_ = [0, 11, 22, 31, 31][k]
+    # water spilling in front when open, drawn first so the wall stands on it
+    if k >= 3:
+        spread = [(ox0 + 2, 0), (ox1 - 2, 0), (ox1 + 16, -26), (ox1 + 22, -48), (ox0 - 20, -52), (ox0 - 14, -30)]
+        blend([[W_.P(u, v, 0) for u, v in spread]], W[4], 150)
+        inner = [(ox0 + 5, 0), (ox1 - 5, 0), (ox1 + 6, -22), (ox0 - 4, -22)]
+        blend([[W_.P(u, v, 0) for u, v in inner]], W[6], 120)
+        for _ in range(28):
+            u, v = rr.randint(ox0 - 10, ox1 + 14), rr.randint(-48, -2)
+            p = W_.P(u, v, 0)
+            if hf(int(p[0]), int(p[1]), k) > 0.45:
+                dot(W[7] if (u + v + k) % 3 else W[6], p[0], p[1])
+        for q in range(3):  # ripple arcs
+            v = -16 - q * 12 - (k % 2) * 3
+            line(W[6], 1, W_.P(ox0 - 4 - q * 3, v, 0), W_.P(ox1 + 4 + q * 3, v, 0))
+    # the wall: lit front face, shaded end face, a top with a coping
+    L, R = W_.Lf(0), W_.Rf(0)
+    masonry(L, Wd, Hw, True, 5210, damp=14)
+    masonry(R, Th, Hw, False, 5211, damp=14)
+    quoins(L, Hw, True, 5212, 7)
+    itop(W_, 0, Wd, 0, Th, Hw, S[4])
+    iedge(W_, [(0, 0, Hw), (Wd, 0, Hw)], S[6])
+    iedge(W_, [(0, 0, Hw), (0, Th, Hw)], S[5])
+    for q in range(0, Wd, 9):
+        a = W_.P(q, rr.randint(3, Th - 3), Hw)
+        dot(S[3], a[0], a[1])
+    # the slot, dark, with wet stone around it; the gate climbs inside iron guides
+    rect(L, ox0 - 2, oz0 - 2, ox1 - ox0 + 4, oz1 - oz0 + 4, K)
+    rect(L, ox0, oz0, ox1 - ox0, oz1 - oz0, "0b0f1a")
+    rect(L, ox0, oz0, ox1 - ox0, 2, W[1])
+    for gu in (ox0 - 3, ox1 + 1):
+        rect(L, gu - 1, oz0 - 3, 6, oz1 - oz0 + 7, K)
+        rect(L, gu, oz0 - 2, 4, oz1 - oz0 + 5, I[2])
+        rect(L, gu, oz0 - 2, 1, oz1 - oz0 + 5, I[5])
+        for z in range(oz0, oz1, 8):
+            wdot(L, gu + 2, z, I[6])
+    # the gate itself: three planks wide, bound with two iron straps, in front of the wall
+    gz0, gz1 = oz0 + raise_ - 1, oz1 + raise_ + 1
+    gl = W_.Lf(-1.5)
+    if raise_ < oz1 - oz0 + 10:
+        rect(gl, ox0 - 1, gz0, ox1 - ox0 + 2, gz1 - gz0, K)
+        for q, uu in enumerate(range(ox0, ox1, 7)):
+            wd = min(7, ox1 - uu)
+            rect(gl, uu, gz0 + 1, wd - 1, gz1 - gz0 - 2, [T[3], T[2], T[3]][q % 3])
+            rect(gl, uu, gz0 + 1, 1, gz1 - gz0 - 2, T[5])
+            rect(gl, uu + wd - 1, gz0 + 1, 1, gz1 - gz0 - 2, T[0])
+        for zz in (gz0 + 5, gz1 - 9):
+            rect(gl, ox0, zz, ox1 - ox0, 3, I[1])
+            rect(gl, ox0, zz + 2, ox1 - ox0, 1, I[3])
+            for uu in (ox0 + 3, (ox0 + ox1) // 2, ox1 - 4):
+                wdot(gl, uu, zz + 1, I[6])
+        # tar weeping from the top edge
+        for uu in range(ox0 + 1, ox1 - 1, 5):
+            for j in range(rr.randint(3, 9)):
+                wdot(gl, uu, gz1 - 3 - j, TARB[0])
+    # lifting stem: an iron rod from the gate to the winch
+    stem_x = 31
+    line(K, 4, W_.P(stem_x, -2, gz1), W_.P(stem_x, -2, Hw + 40))
+    line(I[3], 2, W_.P(stem_x, -2, gz1), W_.P(stem_x, -2, Hw + 40))
+    for z in range(gz1 + 4, Hw + 40, 6):
+        a = W_.P(stem_x, -2, z)
+        dot(I[1], a[0] + 1, a[1])
+    # the frame over the wall: two posts, a crossbeam and a hand wheel, as in the crane yard
+    fr = W_.Lf(-3)
+    for uu in (ox0 - 5, ox1 + 3):
+        timber(fr, uu, Hw - 2, 5, 52, True, 5220 + uu)
+    timber(fr, ox0 - 7, Hw + 46, ox1 - ox0 + 16, 6, True, 5230)
+    wheel(fr, stem_x, Hw + 24, 12, spokes=6, rim=2, c1=T[2], c2=T[5], ang0=11 + k * 17)
+    c = fr(stem_x, Hw + 24)
+    oval(K, c[0], c[1], 3, 3)
+    oval(I[4], c[0], c[1], 2, 2)
+    hx, hy = fr(stem_x + 11 * cos(radians(11 + k * 17 + 90)), Hw + 24 + 11 * sin(radians(11 + k * 17 + 90)))
+    line(K, 3, (hx, hy), (hx + 1, hy - 5))
+    oval(T[5], hx + 1, hy - 6, 2, 2)
+    # rain weep on the wall below the slot and the green line of the waterway
+    if k < 3:
+        for uu in (ox0 + 3, ox0 + 10, ox1 - 3):
+            for j in range(rr.randint(4, 9)):
+                wdot(L, uu, oz0 + 2 + j * 0, "1d2b2e") if False else None
+        for uu in range(ox0, ox1, 4):
+            wdot(L, uu + 1, oz0 - 3, ALG[1])
+            wdot(L, uu, oz0 - 4, ALG[2])
+    return im
+
+
+def make_sluice():
+    sheet = Image.new("RGBA", (SLW * SL_FRAMES, SLH))
+    for k in range(SL_FRAMES):
+        sheet.alpha_composite(sluice_frame(k), (k * SLW, 0))
+    global im, d
+    im = sheet
+    d = ImageDraw.Draw(im)
+    return save("ironhold_sluice_gate", sheet)
+
+
+
+
+def istair(W, u_foot, u_top, v0, v1, z_top, rail=True, seed=1, steps=None):
+    """A solid timber stair that climbs toward smaller u (to the deck), seen from the lit side.
+    Fewer, bigger steps than the slope would suggest, so each one reads at game size."""
+    n = steps or max(5, int(z_top // 9))
+    du = (u_foot - u_top) / n
+    dz = z_top / n
+    L = W.Lf(v0)
+    rr = Random(seed)
+    for s in range(n):
+        ua, ub = u_foot - s * du, u_foot - (s + 1) * du  # step covers ub..ua
+        z = (s + 1) * dz
+        rect(L, ub - 0.5, 0, ua - ub + 1, z, K)
+        rect(L, ub, 1, ua - ub - 0.5, z - 1, [T[2], T[3]][s % 2])
+        rect(L, ub, 1, ua - ub, 2, T[1])
+        # the shaded end of the step (the riser seen edge-on) and its tread
+        itop(W, ub, ua, v0, v1, z, T[4] if s % 2 else T[3])
+        line(K, 1, W.P(ub, v0, z), W.P(ub, v1, z))
+        line(T[5], 1, W.P(ua, v0, z + 0.5), W.P(ua, v1, z + 0.5))
+        line(T[5], 1, W.P(ub + 0.5, v0, z), W.P(ua, v0, z))
+        for _ in range(2):
+            a = W.P(rr.uniform(ub + 1, ua - 1), rr.uniform(v0 + 2, v1 - 2), z)
+            dot(T[1], a[0], a[1])
+    # the stringer on the far side keeps the stair from looking like a block
+    line(K, 1, W.P(u_foot, v1, 0), W.P(u_top, v1, z_top))
+    if rail:
+        for k in range(0, n + 1, 2):
+            u = u_foot - k * du
+            z = k * dz
+            p0, p1 = W.P(u, v0 + 1, z), W.P(u, v0 + 1, z + 18)
+            line(K, 3, p0, p1)
+            line(T[4], 1, (p0[0] - 1, p0[1]), (p1[0] - 1, p1[1]))
+        r0, r1 = W.P(u_foot, v0 + 1, 18), W.P(u_top, v0 + 1, z_top + 18)
+        line(K, 3, r0, r1)
+        line(HEMP[1], 1, (r0[0], r0[1] - 0.5), (r1[0], r1[1] - 0.5))
+
+
+def crate(W, u, v, w, d_, h, seed, lit=True, z0=0):
+    L, R = W.Lf(v), W.Rf(u)
+    rect(L, u, z0, w, h, K)
+    rect(L, u + 1, z0 + 1, w - 2, h - 2, T[3] if lit else T[2])
+    rect(L, u + 1, z0 + h - 2, w - 2, 1, T[5])
+    rect(R, v, z0, d_, h, K)
+    rect(R, v + 1, z0 + 1, d_ - 2, h - 2, T[1])
+    itop(W, u, u + w, v, v + d_, z0 + h, T[4])
+    line(K, 1, W.P(u, v, z0 + h), W.P(u + w, v, z0 + h), W.P(u + w, v + d_, z0 + h))
+    line(T[2], 1, W.P(u + 1, v + 1, z0 + h), W.P(u + w - 1, v + d_ - 1, z0 + h))
+    for q in (w // 3, 2 * w // 3):
+        rect(L, u + q, z0 + 1, 1, h - 2, T[1])
+    rect(L, u + 1, z0 + h // 2, w - 2, 1, T[1])
+
+
+def sack(W, u, v, z, seed):
+    rr = Random(seed)
+    p = W.P(u, v, z)
+    oval(K, p[0], p[1] - 5, 7, 6)
+    oval(HEMP[1], p[0], p[1] - 5, 6, 5)
+    oval(HEMP[2], p[0] - 2, p[1] - 7, 3, 2)
+    line(HEMP[0], 1, (p[0] - 2, p[1] - 11), (p[0] + 3, p[1] - 11))
+    dot(HEMP[3], p[0] - 3, p[1] - 8)
+    for _ in range(3):
+        dot(HEMP[0], p[0] + rr.randint(-4, 4), p[1] - rr.randint(2, 8))
+
+
+def barrel(W, u, v, z, h=16):
+    p = W.P(u, v, z)
+    box(K, p[0] - 7, p[1] - h, p[0] + 7, p[1] + 1)
+    oval(K, p[0], p[1] + 1, 7, 3)
+    box(T[2], p[0] - 6, p[1] - h, p[0] + 6, p[1])
+    box(T[3], p[0] - 6, p[1] - h, p[0] - 3, p[1])
+    box(T[1], p[0] + 4, p[1] - h, p[0] + 6, p[1])
+    oval(T[4], p[0], p[1] - h, 6, 3)
+    oval(T[2], p[0], p[1] - h, 4, 2)
+    for z_ in (3, h - 4):
+        box(I[2], p[0] - 6, p[1] - z_, p[0] + 6, p[1] - z_ + 1)
+        dot(I[5], p[0] - 5, p[1] - z_)
+
+
+# ------------------------------------------------------------------ warehouse loft
+LFW, LFH = 344, 280
+LFO = (254, 266)
+LF_DECK_Z = 62
+LF_U, LF_V = 176, 64
+
+
+def make_loft():
+    """The warehouse loft: a timber gallery on pilings along the warehouse wall, rails on the
+    open sides and a west stair at the up-left end. Crossbowmen stand on the deck."""
+    begin(LFW, LFH, 6100)
+    rr = Random(6100)
+    W_ = IW(LFO)
+    U, V, Z = LF_U, LF_V, LF_DECK_Z
+    # the dark under the deck, laid on the ground
+    blend([[W_.P(0, 0, 0), W_.P(U, 0, 0), W_.P(U, V, 0), W_.P(0, V, 0)]], K, 120)
+    # the warehouse wall behind the gallery: tarred weatherboard, a hoist door, two hatches
+    Lb = W_.Lf(V)
+    WH = 66
+    rect(Lb, -4, Z - 4, U + 8, WH + 4, K)
+    z = Z
+    k = 0
+    while z < Z + WH:
+        h = 5
+        rect(Lb, -3, z, U + 6, h, [T[2], T[1], T[2], T[3]][k % 4])
+        rect(Lb, -3, z + h - 1, U + 6, 1, T[0])
+        rect(Lb, -3, z, U + 6, 1, T[4] if k % 2 else T[3])
+        for _ in range(5):
+            x0 = rr.randint(-3, U - 14)
+            rect(Lb, x0, z + 1, rr.randint(4, 12), 1, T[1])
+        z += h
+        k += 1
+    for uu in range(8, U, 30):  # vertical battens
+        rect(Lb, uu, Z, 3, WH, T[1])
+        rect(Lb, uu, Z, 1, WH, T[4])
+    # hoist door: a big double door standing open a hand, dark inside, lamp-warm gap
+    for (a, b, hh) in ((26, 58, 44), (118, 148, 38)):
+        rect(Lb, a - 2, Z + 8, b - a + 4, hh + 4, K)
+        rect(Lb, a, Z + 10, b - a, hh, "0b0a12")
+        rect(Lb, a, Z + 10, b - a, 2, T[1])
+        rect(Lb, a + 1, Z + 10, 2, hh, LAMP[0])
+        # shutters standing half open
+        rect(Lb, b - 7, Z + 10, 7, hh, T[3])
+        rect(Lb, b - 7, Z + 10, 1, hh, T[5])
+        rect(Lb, b - 7, Z + 10 + hh // 2, 7, 2, I[1])
+        rect(Lb, a, Z + 10 + hh // 3, 4, 1, T[3])
+    # the hoist beam over the middle door, a block and a hook on a rope
+    bu = 42
+    ba, bb = W_.P(bu, V, Z + WH - 4), W_.P(bu, V - 30, Z + WH - 4)
+    line(K, 5, ba, bb)
+    line(T[3], 3, ba, bb)
+    line(T[5], 1, (ba[0] - 1, ba[1] - 1), (bb[0] - 1, bb[1] - 1))
+    sp = W_.P(bu, V - 30, Z + WH - 4)
+    line(K, 3, sp, (sp[0], sp[1] + 34))
+    line(HEMP[1], 1, sp, (sp[0], sp[1] + 34))
+    oval(K, sp[0], sp[1] + 36, 4, 4)
+    oval(I[3], sp[0], sp[1] + 36, 3, 3)
+    d.arc((sp[0] - 4, sp[1] + 38, sp[0] + 4, sp[1] + 48), 0, 180, "#" + I[4], 2)
+    # slate eave along the top of the wall
+    poly(K, W_.P(-6, V + 4, Z + WH), W_.P(U + 6, V + 4, Z + WH), W_.P(U + 6, V - 12, Z + WH + 8), W_.P(-6, V - 12, Z + WH + 8))
+    poly(SH[3], W_.P(-5, V + 3, Z + WH), W_.P(U + 5, V + 3, Z + WH), W_.P(U + 5, V - 11, Z + WH + 7), W_.P(-5, V - 11, Z + WH + 7))
+    line(S[4], 1, W_.P(-5, V - 11, Z + WH + 7), W_.P(U + 5, V - 11, Z + WH + 7))
+    # back piles, behind the deck
+    for uu in (16, 72, 128, 170):
+        post(W_, uu, V - 5, 0, Z - 8, 6, False, 6110 + uu)
+    # the west stair first, it is behind the deck's corner
+    istair(W_, U + 52, U + 2, 6, 28, Z, rail=True, seed=6120)
+    # deck: thick slab with a lit front fascia and a shaded end fascia
+    L0, R0 = W_.Lf(0), W_.Rf(0)
+    rect(L0, 0, Z - 10, U, 10, K)
+    rect(L0, 1, Z - 9, U - 2, 8, T[3])
+    rect(L0, 1, Z - 3, U - 2, 1, T[1])
+    rect(L0, 1, Z - 2, U - 2, 1, T[5])
+    for uu in range(12, U, 22):
+        rect(L0, uu, Z - 9, 2, 8, T[1])
+    rect(R0, 0, Z - 10, V, 10, K)
+    rect(R0, 0, Z - 9, V - 1, 8, T[1])
+    rect(R0, 0, Z - 2, V - 1, 1, T[2])
+    iplanks(W_, 0, U, 0, V, Z, T[3], T[1], T[4], 6130, "u")
+    line(T[5], 1, W_.P(0, 0, Z), W_.P(U, 0, Z))
+    line(T[5], 1, W_.P(0, 0, Z), W_.P(0, V, Z))
+    # front pilings with cross braces under the deck
+    for uu in (8, 52, 96, 140, 170):
+        post(W_, uu, 3, 0, Z - 10, 6, True, 6140 + uu)
+    for ua, ub in ((8, 52), (52, 96), (96, 140)):
+        a0, a1 = W_.P(ua + 3, 3, 8), W_.P(ub - 3, 3, Z - 18)
+        b0, b1 = W_.P(ua + 3, 3, Z - 18), W_.P(ub - 3, 3, 8)
+        for p0, p1 in ((a0, a1), (b0, b1)):
+            line(K, 3, p0, p1)
+            line(T[3], 1, p0, p1)
+    for uu in (8, 52, 96, 140, 170):  # iron band at the head of every pile
+        rect(L0, uu - 3, Z - 14, 6, 2, I[1])
+        wdot(L0, uu, Z - 14, I[5])
+    # rails: along the front (open at nothing), and across the up-right end
+    handrail(W_, [(0, 1), (U - 2, 1)], Z, 18)
+    handrail(W_, [(1, 1), (1, V - 6)], Z, 18)
+    # some stock on the deck, kept to the back so the floor stays open
+    crate(W_, 4, 38, 20, 18, 16, 6150, z0=Z)
+    sack(W_, 70, 50, Z, 6152)
+    sack(W_, 80, 54, Z, 6153)
+    barrel(W_, 112, 52, Z)
+    barrel(W_, 124, 56, Z, 14)
+    crate(W_, 146, 40, 20, 16, 16, 6154, z0=Z)
+    # a lantern hung from the rail post
+    la = W_.P(174, 1, Z + 18)
+    line(I[1], 1, la, (la[0], la[1] + 4))
+    box(I[0], la[0] - 2, la[1] + 4, la[0] + 2, la[1] + 11)
+    box(LAMP[1], la[0] - 1, la[1] + 5, la[0] + 1, la[1] + 10)
+    dot(LAMP[4], la[0], la[1] + 7)
+    return save("ironhold_loft")
+
+
+
+
+# ------------------------------------------------------------------ toll post
+TLW, TLH = 176, 256
+TLO = (122, 186)
+TL_DECK_Z = 54
+TL_ANG = [0, 12, 30, 52, 74, 88]
+TL_FRAMES = len(TL_ANG)
+TL_HINGE = (-10, 0, 44)  # u, v, z of the boom pivot
+TL_REACH = 112  # boom nose from the pivot
+
+
+def toll_boom(W, th, seed):
+    hu, hv, hz = TL_HINGE
+    a = radians(th)
+
+    def B(s, du=0):
+        return W.P(hu + du, hv - s * cos(a), hz + s * sin(a))
+
+    s0 = -18
+    # counterweight hung from the tail: it drops as the nose rises
+    t = B(s0)
+    line(K, 3, t, (t[0], t[1] + 7))
+    line(I[3], 1, t, (t[0], t[1] + 7))
+    box(K, t[0] - 8, t[1] + 6, t[0] + 8, t[1] + 22)
+    box(S[2], t[0] - 7, t[1] + 7, t[0] + 7, t[1] + 21)
+    box(S[4], t[0] - 7, t[1] + 7, t[0] - 3, t[1] + 21)
+    box(S[0], t[0] + 4, t[1] + 7, t[0] + 7, t[1] + 21)
+    line(I[1], 1, (t[0] - 7, t[1] + 13), (t[0] + 7, t[1] + 13))
+    # the arm, in painted bands: plum and bronze
+    s = s0
+    band = 0
+    while s < TL_REACH:
+        s1 = min(s + 14, TL_REACH)
+        p0, p1 = B(s), B(s1)
+        line(K, 8, p0, p1)
+        band += 1
+        s = s1
+    s = s0
+    band = 0
+    while s < TL_REACH:
+        s1 = min(s + 14, TL_REACH)
+        p0, p1 = B(s), B(s1)
+        line(PLM[1] if band % 2 else BRZ[1], 6, p0, p1)
+        line(PLM[2] if band % 2 else BRZ[2], 1, (p0[0] - 1, p0[1] - 1), (p1[0] - 1, p1[1] - 1))
+        band += 1
+        s = s1
+    for s in range(4, TL_REACH, 28):  # iron straps
+        p = B(s)
+        line(I[1], 6, (p[0], p[1] - 3), (p[0], p[1] + 3)) if th < 40 else line(I[1], 6, (p[0] - 3, p[1]), (p[0] + 3, p[1]))
+    n = B(TL_REACH)
+    oval(K, n[0], n[1], 4, 4)
+    oval(I[3], n[0], n[1], 3, 3)
+    dot(I[6], n[0] - 1, n[1] - 1)
+    h = W.P(hu, hv, hz)  # the pivot, a big iron boss
+    oval(K, h[0], h[1], 5, 5)
+    oval(I[3], h[0], h[1], 4, 4)
+    oval(I[5], h[0] - 1, h[1] - 1, 1, 1)
+    return B
+
+
+def toll_frame(k):
+    """The toll post on the causeway: a stone gatehouse with a watch deck on top (where
+    two crossbowmen stand), a west stair, a winch on the front and a boom across the road
+    that climbs as the winch turns. k 0 closed, 5 fully raised."""
+    begin(TLW, TLH, 7000 + k)
+    rr = Random(7000)
+    W_ = IW(TLO)
+    Z = TL_DECK_Z
+    Uw, Vw = 44, 40
+    # a causeway stone under the footings so the building sits on the road
+    for u in range(-20, Uw + 20, 4):
+        for v in range(-20, Vw + 20, 4):
+            if (u // 4 + v // 4) % 7 == 0:
+                a = W_.P(u, v, 0)
+                dot(S[1], a[0], a[1])
+    # the stair on the up-left end
+    istair(W_, Uw + 40, Uw + 2, 4, 24, Z, rail=True, seed=7010)
+    # the block: masonry on both faces, quoins and a low arched door
+    L, R = W_.Lf(0), W_.Rf(0)
+    masonry(R, Vw, Z - 4, False, 7020, damp=16)
+    masonry(L, Uw, Z - 4, True, 7021, damp=16)
+    quoins(L, Z - 4, True, 7022, 8)
+    quoins(R, Z - 4, False, 7023, 7)
+    door(L, 24, 8, 26, 7024, arch=True)
+    window(R, 14, 3, 26, 14, False, glow=False, bars=False)
+    window(L, 38, 3, 24, 12, True, glow=True, bars=False)
+    lantern_arm(L, 36, 44)
+    guard_banner(L, 8, 38, 26)
+    # the watch deck: a timber slab with a lit fascia
+    rect(L, -4, Z - 6, Uw + 8, 6, K)
+    rect(L, -3, Z - 5, Uw + 6, 4, T[3])
+    rect(L, -3, Z - 2, Uw + 6, 1, T[1])
+    rect(L, -3, Z - 1, Uw + 6, 1, T[5])
+    rect(R, -4, Z - 6, Vw + 8, 6, K)
+    rect(R, -3, Z - 5, Vw + 6, 4, T[1])
+    iplanks(W_, -4, Uw + 4, -4, Vw + 4, Z, T[3], T[1], T[4], 7030, "u")
+    # the pennant on a pole at the back corner, drawn before the parapet
+    pa, pb = W_.P(Uw, Vw - 4, Z), W_.P(Uw, Vw - 4, Z + 50)
+    line(K, 3, pa, pb)
+    line(T[4], 1, (pa[0] - 1, pa[1]), (pb[0] - 1, pb[1]))
+    poly(K, (pb[0], pb[1]), (pb[0] + 17, pb[1] + 3), (pb[0] + 11, pb[1] + 7), (pb[0] + 17, pb[1] + 12), (pb[0], pb[1] + 11))
+    poly(PLM[2], (pb[0] + 1, pb[1] + 1), (pb[0] + 15, pb[1] + 3), (pb[0] + 10, pb[1] + 7), (pb[0] + 15, pb[1] + 10), (pb[0] + 1, pb[1] + 9))
+    dot(BRZ[3], pb[0] + 5, pb[1] + 5)
+    # stone parapet with merlons along the front (lit) and the right end (shaded)
+    pl, pr = W_.Lf(-4), W_.Rf(-4)
+    rect(pl, -4, Z, Uw + 8, 6, K)
+    rect(pl, -3, Z + 1, Uw + 6, 5, S[3])
+    rect(pl, -3, Z + 5, Uw + 6, 1, S[5])
+    for uu in range(-3, Uw + 4, 14):
+        rect(pl, uu, Z + 6, 9, 9, K)
+        rect(pl, uu + 1, Z + 6, 7, 8, S[4])
+        rect(pl, uu + 1, Z + 13, 7, 1, S[6])
+        rect(pl, uu + 1, Z + 6, 1, 8, S[6])
+        for _ in range(3):
+            wdot(pl, uu + rr.randint(2, 7), Z + rr.randint(7, 12), S[2])
+    rect(pr, -4, Z, Vw + 8, 6, K)
+    rect(pr, -3, Z + 1, Vw + 6, 5, SH[2])
+    for vv in range(-3, Vw + 4, 14):
+        rect(pr, vv, Z + 6, 9, 9, K)
+        rect(pr, vv + 1, Z + 6, 7, 8, SH[3])
+        rect(pr, vv + 1, Z + 6, 1, 8, SH[4])
+    # the winch on the front of the gatehouse: two uprights, a drum, a crank wheel
+    fw = W_.Lf(-6)
+    for uu in (4, 30):
+        timber(fw, uu, 0, 5, 30, True, 7040 + uu)
+    timber(fw, 2, 28, 35, 4, True, 7050)
+    rect(fw, 8, 14, 22, 8, K)
+    rect(fw, 8, 15, 22, 6, I[1])
+    rect(fw, 8, 19, 22, 1, I[4])
+    for uu in range(10, 30, 3):
+        rect(fw, uu, 15, 1, 6, I[3])
+    for uu in range(9, 29, 2):  # rope wound on the drum
+        rect(fw, uu, 16, 1, 4, HEMP[1] if uu % 4 else HEMP[2])
+    ang = 12 + k * 28
+    wheel(fw, 36, 18, 11, spokes=6, rim=2, c1=T[2], c2=T[5], ang0=ang)
+    c = fw(36, 18)
+    oval(K, c[0], c[1], 3, 3)
+    oval(I[4], c[0], c[1], 2, 2)
+    hx, hy = fw(36 + 10 * cos(radians(ang + 90)), 18 + 10 * sin(radians(ang + 90)))
+    line(K, 3, (hx, hy), (hx + 1, hy - 5))
+    oval(T[5], hx + 1, hy - 6, 2, 2)
+    # the hinge post in front of the right end, and the catch post across the road
+    post(W_, -10, 2, 0, 44, 7, True, 7060)
+    post(W_, -10, -TL_REACH - 4, 0, 40, 6, True, 7061)
+    fp = W_.P(-10, -TL_REACH - 4, 40)
+    line(K, 4, (fp[0] - 5, fp[1] - 4), (fp[0], fp[1] + 2), (fp[0] + 5, fp[1] - 4))
+    line(I[3], 2, (fp[0] - 5, fp[1] - 4), (fp[0], fp[1] + 1), (fp[0] + 5, fp[1] - 4))
+    for q in range(3):  # worn bronze studs at the foot of the post
+        dot(BRZ[2], *W_.P(-10, -TL_REACH - 7, 6 + q * 8))
+    B = toll_boom(W_, TL_ANG[k], 7070)
+    # rope from the drum to the tail of the boom
+    d0 = fw(18, 17)
+    t = B(-18)
+    line(K, 2, d0, (t[0], t[1] + 12))
+    line(HEMP[2], 1, d0, (t[0], t[1] + 12))
+    return im
+
+
+def make_toll():
+    sheet = Image.new("RGBA", (TLW * TL_FRAMES, TLH))
+    for k in range(TL_FRAMES):
+        sheet.alpha_composite(toll_frame(k), (k * TLW, 0))
+    global im, d
+    im = sheet
+    d = ImageDraw.Draw(im)
+    return save("ironhold_toll", sheet)
+
+
+
+
+# ------------------------------------------------------------------ moored ship
+MSW, MSH = 380, 292
+MSO = (290, 254)
+MS_U, MS_V = 250, 56  # hull length along u, beam along v
+MS_DECK = 26  # main deck above the quay
+MS_ANG = [72, 54, 30, 0, -34.4]  # gangplank free end above the horizon, degrees
+MS_FRAMES = len(MS_ANG)
+MS_HINGE = (121, 1, MS_DECK + 1)  # u, v, z where the plank is hinged on the rail
+MS_PLANK = 46
+
+
+def ms_top(u):
+    """Height of the bulwark top along the hull: high at the stern castle, low in the waist, a lift at the bow."""
+    if u < 52:
+        return 64
+    if u < 60:
+        return 64 - (u - 52) * 3.5
+    if 111 <= u <= 131:
+        return 27  # the gangway: the bulwark is open where the plank is hinged
+    if u < 200:
+        return 36
+    return 36 + (u - 200) * 0.2
+
+
+def ms_v(u):
+    """Where the near side of the hull is in plan: straight, then curving in toward the bow."""
+    if u < 196:
+        return 0.0
+    return ((u - 196) / 54) ** 1.6 * 22
+
+
+def ms_hull_side(W, rr):
+    zb = -8
+    for i in range(0, MS_U * 2 + 1):
+        u = i / 2
+        v = ms_v(u)
+        zt = ms_top(u)
+        # the strakes: alternate tones, a dark seam under each, a plum wale with bronze studs
+        z = zb
+        k = 0
+        while z < zt:
+            z1 = min(z + 5, zt)
+            col = [T[2], T[3]][(k + int(u // 37)) % 2]
+            if 14 <= z < 20:
+                col = PLM[1]
+            elif 20 <= z < 22:
+                col = PLM[2]
+            elif z >= 22 and z < 26:
+                col = T[3] if k % 2 else T[2]
+            line(col, 1, W.P(u, v, z + 1), W.P(u, v, z1))
+            dot(T[0] if not 14 <= z < 22 else PLM[0], *W.P(u, v, z))
+            z = z1
+            k += 1
+        # lit upper edge of the gunwale
+        dot(T[5], *W.P(u, v, zt))
+        dot(K, *W.P(u, v, zt + 1))
+        dot(K, *W.P(u, v, zb - 1))
+    # bronze studs along the wale, a few worn
+    for u in range(8, MS_U - 4, 9):
+        a = W.P(u, ms_v(u), 17)
+        dot(BRZ[3] if u % 27 else BRZ[1], a[0], a[1])
+    # butt joints in the planks
+    for _ in range(40):
+        u = rr.uniform(4, MS_U - 4)
+        z = rr.randint(-6, 12)
+        a, b = W.P(u, ms_v(u), z), W.P(u, ms_v(u), z + 4)
+        line(T[0], 1, a, b)
+    # the waterline: weed and a green slime where the hull stays wet
+    for u in range(2, MS_U - 2):
+        if hf(u, 5, 71) > 0.35:
+            a = W.P(u, ms_v(u), -7 + int(hf(u, 6, 71) * 3))
+            dot(ALG[1 + int(hf(u, 7, 71) * 3)], a[0], a[1])
+
+
+def ms_frame(k):
+    """The king's ship tied up at the east quay: a broad cog with a stern castle, bulwarks, a
+    mast with the yard and a furled sail, and a gangplank on a hinge at the rail. k 0 the plank is
+    hauled up on its rope, k 4 it lies on the quay. The water in the gap and round the hull is painted."""
+    begin(MSW, MSH, 8000 + k)
+    rr = Random(8000)
+    W_ = IW(MSO)
+    U, V, Zd = MS_U, MS_V, MS_DECK
+    # water: the gap between the quay and the hull, and a ring round the rest of the hull
+    zw = -6
+    ring = [(-8, -16), (U + 6, -16), (U + 6, V + 8), (-8, V + 8)]
+    blend([[W_.P(a, b, zw) for a, b in ring]], W[2], 190)
+    gapw = [(-8, -14), (U + 6, -14), (U + 6, 4), (-8, 4)]
+    blend([[W_.P(a, b, zw) for a, b in gapw]], W[0], 150)
+    for _ in range(170):
+        u, v = rr.uniform(-6, U + 4), rr.uniform(-14, V + 6)
+        p = W_.P(u, v, zw)
+        c = W[3] if hf(int(p[0]), int(p[1]), 3) > 0.5 else W[4]
+        line(c, 1, p, (p[0] + rr.randint(2, 4), p[1]))
+    for q in range(6):  # ripples breaking against the hull
+        u = 14 + q * 40 + (k % 2) * 3
+        a, b = W_.P(u, -1, zw), W_.P(u + 12, -1, zw)
+        line(W[6], 1, a, b)
+    # the far bulwark seen from the inside, then the deck
+    far = W_.Lf(V)
+    rect(far, 58, Zd, U - 70, 10, K)
+    rect(far, 59, Zd + 1, U - 72, 8, T[3])
+    rect(far, 59, Zd + 8, U - 72, 1, T[5])
+    for uu in range(62, U - 14, 18):
+        rect(far, uu, Zd + 1, 2, 8, T[1])
+    iplanks(W_, 52, U - 12, 2, V, Zd, T[3], T[1], T[4], 8010, "u")
+    # a hatch grating, a capstan at the bow, bollards, a coil of rope
+    ha = (148, 20, 26, 24)
+    itop(W_, ha[0], ha[0] + ha[2], ha[1], ha[1] + ha[3], Zd + 3, K)
+    itop(W_, ha[0] + 1, ha[0] + ha[2] - 1, ha[1] + 1, ha[1] + ha[3] - 1, Zd + 3, "0b0a12")
+    for q in range(ha[0] + 3, ha[0] + ha[2], 4):
+        line(T[4], 1, W_.P(q, ha[1] + 1, Zd + 3), W_.P(q, ha[1] + ha[3] - 1, Zd + 3))
+    for q in range(ha[1] + 4, ha[1] + ha[3], 6):
+        line(T[3], 1, W_.P(ha[0] + 1, q, Zd + 3), W_.P(ha[0] + ha[2] - 1, q, Zd + 3))
+    line(K, 1, W_.P(ha[0], ha[1], Zd + 3), W_.P(ha[0] + ha[2], ha[1], Zd + 3), W_.P(ha[0] + ha[2], ha[1] + ha[3], Zd + 3))
+    cp = W_.P(214, 28, Zd)
+    box(K, cp[0] - 6, cp[1] - 14, cp[0] + 6, cp[1])
+    box(T[3], cp[0] - 5, cp[1] - 13, cp[0] + 5, cp[1] - 1)
+    box(T[5], cp[0] - 5, cp[1] - 13, cp[0] - 4, cp[1] - 1)
+    box(I[2], cp[0] - 7, cp[1] - 16, cp[0] + 7, cp[1] - 13)
+    for dx in (-8, 8):
+        line(K, 2, (cp[0] + dx, cp[1] - 15), (cp[0] + dx * 1.6, cp[1] - 18))
+    for uu in (66, 186):
+        bp = W_.P(uu, 8, Zd)
+        box(K, bp[0] - 3, bp[1] - 7, bp[0] + 3, bp[1])
+        box(I[3], bp[0] - 2, bp[1] - 6, bp[0] + 2, bp[1] - 1)
+        box(I[4], bp[0] - 3, bp[1] - 8, bp[0] + 3, bp[1] - 7)
+    cl = W_.P(100, 44, Zd)
+    for j in range(3):
+        oval(HEMP[1], cl[0], cl[1] - j * 2, 8 - j, 3)
+        oval(HEMP[2], cl[0] - 2, cl[1] - j * 2 - 1, 4 - j, 1)
+    # the stern castle: its deck and the wall at its front are behind the near side
+    itop(W_, 0, 54, 2, V, 54, T[3])
+    for q in range(6, V, 5):
+        line(T[1], 1, W_.P(0, q, 54), W_.P(54, q, 54))
+    line(T[5], 1, W_.P(0, 2, 54), W_.P(54, 2, 54))
+    # transom: the shaded end of the hull, three windows with a lamp behind each
+    R0 = W_.Rf(0)
+    rect(R0, 0, -8, V, 72, K)
+    for z in range(-7, 62, 5):
+        rect(R0, 1, z, V - 2, 4, [T[1], T[2]][(z // 5) % 2])
+        rect(R0, 1, z, V - 2, 1, T[0])
+    rect(R0, 1, 20, V - 2, 4, PLM[0])
+    rect(R0, 1, 22, V - 2, 2, PLM[1])
+    for vv in (10, 25, 40):
+        rect(R0, vv - 5, 33, 11, 15, K)
+        rect(R0, vv - 4, 34, 9, 13, LAMP[1])
+        rect(R0, vv - 4, 34, 9, 4, LAMP[0])
+        rect(R0, vv - 3, 40, 7, 5, LAMP[3])
+        rect(R0, vv, 34, 1, 13, K)
+        rect(R0, vv - 4, 40, 9, 1, K)
+    # mast, yard and a furled sail, shrouds to the rails
+    mu, mv = 130, 28
+    base, top_ = W_.P(mu, mv, Zd), W_.P(mu, mv, 150)
+    line(K, 7, base, top_)
+    line(T[3], 5, base, top_)
+    line(T[5], 1, (base[0] - 2, base[1]), (top_[0] - 2, top_[1]))
+    line(T[1], 1, (base[0] + 2, base[1]), (top_[0] + 2, top_[1]))
+    y0, y1 = W_.P(mu, mv - 40, 120), W_.P(mu, mv + 40, 120)
+    line(K, 5, y0, y1)
+    line(T[3], 3, y0, y1)
+    line(T[5], 1, (y0[0], y0[1] - 1), (y1[0], y1[1] - 1))
+    s0, s1 = W_.P(mu - 2, mv - 36, 114), W_.P(mu - 2, mv + 36, 114)
+    line(K, 7, s0, s1)
+    line(LINEN[1], 5, s0, s1)
+    line(LINEN[2], 1, (s0[0], s0[1] - 2), (s1[0], s1[1] - 2))
+    for q in range(-34, 36, 9):
+        a = W_.P(mu - 2, mv + q, 116)
+        line(K, 1, (a[0], a[1] - 3), (a[0] + 1, a[1] + 4))
+        line(HEMP[1], 1, (a[0], a[1] - 2), (a[0] + 1, a[1] + 3))
+    hd = top_
+    line(K, 2, hd, (hd[0], hd[1] - 7))
+    poly(K, (hd[0], hd[1] - 7), (hd[0] + 18, hd[1] - 4), (hd[0] + 10, hd[1] - 1), (hd[0] + 18, hd[1] + 3), (hd[0], hd[1] + 3))
+    poly(PLM[2], (hd[0] + 1, hd[1] - 6), (hd[0] + 15, hd[1] - 4), (hd[0] + 9, hd[1] - 1), (hd[0] + 15, hd[1] + 1), (hd[0] + 1, hd[1] + 2))
+    dot(BRZ[3], hd[0] + 5, hd[1] - 2)
+    for sv in (0, V):
+        for su in (118, 142):
+            line(K, 1, W_.P(mu, mv, 108), W_.P(su, sv, Zd + 12))
+            line(HEMP[0], 1, (W_.P(mu, mv, 108)[0] + 1, W_.P(mu, mv, 108)[1]), (W_.P(su, sv, Zd + 12)[0] + 1, W_.P(su, sv, Zd + 12)[1]))
+    # the near side of the hull, drawn last so it covers the deck's edge
+    ms_hull_side(W_, rr)
+    # an anchor hanging from the cathead at the bow, rail posts and a lantern on the castle
+    ca = W_.P(206, ms_v(206) - 1, 30)
+    line(K, 3, ca, (ca[0], ca[1] + 6))
+    line(I[3], 1, ca, (ca[0], ca[1] + 6))
+    ax, ay = ca[0], ca[1] + 14
+    line(K, 4, (ax, ay - 7), (ax, ay + 10))
+    line(I[2], 2, (ax, ay - 7), (ax, ay + 10))
+    line(K, 4, (ax - 7, ay + 5), (ax, ay + 11), (ax + 7, ay + 5))
+    line(I[3], 2, (ax - 7, ay + 5), (ax, ay + 11), (ax + 7, ay + 5))
+    line(K, 3, (ax - 4, ay - 5), (ax + 4, ay - 5))
+    line(I[4], 1, (ax - 4, ay - 5), (ax + 4, ay - 5))
+    for uu in range(6, 50, 12):
+        line(K, 3, W_.P(uu, 1, 64), W_.P(uu, 1, 74))
+        line(T[4], 1, W_.P(uu, 1, 64), W_.P(uu, 1, 74))
+    line(K, 3, W_.P(4, 1, 74), W_.P(50, 1, 74))
+    line(HEMP[1], 1, W_.P(4, 1, 74.5), W_.P(50, 1, 74.5))
+    lp = W_.P(2, 54, 66)
+    line(I[1], 1, lp, (lp[0], lp[1] - 8))
+    box(I[0], lp[0] - 3, lp[1] - 8, lp[0] + 3, lp[1] + 2)
+    box(LAMP[1], lp[0] - 2, lp[1] - 7, lp[0] + 2, lp[1] + 1)
+    dot(LAMP[4], lp[0], lp[1] - 3)
+    # a derrick on the quay, a post with a short arm and a block: the gangplank is hauled up on its rope
+    qu, qv = MS_HINGE[0] + 8, -34
+    qb, qt = W_.P(qu, qv, 0), W_.P(qu, qv, 78)
+    line(K, 7, qb, qt)
+    line(T[3], 5, qb, qt)
+    line(T[5], 1, (qb[0] - 2, qb[1]), (qt[0] - 2, qt[1]))
+    arm0, arm1 = W_.P(qu, qv, 70), W_.P(qu, qv + 18, 76)
+    line(K, 5, arm0, arm1)
+    line(T[3], 3, arm0, arm1)
+    oval(K, arm1[0], arm1[1] + 3, 3, 3)
+    oval(I[3], arm1[0], arm1[1] + 3, 2, 2)
+    # a windlass at the foot of the post
+    wb = W_.P(qu, qv - 8, 0)
+    box(K, wb[0] - 7, wb[1] - 11, wb[0] + 7, wb[1])
+    box(T[3], wb[0] - 6, wb[1] - 10, wb[0] + 6, wb[1] - 1)
+    box(I[2], wb[0] - 6, wb[1] - 8, wb[0] + 6, wb[1] - 5)
+    ang = 15 + k * 20
+    line(K, 3, (wb[0], wb[1] - 6), (wb[0] + 9 * cos(radians(ang)), wb[1] - 6 + 9 * sin(radians(ang))))
+    oval(T[5], wb[0] + 9 * cos(radians(ang)), wb[1] - 6 + 9 * sin(radians(ang)), 2, 2)
+    # the gangplank on its hinge
+    hu, hv, hz = MS_HINGE
+    th = radians(MS_ANG[k])
+
+    def Pl(s, du=0):
+        return W_.P(hu + du, hv - s * cos(th), hz + s * sin(th))
+
+    for du in (-4, 4):
+        line(K, 3, Pl(0, du), Pl(MS_PLANK, du))
+    line(K, 9, Pl(0), Pl(MS_PLANK))
+    line(T[3], 7, Pl(0), Pl(MS_PLANK))
+    line(T[5], 1, (Pl(0)[0] - 2, Pl(0)[1] - 3), (Pl(MS_PLANK)[0] - 2, Pl(MS_PLANK)[1] - 3))
+    for s in range(5, MS_PLANK, 7):
+        a, b = Pl(s, -3), Pl(s, 3)
+        line(T[1], 1, a, b)
+    for du in (-4, 4):  # rope rails
+        a, b = Pl(0, du), Pl(MS_PLANK, du)
+        line(HEMP[1], 1, (a[0], a[1] - 11), (b[0], b[1] - 11))
+        line(K, 1, (a[0], a[1] - 8), (a[0], a[1] - 12))
+        line(K, 1, (b[0], b[1] - 8), (b[0], b[1] - 12))
+    # the rope from the tip of the plank up to the block on the derrick arm
+    t = Pl(MS_PLANK - 4)
+    line(K, 2, t, (arm1[0], arm1[1] + 6))
+    line(HEMP[2], 1, t, (arm1[0], arm1[1] + 6))
+    return im
+
+
+def make_moored():
+    sheet = Image.new("RGBA", (MSW * MS_FRAMES, MSH))
+    for k in range(MS_FRAMES):
+        sheet.alpha_composite(ms_frame(k), (k * MSW, 0))
+    global im, d
+    im = sheet
+    d = ImageDraw.Draw(im)
+    return save("ironhold_moored", sheet)
+
+
 # ================================================================== contact sheet
 def contact_sheet(path):
     """A 2x contact sheet of every file, laid out as a gallery on a dark slate ground."""
@@ -3295,6 +4913,84 @@ def contact_sheet(path):
     print("contact sheet", path, out.size)
 
 
+def make_scale_up():
+    """Everything added for the chapter 3 scale-up (docs/CHAPTER_3.md, "Skala naik")."""
+    save("tarshield", make_tarshield())
+    save("rodbearer", make_rodbearer())
+    save("crossbowman", make_crossbowman())
+    make_rod_anim()
+    make_toll()
+    make_loft()
+    make_gantry()
+    make_moored()
+    make_sluice()
+
+
+def scale_sheet(path):
+    """A contact sheet for the scale-up files only, read back from public/art so it shows what shipped."""
+    def ld(n):
+        return Image.open(OUT / (n + ".png")).convert("RGBA")
+
+    ground = (36, 34, 52, 255)
+    sh = Image.new("RGBA", (1900, 2330), ground)
+    Z = 2
+
+    def cell(img, c, r, w=144, h=144):
+        return img.crop((c * w, r * h, c * w + w, r * h + h))
+
+    def row(img, picks, x, y, w=144, h=144, gap=4, z=1):
+        for n, (c, r_) in enumerate(picks):
+            t = cell(img, c, r_, w, h)
+            if z != 1:
+                t = t.resize((t.width * z, t.height * z), Image.NEAREST)
+            sh.alpha_composite(t, (x + n * (w * z + gap), y))
+
+    y = 6
+    ts, rb, xb = ld("tarshield"), ld("rodbearer"), ld("crossbowman")
+    row(ts, [(0, 0), (2, 1), (1, 2), (3, 2), (4, 2), (5, 2), (7, 2), (0, 6), (4, 6), (0, 7), (3, 7), (0, 8), (1, 8)], 6, y)
+    y += 148
+    row(ts, [(0, 3), (2, 4), (1, 5), (4, 5), (0, 9), (0, 10), (0, 11)], 6, y)
+    y += 148
+    row(rb, [(0, 0), (2, 1), (0, 2), (1, 2), (2, 2), (3, 2), (4, 2), (5, 2), (6, 2), (7, 2), (0, 3), (2, 4), (4, 5)], 6, y)
+    y += 148
+    row(xb, [(0, 0), (4, 0), (7, 1), (0, 2), (1, 2), (3, 2), (6, 2), (7, 2), (0, 6), (2, 6), (0, 3), (3, 4), (1, 5), (0, 7)], 6, y)
+    y += 150
+    rod = ld("ironhold_rod_anim")
+    for r_ in range(4):
+        for c in range(6 if r_ < 3 else 4):
+            t = rod.crop((c * RDW, r_ * RDH, c * RDW + RDW, r_ * RDH + RDH)).resize((RDW * 2 // 3, RDH * 2 // 3), Image.NEAREST)
+            sh.alpha_composite(t, (6 + c * 142 + (r_ // 2) * 870, y + (r_ % 2) * 152))
+    y += 310
+    # structures on a stone and plank mock ground
+    mock = Image.new("RGBA", (1888, 780), (54, 52, 70, 255))
+    cw_ = ld("ironhold_causeway")
+    for ty in range(-1, 52):
+        for tx in range(0, 32):
+            ax, ay = tx * 64 + (32 if ty % 2 else 0) - 32, ty * 16 - 16
+            mock.alpha_composite(cw_.crop((0, 0, 64, 32)) if (tx + ty) % 3 else cw_.crop((64, 0, 128, 32)), (ax, ay))
+    toll = ld("ironhold_toll")
+    for n, k in enumerate((0, 2, 4, 5)):
+        mock.alpha_composite(toll.crop((k * TLW, 0, k * TLW + TLW, TLH)), (n * 180, 10))
+    loft = ld("ironhold_loft")
+    mock.alpha_composite(loft, (740, 10))
+    sl = ld("ironhold_sluice_gate")
+    for n, k in enumerate((0, 1, 2, 3, 4)):
+        mock.alpha_composite(sl.crop((k * SLW, 0, k * SLW + SLW, SLH)), (1100 + (n % 2) * 0 + n * 0, 10 + 0)) if False else None
+    for n, k in enumerate((0, 2, 3)):
+        mock.alpha_composite(sl.crop((k * SLW, 0, k * SLW + SLW, SLH)), (1100 + n * 200, 10))
+    gt = ld("ironhold_gantry")
+    mock.alpha_composite(gt.crop((0, 0, CRW, CRH)), (1110, 200))
+    mock.alpha_composite(gt.crop((CRW, 0, CRW * 2, CRH)), (1490, 200))
+    ms = ld("ironhold_moored")
+    for n, k in enumerate((0, 2, 4)):
+        mock.alpha_composite(ms.crop((k * MSW, 0, k * MSW + MSW, MSH)), (n * 380 - 10, 440))
+    sh.alpha_composite(mock, (6, y))
+    out = sh.crop((0, 0, 1900, y + 790))
+    out = out.resize((out.width * 2, out.height * 2), Image.NEAREST)
+    out.save(path)
+    print("scale-up sheet", path, out.size)
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     make_causeway()
@@ -3317,8 +5013,11 @@ def main():
     make_fx_net()
     make_fx_drizzle()
     make_fx_conduct()
+    make_scale_up()
     if "--sheet" in sys.argv:
         contact_sheet(sys.argv[sys.argv.index("--sheet") + 1])
+    if "--scale-sheet" in sys.argv:
+        scale_sheet(sys.argv[sys.argv.index("--scale-sheet") + 1])
 
 
 if __name__ == "__main__":

@@ -25,6 +25,11 @@ export const INTERLUDE_OPTIONAL_FILES = [
   'interlude_gauntlet',
   'interlude_shadow',
   'interlude_cloak',
+  'interlude_cart_hide',
+  'interlude_watch',
+  'interlude_cone',
+  'interlude_shield',
+  'interlude_gauntlet_spark',
   'odile_cart',
   'patrol_lantern',
   'capital_gate',
@@ -134,6 +139,17 @@ export function createInterludeRenderer(imgs) {
     }
     c.fillStyle = pat
     c.fillRect(Math.round(left - 24), Math.round(top - 24), Math.round(w + 48), Math.round(h + 48))
+  }
+
+  // Paint cobbles only inside a rectangle (world coordinates). Used to fill the viewport round a backdrop PNG.
+  function cobbleRect(c, x0, y0, x1, y1, base, stoneA, stoneB, edge) {
+    if (x1 <= x0 || y1 <= y0) return
+    c.save()
+    c.beginPath()
+    c.rect(x0, y0, x1 - x0, y1 - y0)
+    c.clip()
+    drawCobbles(c, x0, y0, x1 - x0, y1 - y0, base, stoneA, stoneB, edge)
+    c.restore()
   }
 
   // Bake cart.png once with its apple mound masked out above the wooden rim so
@@ -266,14 +282,19 @@ export function createInterludeRenderer(imgs) {
     // Optional dedicated Odile+cart sprite from Kiro
     const comboKey = imgs.interlude_cart ? 'interlude_cart' : imgs.odile_cart ? 'odile_cart' : null
     if (comboKey) {
-      const im = imgs[comboKey]
+      // Holding Space: the dedicated crouch sheet (two breathing frames per loaf row) when it is loaded.
+      const crouchSheet = p.crouching && imgs.interlude_cart_hide ? imgs.interlude_cart_hide : null
+      const im = crouchSheet ?? imgs[comboKey]
       const rows = Math.max(1, Math.round(im.height / 144))
       const row = Math.min(rows - 1, game.loaves)
       c.save()
-      c.translate(x + dir * 14, y + crouchY * 0.5)
+      c.translate(x + dir * 14, y + (crouchSheet ? 0 : crouchY * 0.5))
       c.scale(dir, 1)
       if (hidden) c.globalAlpha = 0.58
-      if (im.width >= 288 && im.height >= 144) {
+      if (crouchSheet) {
+        const frames = Math.max(1, Math.floor(im.width / 144))
+        c.drawImage(im, (Math.floor(time * 1.4) % frames) * 144, row * 144, 144, 144, -72, -110, 144, 144)
+      } else if (im.width >= 288 && im.height >= 144) {
         const frame = p.moving ? Math.floor(time * 8) % Math.max(1, Math.floor(im.width / 144)) : 0
         c.drawImage(im, frame * 144, row * 144, 144, 144, -72, -110, 144, 144)
       } else {
@@ -348,36 +369,55 @@ export function createInterludeRenderer(imgs) {
     c.restore()
   }
 
-  function drawPatrol(c, pat, time) {
+  // Where the lamp glass sits on each row of interlude_patrol.png, in pixels from the feet (facing right).
+  const PATROL_GLASS = [
+    [19, -21],
+    [18, -40],
+    [16, -20],
+  ]
+
+  function drawPatrol(c, pat, time, target) {
     const x = Math.round(pat.x)
     const y = Math.round(pat.y)
     const dir = pat.fx < -0.1 ? -1 : 1
     const angle = Math.atan2(pat.fy * 1.55, pat.fx)
+    const toOdile = target ? Math.hypot(target.x - pat.x, target.y - pat.y) : Infinity
 
     // Lantern light cone on the ground
     if (!pat.tookLoaf) {
-      const coneLen = pat.range
-      const spread = pat.halfAngle
-      c.save()
-      c.translate(x + dir * 10, y - 6)
-      const grad = c.createRadialGradient(0, 0, 8, 0, 0, coneLen)
-      if (pat.state === 'approach') {
-        grad.addColorStop(0, '#ffcb6ba8')
-        grad.addColorStop(0.55, '#ff8e3855')
-        grad.addColorStop(1, '#ff772200')
+      if (imgs.interlude_cone) {
+        // Stepped, dithered cone from the art. Row 0 while patrolling, row 1 (wider, hotter) while a patrol comes over.
+        const cone = imgs.interlude_cone
+        c.save()
+        c.translate(x + dir * 14, y - 4)
+        if (Math.abs(pat.fy) < 0.18) c.scale(dir, 1)
+        else c.rotate(Math.atan2(pat.fy, pat.fx))
+        c.drawImage(cone, 0, pat.state === 'approach' ? 96 : 0, 192, 96, -6, -48, 192, 96)
+        c.restore()
       } else {
-        grad.addColorStop(0, '#ffd98588')
-        grad.addColorStop(0.55, '#e89d4240')
-        grad.addColorStop(1, '#c8772a00')
+        const coneLen = pat.range
+        const spread = pat.halfAngle
+        c.save()
+        c.translate(x + dir * 10, y - 6)
+        const grad = c.createRadialGradient(0, 0, 8, 0, 0, coneLen)
+        if (pat.state === 'approach') {
+          grad.addColorStop(0, '#ffcb6ba8')
+          grad.addColorStop(0.55, '#ff8e3855')
+          grad.addColorStop(1, '#ff772200')
+        } else {
+          grad.addColorStop(0, '#ffd98588')
+          grad.addColorStop(0.55, '#e89d4240')
+          grad.addColorStop(1, '#c8772a00')
+        }
+        c.fillStyle = grad
+        c.beginPath()
+        c.moveTo(0, 0)
+        c.arc(0, 0, coneLen, angle - spread, angle + spread)
+        c.closePath()
+        c.scale(1, 0.72)
+        c.fill()
+        c.restore()
       }
-      c.fillStyle = grad
-      c.beginPath()
-      c.moveTo(0, 0)
-      c.arc(0, 0, coneLen, angle - spread, angle + spread)
-      c.closePath()
-      c.scale(1, 0.72)
-      c.fill()
-      c.restore()
     }
 
     oval(c, x, y + 1, 18, 6, '#0b0814b0')
@@ -385,12 +425,20 @@ export function createInterludeRenderer(imgs) {
     const custom = imgs.interlude_patrol ? 'interlude_patrol' : imgs.patrol_lantern ? 'patrol_lantern' : null
     if (custom) {
       const im = imgs[custom]
-      const frame = Math.floor(time * 8) % Math.max(1, Math.floor(im.width / 144))
+      const rows = Math.max(1, Math.round(im.height / 144))
+      // Rows: 0 walk, 1 look (lantern raised at the end of a beat), 2 ask (shutter open, hand out).
+      const asking = (pat.state === 'approach' && toOdile <= 70) || (pat.state === 'done' && !pat.moving)
+      const atEnd = pat.state === 'patrol' && (pat.x - pat.minX < 10 || pat.maxX - pat.x < 10)
+      const row = rows >= 3 ? (asking ? 2 : atEnd ? 1 : 0) : 0
+      const frames = Math.max(1, Math.floor(im.width / 144))
+      const frame = Math.floor(time * (row === 0 ? 8 : 5)) % frames
       c.save()
       c.translate(x, y)
       c.scale(dir, 1)
-      c.drawImage(im, frame * 144, 0, 144, 144, -72, -110, 144, 144)
+      c.drawImage(im, frame * 144, row * 144, 144, 144, -72, -110, 144, 144)
       c.restore()
+      const [gx, gy] = PATROL_GLASS[Math.min(row, PATROL_GLASS.length - 1)]
+      glow(c, x + dir * gx, y + gy, 34, pat.state === 'approach' ? '#ffaa44' : '#ffbe55', 0.28 + 0.05 * Math.sin(time * 7 + pat.id))
     } else if (imgs.guard) {
       const frame = Math.floor(time * (pat.moving ? 9 : 4)) % 8
       const row = pat.moving ? 1 : 0
@@ -422,6 +470,8 @@ export function createInterludeRenderer(imgs) {
 
   function drawKitchen(c, game, left, top, w, h, time) {
     if (imgs.interlude_kitchen) {
+      // The picture is a room, not a screen: the building's dark fills everything round it.
+      box(c, left - 24, top - 24, w + 48, h + 48, '#0c0910')
       c.drawImage(imgs.interlude_kitchen, 0, -140, 420, 260)
     } else {
       // Dark enclosed stone exterior around the cozy candlelit company kitchen
@@ -560,7 +610,7 @@ export function createInterludeRenderer(imgs) {
     // Depth-sorted actors (Odile+cart and patrols)
     const actors = [
       { y: game.player.y, draw: () => drawOdileAndCart(c, game, time) },
-      ...game.patrols.map((pat) => ({ y: pat.y, draw: () => drawPatrol(c, pat, time) })),
+      ...game.patrols.map((pat) => ({ y: pat.y, draw: () => drawPatrol(c, pat, time, game.player) })),
     ]
     actors.sort((a, b) => a.y - b.y)
     for (const a of actors) a.draw()
@@ -586,6 +636,14 @@ export function createInterludeRenderer(imgs) {
 
   function drawMarket(c, game, left, top, w, h, time) {
     if (imgs.interlude_market) {
+      // Night cobbles under the whole viewport, and unlit masses of the same houses beyond the picture's sides.
+      drawCobbles(c, left, top, w, h, '#141826', '#23293c', '#1c2132', '#3a4460')
+      const wallLine = -52
+      // Night masonry round the picture, darker than the street cobbles so the lit houses stay the focus.
+      const mason = ['#08080f', '#0f1019', '#0b0c15', '#171a27']
+      cobbleRect(c, left - 24, top - 24, left + w + 24, -240, ...mason)
+      cobbleRect(c, left - 24, -240, -40, wallLine, ...mason)
+      cobbleRect(c, 580, -240, left + w + 24, wallLine, ...mason)
       c.drawImage(imgs.interlude_market, -40, -240, 620, 420)
     } else {
       drawCobbles(c, left, top, w, h, '#171b2a', '#282f44', '#1f2538', '#444e6c')
@@ -653,12 +711,12 @@ export function createInterludeRenderer(imgs) {
               }
               // Blue blade edge glimmer over right shoulder
               glow(c, gx + 20, gy - 54, 24, '#8aeaff', 0.52)
-            } else if (imgs.guard) {
+            } else if (imgs.interlude_watch || imgs.guard) {
               c.save()
               c.translate(Math.round(gx), Math.round(gy))
-              // Row 4 = back-walking guard
+              // Row 4 = back-walking soldier. The town watch has its own sheet; Royal Guard colours are the fallback.
               c.drawImage(
-                getTinted('guard', 'brightness(0.56) saturate(0.75)'),
+                imgs.interlude_watch ? getTinted('interlude_watch', 'brightness(0.92)') : getTinted('guard', 'brightness(0.56) saturate(0.75)'),
                 frame * 144,
                 4 * 144,
                 144,
@@ -700,6 +758,17 @@ export function createInterludeRenderer(imgs) {
 
   function drawRiver(c, game, left, top, w, h, time) {
     if (imgs.interlude_river) {
+      // Beyond the picture: the wall above, the slate quay to the west, black water to the east.
+      const wallLine = -60
+      const lip = 338
+      cobbleRect(c, left - 24, top - 24, left + w + 24, wallLine, '#080b11', '#121923', '#1a2230', '#242e40')
+      cobbleRect(c, left - 24, wallLine, lip, top + h + 24, '#0c1119', '#141c2a', '#1b2536', '#2d3b52')
+      box(c, lip, wallLine, left + w + 24 - lip, top + h + 24 - wallLine, '#0b1826')
+      for (let i = 0; i < 18; i++) {
+        const wy = wallLine + 20 + ((i * 29 + time * 9) % (top + h + 24 - wallLine - 20))
+        const wx = lip + 24 + ((i * 47) % 360)
+        box(c, wx, wy, 20 + Math.sin(time * 2 + i) * 6, 2, '#2f637866')
+      }
       c.drawImage(imgs.interlude_river, -30, -210, 560, 380)
     } else {
       drawCobbles(c, left, top, w, h, '#141a29', '#232c40', '#1c2436', '#3d4c68')
@@ -781,6 +850,10 @@ export function createInterludeRenderer(imgs) {
   function drawGate(c, game, left, top, w, h, time) {
     const customGate = imgs.interlude_gate ? 'interlude_gate' : imgs.capital_gate ? 'capital_gate' : null
     if (customGate) {
+      // Dawn stone beyond the picture: the wall above the line, the paving below it.
+      const wallLine = -52
+      cobbleRect(c, left - 24, top - 24, left + w + 24, wallLine, '#2c2a3e', '#3a3650', '#4a4662', '#5d5877')
+      cobbleRect(c, left - 24, wallLine, left + w + 24, top + h + 24, '#2c2a3e', '#353249', '#403c56', '#746d86')
       c.drawImage(imgs[customGate], -40, -230, 540, 380)
     } else {
       drawCobbles(c, left, top, w, h, '#2c3547', '#3f4a5e', '#354054', '#63718a')
@@ -827,6 +900,12 @@ export function createInterludeRenderer(imgs) {
     }
 
     function drawFallenShield(cx, cy, scale, body, rim) {
+      if (imgs.interlude_shield) {
+        // The drawn shield (36x22, native pixels), with the same soft shadow the oval one had.
+        oval(c, Math.round(cx), Math.round(cy) + 4, 15, 6, '#111624aa')
+        c.drawImage(imgs.interlude_shield, Math.round(cx) - 18, Math.round(cy) - 11)
+        return
+      }
       c.save()
       c.translate(cx, cy)
       c.scale(scale, scale)
@@ -878,7 +957,12 @@ export function createInterludeRenderer(imgs) {
       const revealAlpha = game.gauntletRevealed ? 1 : (pull - 0.25) / 0.75
       c.save()
       c.globalAlpha = Math.max(0, Math.min(1, revealAlpha))
-      if (customGauntlet) {
+      // The spark strip (4 frames of 56x40) once the gauntlet is bare, the still frame while it is being uncovered.
+      const strip = imgs.interlude_gauntlet_spark
+      const sparkFrame = strip && game.gauntletRevealed ? Math.floor(game.sparkTimer * 8) % 4 : 0
+      if (strip) {
+        c.drawImage(strip, sparkFrame * 56, 0, 56, 40, hx - 28, hy - 28, 56, 40)
+      } else if (customGauntlet) {
         c.drawImage(imgs[customGauntlet], hx - 28, hy - 28, 56, 40)
       } else {
         // Steel gauntlet resting on stone with blue electric spark
@@ -888,9 +972,10 @@ export function createInterludeRenderer(imgs) {
         for (let f = 0; f < 4; f++) box(c, hx + 6 + f * 3, hy - 7 + (f % 2), 3, 5, '#8ea3be')
       }
       const pulse = 0.55 + 0.35 * Math.sin(time * 9)
-      glow(c, hx + 8, hy - 4, 44, '#4bbaff', pulse)
-      box(c, hx + 6, hy - 6, 3, 3, '#e6fcff')
-      if (game.gauntletRevealed) {
+      // With the strip the glow sits on the knuckles where the spark is drawn; without it, where the old box was.
+      glow(c, strip ? hx + 10 : hx + 8, strip ? hy - 15 : hy - 4, 44, '#4bbaff', strip ? pulse * 0.7 : pulse)
+      if (!strip) box(c, hx + 6, hy - 6, 3, 3, '#e6fcff')
+      if (game.gauntletRevealed && !strip) {
         // Small flickering blue arc across the gauntlet
         c.strokeStyle = '#9cf0ff'
         c.lineWidth = 1.5
