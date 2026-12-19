@@ -40,6 +40,13 @@ Efek suara dibuat dengan **ElevenLabs Sound Effects**, bukan Suno. Isi kolom dur
 
 Izin: di paket gratis ElevenLabs, hasilnya hanya boleh untuk non-komersial dan **wajib mencantumkan ElevenLabs** saat dipublikasikan. Game ini menaruhnya di layar kredit dan di halaman rilis: `Sound effects made with ElevenLabs (elevenlabs.io)`.
 
+## Kredit
+
+Layar kredit game dan halaman rilis (itch.io dan blog) memuat dua baris ini:
+
+- `Music made with Suno (suno.com)`
+- `Sound effects made with ElevenLabs (elevenlabs.io)`
+
 | Berkas | Kapan bunyi | Durasi | Prompt ElevenLabs |
 | --- | --- | --- | --- |
 | `sfx_slash.mp3` | Ayunan pedang | 0,3 dtk | `single heavy greatsword swing whoosh` |
