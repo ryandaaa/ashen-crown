@@ -37,6 +37,9 @@ export const SPIN_PARRY_STAGGER = 1.2
 export const CURRENT_SPEED = 48
 export const PLATFORM_DROP_DAMAGE = 2
 export const PLATFORM_STUN = 2.2
+// The shield breaks when phase 3 begins. For this long he neither moves nor attacks and cannot be hurt,
+// so the one-shot row 8 of lockkeeper_broken.png (8 frames, 10 fps) plays through.
+export const SHIELD_BREAK_TIME = 0.8
 
 const finite = (v, fallback = 0) => (Number.isFinite(v) ? v : fallback)
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v))
@@ -104,14 +107,18 @@ export function syncLockkeeperPhase(game, e, events = []) {
       e.shield = 0
       e.shielded = false
       e.shieldDown = Infinity
-      events.push({ type: 'lockPhase', phase: 3, x: e.x, y: e.y })
+      e.shieldBreak = SHIELD_BREAK_TIME
+      events.push({ type: 'lockPhase', phase: 3, x: e.x, y: e.y, breakTime: SHIELD_BREAK_TIME })
+      events.push({ type: 'break', x: e.x, y: e.y })
     }
   }
   return e.phase
 }
 
 export function lockkeeperHit(game, e, damage, events, meta) {
-  const amount = finite(damage)
+  let amount = finite(damage)
+  // The shield is breaking: nothing lands until the moment is over.
+  if ((e.shieldBreak ?? 0) > 0) return 0
   if ((e.phase ?? 1) >= 3) {
     e.shield = 0
     e.shielded = false
@@ -120,7 +127,10 @@ export function lockkeeperHit(game, e, damage, events, meta) {
   // Lightning from above (Q, E, R) always breaks through the shield even if base dmg was 1
   const effective = meta?.lightning ? Math.max(2, amount) : amount
   const passed = shieldHit(game, e, effective, events)
-  return passed ? amount : 0
+  if (!passed) return 0
+  // A blow in phase 2 cannot carry him past phase 3: it stops at the HP where phase 3 begins.
+  if ((e.phase ?? 1) === 2) amount = Math.min(amount, Math.max(0, e.hp - PHASE3_HP))
+  return amount
 }
 
 export function dropPlatform(game, e, platform, events = []) {
@@ -262,6 +272,17 @@ export function updateLockkeeper(game, e, m, dt, events) {
   // Eastward current in phase 3 pushes Kael gently east.
   if (phase === 3) {
     game.moveBody(p, CURRENT_SPEED * h, 0, PLAYER_RADIUS)
+  }
+
+  // The shield-break moment: frozen, no attack, whatever he was doing is cancelled.
+  if ((e.shieldBreak ?? 0) > 0) {
+    e.shieldBreak = dec(e.shieldBreak, h)
+    m.state = 'chase'
+    m.windupLeft = 0
+    e.windup = 0
+    e.attack = 0
+    e.warning = null
+    return
   }
 
   if (m.stagger > 0) {

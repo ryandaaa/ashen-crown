@@ -6,7 +6,7 @@ import { woodland, woodProps } from './woods.js'
 import { scout, orders } from './story.js'
 import { landscape, props, lights, ripples, foliage, onBridge } from './world.js'
 import { makeIronholdArt, PLATFORM_ELEVATION } from './ironholdart.js'
-import { HOOK_WINDUP, NET_WINDUP, SPIN_WINDUP } from './lockkeeper.js'
+import { HOOK_WINDUP, NET_WINDUP, SPIN_WINDUP, SHIELD_BREAK_TIME } from './lockkeeper.js'
 import { COAST_ROAD, BOAT_SPOT, KING_SHIP, CRANE_METAL, CHAIN_SITES, LOCK_TOWER, LOCK_WINCH } from './ironhold.js'
 import { createInterludeRenderer, INTERLUDE_OPTIONAL_FILES } from './interludeScene.js'
 import {
@@ -58,7 +58,7 @@ const narrativeFallback = { bakehouse: 'cottage', grave: 'rock', gravePulled: ''
 const narrativeFiles =
   'narrative_house narrative_house_gap narrative_house_open narrative_window_peek narrative_window_open narrative_chalk narrative_knock narrative_grave narrative_grave_pulled narrative_patch narrative_sword_door narrative_shutter_close'
 const ironholdFiles =
-  'ironhold_causeway ironhold_buildings ironhold_tide ironhold_puddle ironhold_lock ironhold_platform ironhold_tower ironhold_chain ironhold_crane ironhold_wall ironhold_notice ironhold_boat ironhold_ship ilse ilse_portrait lockkeeper netter hookman guard_sergeant fx_net fx_drizzle fx_conduct tarshield rodbearer crossbowman ironhold_rod_anim ironhold_toll ironhold_toll_boom ironhold_loft ironhold_gantry ironhold_moored ironhold_sluice_gate'
+  'ironhold_causeway ironhold_buildings ironhold_tide ironhold_puddle ironhold_lock ironhold_platform ironhold_tower ironhold_chain ironhold_crane ironhold_wall ironhold_notice ironhold_boat ironhold_ship ilse ilse_portrait lockkeeper lockkeeper_broken netter hookman guard_sergeant fx_net fx_drizzle fx_conduct tarshield rodbearer crossbowman ironhold_rod_anim ironhold_toll ironhold_toll_boom ironhold_loft ironhold_gantry ironhold_moored ironhold_sluice_gate'
 const chalked = [
   [127, -125],
   [-196, -52],
@@ -436,28 +436,38 @@ export function makeScene(canvas) {
         : row === 2
           ? Math.min(7, Math.max(0, Math.floor(((0.34 - a.attack) * 8) / 0.34)))
           : Math.floor(t * (row === 1 ? (a.sprinting ? 17 : 13) : 7)) % 8
+    // Phase 3 uses its own sheet (art/ironhold.md, lockkeeper_broken.png): the stub of the shield, a spin in
+    // rows 6 and 7 and the shield-break one-shot in row 8. Without it the old sheet and rows serve.
+    const broken = !!a.lockkeeper && (a.phase ?? 1) >= 3 && !!imgs.lockkeeper_broken
     if (a.lockkeeper && imgs.lockkeeper) {
-      // art/ironhold.md: row 2 hook thrust (frames 0-2 wind up, 3-7 thrust), row 6 net throw
+      // row 2 hook thrust (frames 0-2 wind up, 3-7 thrust), row 6 net throw, and on the broken sheet the spin
+      // (frames 0-3 wind up over SPIN_WINDUP, 4-7 the sweep)
       const net = a.attackKind === 'net'
+      const four = net || (broken && a.attackKind === 'spin')
       if (a.windup > 0) {
         const total = net ? NET_WINDUP : a.attackKind === 'spin' ? SPIN_WINDUP : HOOK_WINDUP
         const k = Math.min(0.999, Math.max(0, 1 - a.windup / total))
-        row = net ? 6 : 2
-        frame = net ? Math.floor(k * 4) : Math.floor(k * 3)
+        row = four ? 6 : 2
+        frame = four ? Math.floor(k * 4) : Math.floor(k * 3)
       } else if (a.attack > 0) {
         const k = Math.min(0.999, Math.max(0, 1 - a.attack / 0.34))
-        row = net ? 6 : 2
-        frame = net ? 4 + Math.floor(k * 4) : 3 + Math.floor(k * 5)
+        row = four ? 6 : 2
+        frame = four ? 4 + Math.floor(k * 4) : 3 + Math.floor(k * 5)
       }
     }
     if (s.back) row = row === 6 ? 7 : row + 3
+    if (broken && a.shieldBreak > 0) {
+      // the shield breaks: row 8 plays once while he is held still, the same from every side
+      row = 8
+      frame = Math.min(7, Math.floor((1 - a.shieldBreak / SHIELD_BREAK_TIME) * 8))
+    }
     if (!hero && (a.tarshield || a.rodbearer || a.crossbowman)) ({ row, frame } = harborPose(a, s))
     const lift = liftOf(a)
     const sheetFor = (src) =>
       hero
         ? src.kael
         : a.lockkeeper
-          ? (src.lockkeeper ?? src.warden)
+          ? ((broken ? src.lockkeeper_broken : src.lockkeeper) ?? src.warden)
           : a.netter
             ? (src.netter ?? src.guard)
             : a.hookman
@@ -1217,10 +1227,13 @@ export function makeScene(canvas) {
         drawnShutter = shut.frame
       }
       if (o.chalk && imgs.narrative_chalk && doorMark[name]) {
-        // Already inside the flip transform, so the mark follows a mirrored door.
+        // The mark sits where the door is, but it is drawn the right way round: on a mirrored building the
+        // flip is undone first (scaling by -1 again), and the x position is mirrored by hand.
         const [mx, my] = doorMark[name],
-          k = o.scale
-        c.drawImage(imgs.narrative_chalk, mx * k - ax - 8 * k, my * k - ay - 9 * k, 16 * k, 18 * k)
+          k = o.scale,
+          cx = mx * k - ax
+        if (o.flip) c.scale(-1, 1)
+        c.drawImage(imgs.narrative_chalk, (o.flip ? -cx : cx) - 8 * k, my * k - ay - 9 * k, 16 * k, 18 * k)
       }
       c.restore()
       if (name === 'gate' && game.finished && (!forest || x < 0)) {

@@ -223,6 +223,9 @@ test('Lockkeeper uses warden shield, phases at HP 9 and 4, drops platforms, and 
   updateLockkeeper(g, boss, g._meta(boss), 0.1, [])
   assert.ok(g.player.x > startX + CURRENT_SPEED * 0.05)
 
+  // The shield-break moment is over after 0.8 s, then he can be hurt
+  for (let i = 0; i < 9; i++) updateLockkeeper(g, boss, g._meta(boss), 0.1, [])
+  assert.equal(boss.shieldBreak, 0)
   // Defeat keeps him sitting in water and unlocks lock tower winch
   g._hitEnemy(boss, 10, 0, { x: 1, y: 0 }, [], { lightning: true })
   assert.equal(g.lockkeeperDefeated, true)
