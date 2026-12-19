@@ -24,7 +24,19 @@ Di jalur antara kuil dan pelataran, Kael menemukan kuburannya sendiri. Batu nisa
 
 Di pelataran lama, Varric mengaku menyalakan lentera selama enam bulan sambil menunggu Kael, lalu mengubur zirah kosong. Kael bertanya siapa yang membuka gerbang barat. Menurut Varric, dua belas orang tahu. Duel selalu terjadi. Setelah Varric kalah, pemain bisa memilih cara mendekatinya. Dengan Guard, Varric membalas salam latihan lama mereka. Tanpa Guard, Varric menurunkan pedangnya sendiri. Keduanya mendapat percakapan yang sama: raja menjual kota demi satu kapal, dan cincin Varric bukan cincin dari kapel. Varric memberikan cincin capnya dan menyebut Ironhold serta tukang perahu yang mengenali cap itu. Setelah cincin diambil, pemain bisa mencabut penanda makam di jalan pulang. Perubahan itu disimpan.
 
-Pertanyaan tentang enam bulan Kael menghilang sengaja dibiarkan terbuka sampai latar belakangnya ditentukan. Belum ada perjalanan ke Ironhold.
+Jawaban soal enam bulan Kael yang hilang sudah dikunci di bible cerita ([docs/WEST_GATE_NIGHT.md](docs/WEST_GATE_NIGHT.md)) dan dibuka bertahap di bab-bab berikutnya.
+
+### Bread Before Midnight (Selingan 1)
+
+Setelah Bab 1, pemain memainkan Odile pada malam gerbang barat. Ia mendorong gerobak roti berisi anak-anak keluarga kompi, bersembunyi dari patroli berlentera dengan diam di bayangan, dan kehilangan satu roti setiap kali ketahuan. Ketahuan tidak pernah berarti gagal. Di persimpangan pasar, Kael lewat dari belakang memimpin penjaga kota ke barat, dan panggilan Odile tenggelam oleh lonceng tengah malam. Di gerbang sungai Varric menerima keluarga terakhir. Saat fajar, Odile menarik sarung tangan zirah dengan percik biru dari tumpukan di lorong gerbang barat. Wajah Kael tidak pernah terlihat.
+
+### The Ferryman's Price (Bab 3)
+
+Setelah Bab 2, jalan pesisir di utara Eastwatch membawa Kael ke Ironhold, kota pelabuhan yang selalu hujan. Di causeway, petir pertama kali menjalar lewat genangan. Di pos tol, Kael memutar engkol sambil menahan pemanah. Di alun-alun pelabuhan, dinding peringatan memuat tiga belas nama, termasuk nama Kael. Si tukang perahu ternyata Ilse, salah satu dari dua belas.
+
+Kael memutus tiga rantai pintu air dalam urutan bebas. Air pelabuhan naik setiap kali satu rantai putus, jadi petir makin kuat. Tiap lokasi punya tugas: membanjiri halaman gudang lewat pintu air kecil, memutar derek supaya kaitnya tergantung di atas rantai, dan menurunkan papan titian ke kapal tambat. Musuh pelabuhan memaksa cara lawan berbeda: jaring Netter diputus dengan dash, kaitan Hookman dipatahkan dengan parry, Guard Sergeant menahan combo ketiga, perisai ter Tarshield menahan petir dari depan, batang besi Rodbearer menyedot petir sampai meledak, dan Crossbowman menembak dari tempat tinggi.
+
+Boss The Lockkeeper bertarung dalam tiga fase: kolam kering, kolam yang ia banjiri sendiri dengan platform gantung, lalu arus dari pintu yang setengah terbuka. Setelah ia kalah, alarm Ironhold berbunyi dan Kael lari kembali lewat pelabuhan yang banjir. Bab ditutup dengan adegan perahu bersama Ilse dan kartu judul `Chapter IV · The One Ship`.
 
 ## Aturan yang sudah dipilih pemilik
 
@@ -37,10 +49,10 @@ Pertanyaan tentang enam bulan Kael menghilang sengaja dibiarkan terbuka sampai l
 - Rumah roti memakai `narrative_house.png`. Lapisan pintu dan jendela tampil menurut tahap: celah pintu saat lonceng, jendela mengintip saat serbuan, lalu pintu dan jendela terbuka sejak jembatan.
 - Kuburan memakai `narrative_grave.png`. Setelah dicabut, kuburan memakai `narrative_grave_pulled.png`.
 - Gambar kain tambalan (`narrative_patch.png`) tampil di kotak dialog saat Kael memeriksa makam.
-- Kapur Mira ada di lima pintu: empat cottage dan satu tavern. Saat ini kapur tergambar di sudut fondasi, belum di pintu. Lihat PROGRESS.md.
+- Kapur Mira ada di lima pintu: empat cottage dan satu tavern. Posisinya diatur per jenis bangunan lewat `doorMark` di `src/scene.js`.
 - Ketukan memakai `narrative_knock.png`.
 - Penanda makam disimpan di save (`markerPulled`). Muat ulang atau mulai ulang dari checkpoint tidak mengembalikannya.
 
 ## Masih berupa usulan
 
-Lokasi bab ketiga, sistem perlengkapan, finisher dan urutan pengerjaannya belum dipilih pemilik. Judul The Drowned Kingdom masih usulan. Ironhold sudah disebut dalam dialog, tetapi perjalanan ke sana belum ada. Rencana kampanye penuh (dua belas bab, satu bab untuk tiap orang dari "dua belas yang tahu") ada di [docs/MEGA_PLAN.md](docs/MEGA_PLAN.md) dan belum disetujui pemilik.
+Sistem perlengkapan dan finisher belum dipilih pemilik. Judul The Drowned Kingdom masih usulan. Isi Bab 4 sampai 12 di [docs/MEGA_PLAN.md](docs/MEGA_PLAN.md) mengikuti tulang punggung yang sudah disetujui, tetapi detail tiap bab baru ditulis sebelum bab itu dikerjakan. Angka sistem cuaca ada di [docs/WEATHER_POWER.md](docs/WEATHER_POWER.md).

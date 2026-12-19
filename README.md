@@ -4,7 +4,11 @@ An isometric pixel art action RPG prototype. Start **The King’s Road** by talk
 
 Knock on the sixth door by the bakehouse. Hold Guard and press F to knock with the hilt. Cross the bridge and defeat the watch captain. Three frontal strikes, a lightning hit, a rear strike or a perfect parry will break his shield for three seconds. Read the orders, then walk through the eastern arch to begin **The Broken Oath**.
 
-In the woods, follow the tracks, defeat the patrol and read the inscription on the winged statue. Renewing your oath restores health and mana and doubles lightning damage against Lord Varric. Kael’s own grave lies on the path to the old court. Follow the road east to the old court. Dash out of the orange circle or time a parry as its rim fills. The duel always happens. Once Varric falls, speak to him. Hold Guard to answer his salute, or walk up with your blade down. Both give the signet. Pull up the grave marker on the way back west to return to Eastwatch. The campaign currently ends here.
+In the woods, follow the tracks, defeat the patrol and read the inscription on the winged statue. Renewing your oath restores health and mana and doubles lightning damage against Lord Varric. Kael’s own grave lies on the path to the old court. Follow the road east to the old court. Dash out of the orange circle or time a parry as its rim fills. The duel always happens. Once Varric falls, speak to him. Hold Guard to answer his salute, or walk up with your blade down. Both give the signet. Pull up the grave marker on the way back west to return to Eastwatch.
+
+After the first chapter, the interlude **Bread Before Midnight** plays once as Odile on the night of the west gate. Replay it from **Interludes** in the pause menu.
+
+After the second chapter, take the coast road north of Eastwatch to **The Ferryman's Price** in Ironhold. Cut the three sea-lock chains in any order; the tide rises with each one and water carries your lightning. Defeat the Lockkeeper, run back through the flooded harbour and reach the ferry steps. The campaign currently ends there.
 
 ## Play
 
@@ -31,4 +35,4 @@ When switching coding tools, start with [AGENTS.md](AGENTS.md). The current [han
 
 Use Node 22.12+ and npm. Run `npm ci`, then `npm run dev`. Use `npm test` for simulation tests. Run `npm run build` to produce the Vite site and the standalone HTML in `dist/`. Run `npm run test:browser` after building for an offline smoke test. It uses system Chromium, a browser specified with `CHROMIUM_PATH`, or Playwright's installed Chromium.
 
-The fixed-step simulation lives in `src/engine.js`. Terrain and collision use projected coordinates in `src/world.js`. Canvas 2D rendering, shadows, dynamic lighting, particles and sprite sorting live in `src/scene.js`. Music and effects are generated with Web Audio. The PNGs are included. To regenerate the sprites, run the Python scripts in `art/` from the project root with Pillow installed. Export the navigation arrow separately with `cairosvg art/chevron.svg -o public/art/chevron.png`.
+The fixed-step simulation lives in `src/engine.js`. Terrain and collision use projected coordinates in `src/world.js`. Canvas 2D rendering, shadows, dynamic lighting, particles and sprite sorting live in `src/scene.js`. Music and effects are generated with Web Audio until recorded files are added; see `docs/AUDIO.md`. The PNGs are included. To regenerate the sprites, run the Python scripts in `art/` from the project root with Pillow installed. Export the navigation arrow separately with `cairosvg art/chevron.svg -o public/art/chevron.png`.

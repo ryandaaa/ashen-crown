@@ -1,63 +1,73 @@
-# Ashen Crown — serah terima 19 Desember 2026
+# Ashen Crown — serah terima 19 Desember 2026, malam
 
-Buka [AGENTS.md](AGENTS.md), [DECISIONS.md](DECISIONS.md) dan [GAME_DESIGN.md](GAME_DESIGN.md) sebelum melanjutkan. Jika berpindah harness, cukup minta agen membaca AGENTS.md dari root proyek. Seluruh memori ini tersimpan lokal dan perlu ikut disalin saat memindahkan proyek.
+Buka [AGENTS.md](AGENTS.md), [DECISIONS.md](DECISIONS.md) dan [GAME_DESIGN.md](GAME_DESIGN.md) sebelum melanjutkan. Jika berpindah harness, cukup minta agen membaca AGENTS.md dari root proyek. Repo ada di GitHub (`ryandaaa/ashen-crown`, privat). Setiap pekerjaan di-commit setelah dicek dengan tes dan screenshot.
 
-## Status
+## Arah saat ini
 
-Prototipe browser mencakup The King’s Road dan The Broken Oath versi revisi naratif. Revisi dan sepuluh aset narasinya sudah masuk build. Tampilan di dalam game sudah dicek lewat tangkapan layar Chromium pada 19 Desember 2026 oleh Claude Code.
+Iterasi skala naik Bab 3 hampir selesai. Setelah itu **jeda polish**: tidak ada konten baru sampai Bab 1 sampai 3 dan Selingan 1 dipolish dan dimainkan pemilik. Bab 4 baru dimulai setelah polish (lihat `DECISIONS.md`).
 
-Yang sudah masuk kode:
-- Bab 1: kurir menghitung enam pintu. Pintu keenam di rumah roti dibuka dengan F. Guard memengaruhi dialog. Percakapan di sumur bisa didengar. Serbuan memunculkan peringatan. Jendela rumah roti bicara setelah serbuan dan lagi setelah perintah raja.
-- Bab 2: kuburan Kael bisa dibaca di jalur kuil ke pelataran. Duel selalu terjadi. Setelah Varric kalah, Guard memilih salam atau menurunkan pedang, dan keduanya memberi cincin. Penanda makam bisa dicabut di jalan pulang dan disimpan.
+## Yang sudah bisa dimainkan
 
-## Hasil pengecekan terakhir
+- **Bab 1, The King's Road** dan **Bab 2, The Broken Oath:** revisi naratif lengkap. Kapur Mira sekarang tergambar di daun pintu (4 dari 5 pintu dicek di layar; pintu kelima tertutup pohon pinus).
+- **Selingan 1, Bread Before Midnight:** dimainkan sebagai Odile. Jalan otomatis sekali setelah Bab 1, tidak dipaksakan ke simpanan lama, bisa diputar ulang dari menu Esc `Interludes`. Tidak pernah menyimpan di tengah selingan. Aset final dari Kiro sudah di-commit; pemasangan sisa aset (kerucut lentera, Odile merunduk, barisan penjaga, isi latar) sedang dikerjakan.
+- **Bab 3, The Ferryman's Price:** dari jalan pesisir Eastwatch sampai kartu judul `Chapter IV · The One Ship`. Isinya causeway dengan pos tol, dinding 13 nama, Ilse, tiga lokasi rantai dalam urutan bebas dengan tugas bertahan (engkol pos tol, lingkaran pintu air gudang, dua engkol derek, papan titian kapal), air pasang naik per rantai, boss The Lockkeeper tiga fase, lari pulang lewat pelabuhan banjir, dan adegan perahu. Aset final Ironhold terpasang.
 
-- `npm test`: 45 tes lulus.
-- `npm run build`: berhasil. Menghasilkan `dist/Ashen-Crown.html` yang memuat sepuluh aset `narrative_*`.
-- `npm run test:browser`: lulus di Chromium offline, termasuk pintu keenam dengan dan tanpa Guard, serta penanda makam yang tetap tercabut setelah muat ulang.
-- Tangkapan layar Chromium tanpa error halaman:
-  - Rumah roti tampil dalam tiga tahap: tertutup (pintu keenam), celah pintu dan roti di ambang (lonceng), serta pintu terbuka dengan sosok di jendela (jembatan).
-  - Makam bertuliskan KAEL dan versi setelah penandanya dicabut tampil benar.
-  - Gambar tambalan muncul di kotak dialog saat Kael memeriksa makam.
+Sistem baru: `src/weather.js` (enam langit), `src/tide.js` (air, sambaran menjalar, status basah, logam sekali pakai), `src/harbor.js` (Netter, Hookman, Guard Sergeant, Tarshield, Rodbearer dengan batang besi, Crossbowman dengan perch), `src/lockkeeper.js`, `src/ironhold.js`, `src/ironholdart.js`, `src/interlude.js`, `src/interludeScene.js`. `src/travel.js` kini punya daftar area dan dua mode perpindahan (`portal`, `road`).
 
-Masalah yang ditemukan:
-- **Kapur Mira salah posisi.** `src/scene.js` menggambar `narrative_chalk` di titik jangkar sprite, yaitu sudut bawah fondasi rumah, dengan offset tetap `(-8, -26)`. Seharusnya kapur ada di pintu. Tanda ini kecil dan hampir tak terlihat. Perlu offset pintu per jenis bangunan (cottage dan tavern).
+Kunci simpanan `ashen-v1` yang baru (opsional, simpanan lama tetap jalan): `area`, `ironholdStage`, `chainsCut`, tugas Ironhold, `interludes`, `interludePending`.
 
-Belum diverifikasi:
-- Lapisan `narrative_window_peek` hanya tampil saat tahap `defend` (serbuan). Tahap ini tidak bisa dimuat dari simpanan, jadi belum terlihat di layar.
-- Efek `narrative_knock` belum tertangkap. Dialog langsung menutup layar setelah F ditekan.
-- Durasi diukur pemilik pada 19 Desember 2026: **Bab 1 dan 2 totalnya sekitar 4 menit dengan dialog di-skip**, kira-kira 2 menit per bab. Waktu dengan membaca dialog belum diukur. Target 20 sampai 30 menit per bab masih jauh.
-- Lintasan permainan penuh oleh manusia belum dilakukan.
+## Hasil pengecekan terakhir (19 Desember 2026)
 
-## Aset
+- `npm test`: 126 tes lulus, termasuk pemain robot (`test/ironhold-playthrough.test.js`, `test/interlude-playthrough.test.js`).
+- `npm run build`: berhasil.
+- `npm run test:browser`: lulus. Pemeriksaan simpanan sekarang membuka tab baru yang diisi simpanan terakhir game, karena `page.reload()` di Chromium headless kadang kembali dengan localStorage kosong. Itu masalah alat uji, bukan bug game.
+- Pemain robot menamatkan Bab 3 dalam **245 sampai 329 detik** di keenam urutan rantai, tanpa macet, teleport darurat, atau musuh terjebak. Selingan 1 sekitar 20 sampai 25 detik.
+- Screenshot terakhir dicek koordinator: Bab 3 per segmen, versi diperluas, dan Selingan 1.
 
-`art/narrative.md` menandai kesepuluh berkas sebagai sudah dirender. Generatornya `python3 art/narrative.py`. Hasilnya ada di `public/art/narrative_*.png` dan sudah dimuat `src/scene.js`. Kalimat "Nothing is wired into the game yet" di `art/narrative.md` sudah usang. Pemuatan tetap opsional dengan fallback per nama.
+## Masalah yang diketahui
 
-Catatan untuk agen berikutnya: laporan Kiro sebelumnya sempat menyatakan aset belum ada. Selalu cek berkas di disk sebelum mempercayai laporan worker.
+1. **Gelombang Bab 3 terlalu banyak dan mirip.** Untuk mencapai target robot 240 detik, gudang punya 9 gelombang, derek 5, dermaga 6, dengan isi hampir sama. Kemungkinan terasa seperti grinding. Kurangi dan variasikan setelah playtest pemilik.
+2. Musuh baru masih tampil dengan sprite loyalis sampai aset Kiro (sedang dikerjakan) dipasang di `src/scene.js`.
+3. Kanvas tanah Ironhold sekarang 5376x1536. Tes browser makin lambat (sekitar 90 detik per putaran). Cek performa di laptop lemah dan ponsel.
+4. Notifikasi `Crossbows on the gantry.` juga muncul di ruang boss, padahal di sana tidak ada gantry.
+5. Tepi halaman dan dermaga pelabuhan masih lurus mengikuti layar. Nama di dinding peringatan terlalu kecil. Lockkeeper belum punya perisai patah untuk fase 3. Simbol kapur di rumah yang dicerminkan ikut terbalik.
+6. Selingan 1 baru sekitar 20 detik untuk robot. Rencana tiga gang di `docs/CHAPTER_3.md` belum dikerjakan.
+7. Belum ada manusia yang menamatkan Bab 3. Rasio waktu robot ke manusia belum diketahui.
+8. Belum diverifikasi di layar: `narrative_window_peek` (tahap `defend`) dan efek ketukan.
 
 ## Lanjut dari sini
 
-1. Perbaiki posisi kapur supaya tergambar di daun pintu kelima rumah, lalu cek ulang di layar.
-2. Lihat `narrative_window_peek` dan efek ketukan saat bermain langsung, atau tambahkan hook uji untuk tahap `defend`.
-3. Ukur satu lintasan penuh per bab dan catat hasilnya di sini.
-4. Pemilik perlu memutuskan apakah target 20 sampai 30 menit per bab dicapai dengan menambah area atau tidak.
-5. Planning kampanye sudah matang dan siap dikerjakan. Belum ada kode baru untuk Bab 3.
-   - `docs/MEGA_PLAN.md`: peta 12 bab. Tulang punggungnya disetujui pemilik.
-   - `docs/WEST_GATE_NIGHT.md`: bible cerita, menjadi patokan semua bab.
-   - `docs/CHAPTER_3.md`: beat sheet Bab 3 dan Selingan 1, termasuk naskah, aset, kode, dan kriteria selesai.
-   - `docs/WEATHER_POWER.md`: angka sistem cuaca.
-6. Durasi sudah diukur (lihat di atas). Pemilik memutuskan target **minimal 15 menit main murni per bab tanpa dialog**. `docs/CHAPTER_3.md` sudah disesuaikan: tiga rantai semi-terbuka, derek, Guard Sergeant, dan lari pulang lewat pelabuhan banjir. Perkiraannya sekitar 15,5 menit main ditambah 9 menit dialog.
-7. Setelah pemilik memberi lampu hijau, ikuti bagian "Urutan pengerjaan" di `docs/CHAPTER_3.md`. Bagian 9 di bible berisi penanaman ulang kecil untuk Bab 1 dan 2.
+1. Tunggu Kiro selesai (aset Tarshield, Rodbearer, Crossbowman, pos tol, loteng, tangga, kapal tambat, papan titian, pintu air, plus sisa pemasangan aset selingan). Cek lembar kontak dan screenshot, lalu commit.
+2. Pasang sprite musuh baru dan bangunan di `src/scene.js` dan `src/ironholdart.js`.
+3. Pemilik memainkan Bab 1 sampai 3 dan Selingan 1, mencatat waktu tanpa dialog serta bagian yang membosankan atau membingungkan.
+4. Polish berdasarkan playtest, dengan urutan usulan: gelombang Bab 3, bug dan rasa main, visual di daftar masalah, suara, penanaman ulang cerita Bab 1 dan 2 (bible bagian 9), lalu opsional subtitle bahasa Indonesia.
+5. Audio: pemilik membuat musik dengan Suno dan efek suara dengan ElevenLabs sesuai `docs/AUDIO.md`, ke `public/audio/bgm/` dan `public/audio/sfx/`. Buat pemutar berkas dengan fallback ke suara sintetis, dan muat musik sebagai berkas terpisah supaya build satu-berkas tidak membengkak.
+6. Layar kredit di game memakai teks `docs/CREDITS.md`.
+
+## Dokumen
+
+| Dokumen | Isi |
+| --- | --- |
+| `docs/MEGA_PLAN.md` | Peta 12 bab, tulang punggung disetujui |
+| `docs/WEST_GATE_NIGHT.md` | Bible cerita, patokan semua bab |
+| `docs/CHAPTER_3.md` | Beat sheet Bab 3 dan Selingan 1, termasuk bagian "Skala naik" |
+| `docs/WEATHER_POWER.md` | Angka sistem cuaca |
+| `docs/AUDIO.md` | Daftar musik dan efek suara, prompt, nama berkas, kredit |
+| `docs/CREDITS.md` | Teks kredit jujur: model dan alat AI yang dipakai |
+| `art/*.md` | Spesifikasi aset per kelompok (`narrative`, `ironhold`, `interlude`) |
 
 ## Peta kode
 
 | Keperluan | Berkas dan catatan |
 | --- | --- |
-| Bab pertama | `src/road.js` menangani pembukaan aktif, kurir, pintu keenam, sumur, lonceng dan kapten. `src/story.js` menangani surat dan percakapan Mira sesudahnya. |
-| Bab kedua | `src/chapter.js` menangani dialog hutan, kuburan, duel, objektif dan interaksi kedua area. `src/woods.js` berisi posisi, rintangan dan penanda makam. |
-| Pertempuran | `src/engine.js`, `src/warden.js`, `src/boss.js`. |
-| Presentasi | `src/scene.js` mengatur sprite, lapisan rumah, kapur, efek ketukan dan inset dialog. `src/guidance.js`, `src/portal.js` dan `src/travel.js` juga ikut. |
-| Progres | `src/main.js` menjalankan dialog, perpindahan dan penyimpanan lokal `ashen-v1`. `markerPulled` menjadi bagian simpanan. Pertahankan simpanan lama. |
-| Dunia | `src/world.js` menaruh rumah roti di posisi cottage lama dan mendaftarkannya sebagai bangunan. |
+| Bab 1 | `src/road.js`, `src/story.js` |
+| Bab 2 | `src/chapter.js`, `src/woods.js` |
+| Bab 3 | `src/ironhold.js` (peta, tahap, tugas, gelombang), `src/ironholdart.js` (gambar Ironhold), `src/lockkeeper.js`, `src/harbor.js`, `src/tide.js` |
+| Selingan | `src/interlude.js` (logika), `src/interludeScene.js` (gambar) |
+| Pertempuran | `src/engine.js`, `src/weather.js`, `src/warden.js`, `src/boss.js` |
+| Presentasi | `src/scene.js`, `src/guidance.js`, `src/portal.js`, `src/travel.js` |
+| Progres | `src/main.js`: dialog, perpindahan area, simpanan `ashen-v1`. Pertahankan simpanan lama. |
 
-Jika mengubah alur, periksa objektif, panah, kematian, pemuatan ulang, kembali lewat portal dan replay. Jalankan `npm test`, `npm run build` lalu `npm run test:browser`. Tes browser hanya mencakup sebagian perjalanan.
+Cara kerja agen ada di `AGENTS.md`: Kiro (Claude Sonnet 5.5) untuk aset dan pekerjaan yang butuh penilaian, Agy (Gemini Helium) untuk pekerjaan berat yang sudah berspesifikasi. Selalu cek berkas di disk dan jalankan tes sendiri sebelum mempercayai laporan worker; pernah ada laporan yang salah, dan pernah ada tes regresi yang ikut terhapus saat peta diubah.
+
+Jika mengubah alur, periksa objektif, panah, kematian, pemuatan ulang, perpindahan area, dan replay. Jalankan `npm test`, `npm run build`, lalu `npm run test:browser`.
