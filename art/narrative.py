@@ -1,7 +1,8 @@
 """Narrative sprites for chapters 1 and 2. Contract: art/narrative.md.
 
-Run from the project root: python3 art/narrative.py [--sheet preview.png]
-Writes public/art/narrative_*.png and nothing else.
+Run from the project root: python3 art/narrative.py [--sheet preview.png] [--preview-new DIR]
+Writes public/art/narrative_*.png and nothing else. Reads public/art/cottage.png (never writes it) to
+find the glass of the window that narrative_shutter_close covers.
 """
 import sys
 from math import floor, sqrt
@@ -821,6 +822,290 @@ def make_patch():
     return save("narrative_patch")
 
 
+# ---------------------------------------------------------------------- sword
+# The sword left at the bakehouse door (docs/WEST_GATE_NIGHT.md, section 9, item 2). Same canvas as
+# narrative_house, transparent elsewhere. A plain company sword in its scabbard, leaning on the
+# hinge side of the door with its chape on the step, a strip of bakehouse linen tied above the guard.
+SW_FOOT = (84, 221)  # lowest pixel of the chape, on the step top
+SW_ROWS = 46  # pixel rows from chape to pommel
+SW_LEAN = 9  # the top sits this many px to the right of the foot (leaning into the door)
+LINEN, LINEN_SH, LINEN_DK = "f4ead2", "c9bfa8", "8a7a68"  # same linen as the courier's bandage
+STEEL = ("eef6ff", "aab9d4", "6977a1", "3a3a50")  # bright, lit, body, shade: plain steel fittings
+# The company's scabbards are blue-black leather, the cold side of Kael's own steel, so the sword
+# reads against the warm door instead of dissolving into its planks.
+LEATHER = ("7d97c4", "4f6794", "33426b", "222c4d")
+
+
+def sword_parts():
+    """Return {(x, y): colour} for the sword, without the outline."""
+    parts = {}
+    fx, fy = SW_FOOT
+
+    def cx(r):
+        return floor(fx + SW_LEAN * r / SW_ROWS + 0.5)
+
+    def row(r, x0, x1, colours):
+        """Fill columns cx+x0..cx+x1 of row r. colours(i, n) picks the colour of column i of n+1."""
+        for o in range(x0, x1 + 1):
+            parts[(cx(r) + o, fy - r)] = colours(o - x0, x1 - x0)
+
+    def steel(i, n):
+        return STEEL[1] if i == 0 else STEEL[3] if i == n else STEEL[2]
+
+    # chape: worn bright from being set down on the step
+    row(0, 0, 2, lambda i, n: STEEL[0] if i == 0 else STEEL[1])
+    row(1, -1, 2, steel)
+    row(2, -1, 2, steel)
+    # scabbard: four wide, a lit edge down the left, a stitched seam up the shaded side
+    for r in range(3, 31):
+        row(r, -1, 2, lambda i, n: LEATHER[1] if i == 0 else LEATHER[2] if i < n else LEATHER[3])
+        parts[(cx(r) - 1, fy - r)] = LEATHER[0] if r % 3 else LEATHER[1]
+        if r % 4 == 1:
+            parts[(cx(r) + 2, fy - r)] = LEATHER[2]
+    # locket and throat
+    for r in (31, 32, 33):
+        row(r, -2, 2, steel)
+    parts[(cx(32) - 2, fy - 32)] = STEEL[0]
+    # crossguard: a bar along the wall direction (rises to the left), three rows thick
+    c, y = cx(35), fy - 35
+    for x in range(c - 7, c + 7):
+        yy = y + (x - c) // 2
+        parts[(x, yy - 1)] = STEEL[0] if x < c else STEEL[1]
+        parts[(x, yy)] = STEEL[1] if x < c else STEEL[2]
+        parts[(x, yy + 1)] = STEEL[2] if x < c else STEEL[3]
+    # grip: cord wrap in tan twine on dark wood, so it shows against the strap behind it
+    for r in range(37, 43):
+        row(r, -1, 1, lambda i, n, r=r: ("d8a875" if r % 2 == 0 else "8a5a3a") if i < n else "5a3a2e")
+    # pommel: a plain steel disc
+    row(43, -1, 1, steel)
+    row(44, -2, 2, steel)
+    row(45, -2, 2, steel)
+    row(46, -1, 1, steel)
+    parts[(cx(44) - 1, fy - 44)] = STEEL[0]
+    parts[(cx(45) - 1, fy - 45)] = STEEL[0]
+    return parts
+
+
+def outline_of(parts, colour=K):
+    out = {}
+    for (x, y) in parts:
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            p = (x + dx, y + dy)
+            if p not in parts:
+                out[p] = colour
+    return out
+
+
+def make_sword_door():
+    begin(HW, HH, 63)
+    parts = sword_parts()
+    rim = outline_of(parts)
+    global im, d
+    # contact shadow on the step, and the sword's own shadow thrown to the right onto the door leaf
+    sh = Image.new("RGBA", im.size)
+    sd = ImageDraw.Draw(sh)
+    for (x, y) in list(parts) + list(rim):
+        sd.point((x + 3, y + 1), (32, 26, 48, 105))
+    for x in range(-4, 7):
+        sd.point((SW_FOOT[0] + x, SW_FOOT[1] + 1 + (1 if abs(x - 1) < 3 else 0)), (32, 26, 48, 120))
+    im = Image.alpha_composite(im, sh)
+    d = ImageDraw.Draw(im)
+    for (x, y), c in rim.items():
+        dot(c, x, y)
+    for (x, y), c in parts.items():
+        dot(c, x, y)
+    # the linen: a knot round the grip above the guard, a long tail that lies over the guard and the
+    # throat, a short one on the lit side. Same linen as the courier's bandage in narrative_window_peek.
+    fx, fy = SW_FOOT
+    c = floor(fx + SW_LEAN * 40 / SW_ROWS + 0.5)
+    y = fy - 40
+    # knot: three wide, two high, one dark pinch in it
+    for dx, dy, col in [(-1, 0, LINEN), (0, 0, LINEN), (1, 0, LINEN_SH), (-1, 1, LINEN_SH), (0, 1, "5a2e32"), (1, 1, LINEN_DK)]:
+        dot(col, c + dx, y + dy)
+    # long tail: two wide, hangs to the right of the grip, ends in a ragged cut
+    for i, dx in enumerate([2, 2, 3, 3, 3, 4, 4, 4, 5, 5]):
+        yy = y + 1 + i
+        dot(LINEN, c + dx, yy)
+        dot(LINEN_SH if i % 3 else LINEN_DK, c + dx + 1, yy)
+    dot(LINEN, c + 6, y + 10)
+    dot(LINEN_SH, c + 5, y + 11)
+    # short tail on the lit side, three rows
+    for i, dx in enumerate([-2, -3, -3]):
+        dot(LINEN, c + dx, y + 1 + i)
+        dot(LINEN_SH, c + dx + 1, y + 1 + i) if i else None
+    dot(LINEN, c - 4, y + 4)
+    return save("narrative_sword_door")
+
+
+# --------------------------------------------------------------------- shutter
+# A chalked cottage's lit window, on the right face of cottage.png: a dim figure pulls the inner
+# shutters closed (docs/WEST_GATE_NIGHT.md, section 9, item 3). The layer is drawn on the cottage canvas
+# (230 x 275), 4 frames side by side, and only touches the glass of that window, never the flower box.
+CW, CH = 230, 275
+CG_X, CG_Y = 153, 221.5  # glass origin on the face: u runs up-right along the wall, z up
+CG_U, CG_Z = 23, 28
+GLASS_COLOURS = {"ffe971", "ff983c", "c16431", "201a30"}  # glass, leading and the mullion; nothing else
+
+
+def cg_top(x):
+    return 193 - (x - 153) // 2
+
+
+def cg_bot(x):
+    return 221 - (x - 153) // 2  # exclusive
+
+
+def cottage_glass():
+    """Pixels of the cottage window that a shutter may cover: inside the frame and not a flower."""
+    base = Image.open(OUT / "cottage.png").convert("RGBA")
+    return {
+        (x, y)
+        for x in range(CG_X, CG_X + CG_U)
+        for y in range(cg_top(x), cg_bot(x))
+        if "%02x%02x%02x" % base.getpixel((x, y))[:3] in GLASS_COLOURS
+    }
+
+
+PLANKS = "5a2e32 6b3a35 7a4137 4a2530".split()
+SH_DK, SH_HI, SH_LIT = "2b1b30", "8a4a3a", "ff983c"
+
+
+def leaf(f, u0, u1, seed):
+    """An inner shutter leaf seen through the glass from outside, columns u0..u1: planks, a joint
+    every 4 columns, two battens that follow the wall slope. Dim: the lamp is on its other side."""
+    lr = Random(seed)
+    col = lr.choice(PLANKS)
+    for u in range(u0, u1 + 1):
+        if (u - u0) % 4 == 0:
+            col = lr.choice(PLANKS)
+            rect(f, u, 0, 1, 30, SH_DK)
+        else:
+            rect(f, u, 0, 1, 30, col)
+    for z in (6, 19):
+        rect(f, u0, z, u1 - u0 + 1, 3, "392336")
+        rect(f, u0, z + 2, u1 - u0 + 1, 1, "7a4137")
+        rect(f, u0 + 1, z + 1, 1, 1, "6977a1")
+        rect(f, u1 - 1, z + 1, 1, 1, "6977a1")
+
+
+def figure(f, hu, cheek, arm):
+    """The person at the window: a hooded head and a shawl, seen against the lamp. hu is the head's
+    column, cheek the column of the one pale pixel on the face (where they look), arm the hand."""
+    poly("6b3a35", f(hu - 6, 0), f(hu - 5, 8), f(hu - 2, 12), f(hu + 3, 12), f(hu + 6, 8), f(hu + 7, 0))
+    poly("4a2530", f(hu + 1, 0), f(hu + 1, 12), f(hu + 3, 12), f(hu + 6, 8), f(hu + 7, 0))
+    oval("6b3a35", *f(hu, 18), 4.5, 5.5)
+    oval("8a4a3a", *f(hu - 1, 21), 2.5, 2)
+    oval("6b3a35", *f(hu, 18), 4, 5)
+    oval("2b1b30", *f(hu - 0.5, 17.5), 2.5, 3.2)
+    dot("c9825f", *f(cheek, 17.5))
+    dot("c9825f", *f(cheek, 16.5))
+    if arm:
+        au, az, hand = arm
+        line("6b3a35", 3, f(hu + 3, 10), f(au - 1, az))
+        line("8a4a3a", 1, f(hu + 3, 12), f(au - 1, az + 2))
+        rect(f, au - 1, az - 1, 4, 4, "3a1e2a")
+        rect(f, au, az, 2, 2, "c9825f")
+        if hand:
+            dot("e8a67a", *f(au, az + 1))
+
+
+def shutter_frame(k):
+    begin(CW, CH, 7600 + k)
+    f = Face((CG_X, CG_Y), 1)
+    if k == 0:  # the figure at the glass, a hand on the right leaf, leaves still folded back
+        figure(f, 7, 3.5, (20, 13, True))
+        rect(f, 0, 0, 1, 30, "673544")
+        rect(f, 21, 0, 2, 30, "673544")
+        rect(f, 21, 0, 1, 30, SH_HI)
+    elif k == 1:  # the right leaf swings across, the face turns to follow the hand
+        figure(f, 8, 11.5, (14, 12, True))
+        rect(f, 0, 0, 2, 30, "673544")
+        leaf(f, 16, 22, 11)
+        rect(f, 16, 0, 1, 30, SH_LIT)
+        rect(f, 17, 0, 1, 30, "a65336")
+        rect(f, 14, 11, 4, 4, "3a1e2a")
+        rect(f, 15, 12, 2, 2, "c9825f")
+    elif k == 2:  # both leaves nearly meet: a slit of lamp, a hood in it, a hand on the left edge
+        figure(f, 9, 20, (8, 12, False))
+        leaf(f, 0, 6, 12)
+        leaf(f, 13, 22, 13)
+        rect(f, 6, 0, 1, 30, SH_LIT)
+        rect(f, 13, 0, 1, 30, SH_LIT)
+        rect(f, 7, 11, 3, 4, "3a1e2a")
+        rect(f, 7, 12, 2, 2, "c9825f")
+    else:  # shut: two leaves, a seam with a thread of lamp in it, an iron hook across
+        leaf(f, 0, 10, 12)
+        leaf(f, 12, 22, 13)
+        for z in range(0, 30):
+            rect(f, 11, z, 1, 1, SH_LIT if z % 5 == 2 else "c16431" if z % 2 else "5a2e32")
+        rect(f, 8, 12, 7, 3, "3a3a50")
+        rect(f, 8, 13, 7, 1, "6977a1")
+        rect(f, 14, 11, 1, 5, "3a3a50")
+    return im
+
+
+def make_shutter_close():
+    allowed = cottage_glass()
+    sheet_ = Image.new("RGBA", (CW * 4, CH))
+    for k in range(4):
+        frame = shutter_frame(k)
+        keep = Image.new("RGBA", frame.size)
+        px_in, px_out = frame.load(), keep.load()
+        for x, y in allowed:
+            px_out[x, y] = px_in[x, y]
+        sheet_.alpha_composite(keep, (k * CW, 0))
+    return save("narrative_shutter_close", sheet_)
+
+
+# -------------------------------------------------------------------- preview
+def preview_new(out_dir):
+    """Review composites of the sword and the shutter over the sprites they belong to, at 1x and 3x."""
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    ground = (54, 50, 70, 255)
+
+    def over(base, *layers):
+        c = Image.new("RGBA", base.size, ground)
+        c.alpha_composite(base)
+        for layer in layers:
+            c.alpha_composite(layer)
+        return c
+
+    def zoom(img, z):
+        return img.resize((img.width * z, img.height * z), Image.NEAREST)
+
+    house = Image.open(OUT / "narrative_house.png").convert("RGBA")
+    sword = Image.open(OUT / "narrative_sword_door.png").convert("RGBA")
+    # the bakehouse: shut door alone, then with the sword
+    pair = Image.new("RGBA", (HW * 2 + 10, HH), ground)
+    pair.alpha_composite(over(house), (0, 0))
+    pair.alpha_composite(over(house, sword), (HW + 10, 0))
+    pair.save(out / "sword_1x.png")
+    zoom(pair, 3).save(out / "sword_3x.png")
+    # the door area at 6x for the detail
+    zoom(over(house, sword).crop((55, 150, 125, 232)), 8).save(out / "sword_door_8x.png")
+    # the cottage, four frames of the shutter, and the same mirrored as the chalked cottages are placed
+    cottage = Image.open(OUT / "cottage.png").convert("RGBA")
+    strip = Image.open(OUT / "narrative_shutter_close.png").convert("RGBA")
+    frames = [strip.crop((k * CW, 0, k * CW + CW, CH)) for k in range(4)]
+    row = Image.new("RGBA", (CW * 5 + 40, CH), ground)
+    row.alpha_composite(over(cottage), (0, 0))
+    for k, fr in enumerate(frames):
+        row.alpha_composite(over(cottage, fr), ((k + 1) * (CW + 10), 0))
+    row.save(out / "shutter_1x.png")
+    zoom(row, 3).save(out / "shutter_3x.png")
+    box = (130, 160, 205, 245)
+    detail = Image.new("RGBA", ((box[2] - box[0]) * 5 + 40, box[3] - box[1]), ground)
+    for k in range(5):
+        c = over(cottage, frames[k - 1]) if k else over(cottage)
+        detail.alpha_composite(c.crop(box), (k * (box[2] - box[0] + 10), 0))
+    zoom(detail, 8).save(out / "shutter_window_8x.png")
+    flipped = Image.new("RGBA", (CW * 4 + 30, CH), ground)
+    for k, fr in enumerate(frames):
+        flipped.alpha_composite(over(cottage, fr).transpose(Image.FLIP_LEFT_RIGHT), (k * (CW + 10), 0))
+    zoom(flipped, 2).save(out / "shutter_mirrored_2x.png")
+
+
 # --------------------------------------------------------------------- sheet
 def sheet(path, house, knock, chalk, graves, patch):
     S = 3
@@ -862,5 +1147,9 @@ if __name__ == "__main__":
     knock = make_knock()
     graves = (make_grave(False), make_grave(True))
     patch = make_patch()
+    make_sword_door()
+    make_shutter_close()
+    if "--preview-new" in sys.argv:
+        preview_new(sys.argv[sys.argv.index("--preview-new") + 1])
     if "--sheet" in sys.argv:
         sheet(sys.argv[sys.argv.index("--sheet") + 1], house, knock, chalk, graves, patch)

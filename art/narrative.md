@@ -1,10 +1,10 @@
 # Narrative assets — chapters 1 and 2
 
-Owner: Claude (art). Consumer: Kiro (code, story). Generator: `python3 art/narrative.py` from the project root. It writes only `public/art/narrative_*.png`. It does not touch any other sprite. `--sheet out.png` also writes a 2x contact sheet for review.
+Owner: Claude (art). Consumer: Kiro (code, story). Generator: `python3 art/narrative.py` from the project root. It writes only `public/art/narrative_*.png`. It does not touch any other sprite. `--sheet out.png` also writes a 2x contact sheet for review, `--preview-new DIR` writes composites of the two after-the-raid layers (sword, shutter) over the sprites they belong to.
 
 Beats covered: *The King's Road · Who is still outside?* (the sixth door) and *The Broken Oath · The man Varric buried* (Kael's own grave). Shared motif: **the knock** (hilt on a door, blade on blade).
 
-All ten files are rendered and were checked by eye in a contact sheet and at 5x zoom (grave, patch, windows). They are loaded by `src/scene.js` and appear in the build.
+All twelve files are rendered and were checked by eye in a contact sheet and at 5x zoom (grave, patch, windows). They are loaded by `src/scene.js` and appear in the build.
 
 ## Conventions
 
@@ -46,6 +46,60 @@ Chalk placement on the existing cottages is by eye: centre it on the left (lit) 
 
 Colour of the courier in the window follows `survivor.png`: teal cloak, brown hair, linen bandage.
 
+## Chapter 1 — after the raid
+
+Two layers from `docs/WEST_GATE_NIGHT.md`, section 9, items 2 and 3. Both are overlays on sprites that already exist, transparent everywhere else, so nothing underneath changes.
+
+### `narrative_sword_door.png` — Odile's sword at the bakehouse door
+
+208 x 232, the **same canvas and position as `narrative_house`**. One static frame. bbox (80,174)-(102,224).
+
+A plain company sword in its scabbard, leaning into the hinge-side half of the door (the right half on screen, where the straps end). The scabbard is blue-black leather, a lit left edge and a stitched seam on the shaded side: the cold side of Kael's own steel, so it reads against the warm planks at 1x. Fittings are plain steel: a bright worn chape, a throat, a straight crossguard that follows the wall slope, a cord-wrapped grip, a round pommel. **A strip of bakehouse linen is tied above the guard**, a pinch of a knot with one long tail hanging over the guard and a short one on the lit side. It is the same linen (`f4ead2 c9bfa8 8a7a68`) as the courier's bandage in `narrative_window_peek`. A soft contact shadow sits on the step and a thrown shadow falls to the right onto the door leaf (the only baked shadows in these files, besides the grave).
+
+| Point | Position (canvas px) |
+| --- | --- |
+| Chape tip, resting on the step top | (84, 221) |
+| Crossguard centre | (91, 186) |
+| Linen knot | (92, 181) |
+| Pommel top | (93, 175) |
+
+Wiring:
+- Condition: `swordLeft` is true. Draw nothing before it. No animation, no fade needed, but a 0.3 s alpha ramp the moment the prompt is taken reads well.
+- Layer order: `narrative_house`, then door and window overlays, then **`narrative_sword_door` last**, same x, y, w, h as the house (`c.drawImage(imgs.narrative_sword_door, -ax, -ay, w, h)` next to the existing overlay loop).
+- It is drawn for a **shut door**. `houseOverlays()` returns `narrative_house_open` and `narrative_window_open` for the stages `bridge`, `captain` and `orders`, which is the stage where the sword is left, and the story says the door stays shut. So when `swordLeft` is true, draw the house with no door overlay and no window overlay, then the sword. (Leaning on the open leaf would also put the sword on the lit room.)
+- Depth: it is part of the house, so it needs no sorting of its own. The player stands at the step front (73, 219) to knock; the sword is 11 px to the right of that and does not cover it. The knock effect at (82, 190) overlaps its left edge a little, which is fine.
+- Load name: add `narrative_sword_door` to `narrativeFiles` in `src/scene.js`.
+
+### `narrative_shutter_close.png` — the window that closes
+
+920 x 275: **4 frames of 230 x 275 side by side**, each the **cottage canvas** (`cottage.png`, 230 x 275). It is drawn exactly like the cottage, inside the same flip and scale transform: `c.drawImage(imgs.narrative_shutter_close, frame * 230, 0, 230, 275, -ax, -ay, w, h)`.
+
+Which window: the cottage has three lit windows (the gable window and a small one in the door on the door face, with the chalk, and a large one on the right face with a flower box). The layer covers the **large one on the right face**. The chalked cottages are placed with `flip = true`, so on screen that window faces the well and the village, which is where Kael comes from. It only paints glass pixels of that window (the glass, its lead and its mullion). The flower box, the frame, the sill and the wall stay as they are, so the flowers stay in front of the figure and the leaves.
+
+| Point | Position (cottage px) |
+| --- | --- |
+| Glass, lowest left pixel | (153, 220) |
+| Glass, 23 px wide, 28 px tall, top edge rises 1 px per 2 columns | top y = 193 - (x - 153) // 2 |
+| Window centre | (164, 201) |
+| Mullion | x 163 to 165 |
+
+| Frame | What it shows |
+| --- | --- |
+| 0 | A dim figure at the glass: hood, shawl, face turned to the left, one hand on the right leaf's edge. The leaves are folded back as thin edges at both jambs. |
+| 1 | The right leaf swings across (planks, two battens, lit free edge). The figure leans in, the pale cheek turns to follow the hand. |
+| 2 | Both leaves nearly meet. A hood and a hand in a 5 px slit of lamp. |
+| 3 | Shut: two plank leaves, a thread of lamp in the seam, a small iron hook across it. |
+
+Wiring:
+- Which cottage: the one at (127, -125), scale 1.12. It is the chalked cottage nearest to the well at (-110, 140), 355 units against 519 for the one at (-438, -262). The tavern is nearer still but is not a cottage.
+- Condition and timing: after the raid is over, play it **once, the first time Kael comes within about 120 px of the window** (use the window centre (164, 201) mapped like the chalk: world x = cottage.x + flipSign * (164 * k - ax), world y = cottage.y + (201 * k - ay), where `k` is the prop scale and `flipSign` is -1 for a flipped prop). Frame 0 for 0.50 s, then 1 for 0.20 s, 2 for 0.20 s, then frame 3 and stay on frame 3 for good. Fade frame 0 in over about 0.25 s so the figure does not pop. Before the trigger draw no layer at all: the window is the plain lit one.
+- Save: a flag such as `shutterClosed` set when the animation reaches frame 3 keeps it shut on reload. Without it the window simply opens again, which also works.
+- Layer order: cottage image, then this layer, then the chalk mark (they do not overlap, the chalk is on the door face).
+- Light: the cottage's warm window light is baked into the sprite and into the game's light list. When frame 3 is showing, drop or halve the light the cottage window casts, if the scene has one for it.
+- Load name: add `narrative_shutter_close` to `narrativeFiles` in `src/scene.js`.
+
+Palette: the figure uses the plum and wine of the cottage roof (`6b3a35 4a2530 2b1b30`), one skin tone (`c9825f`) on the cheek and the hand, the leaves the plank tones of `narrative_house` (`5a2e32 6b3a35 7a4137`) with `ff983c` on the free edge where the lamp catches it.
+
 ## Shared — the knock
 
 | File | Size | Layout | Use | Status |
@@ -78,4 +132,4 @@ Both interact points need the marker and the coat to be separate prompts if you 
 - Nothing has a shadow baked in except the grave ground. Draw the usual oval shadow under the house.
 - The PNGs paint only the lit pixels. The game adds the light, so register the glow points above in `lights` / `forestLights`.
 - The name KAEL is the only text in any file. It is 4x5 pixel capitals cut into the stone.
-- Regenerating overwrites only these ten files. The script has a fixed seed, so the output is stable.
+- Regenerating overwrites only these twelve files. The script has a fixed seed, so the output is stable.
