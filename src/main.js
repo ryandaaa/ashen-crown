@@ -1095,7 +1095,12 @@ function hud() {
   const script = interaction(game)
   $('#interact').hidden = !script
   if (script)
-    setText($('#interact'), (matchMedia('(pointer: coarse)').matches ? '' : 'F  ·  ') + script.name)
+    setText(
+      $('#interact'),
+      (matchMedia('(pointer: coarse)').matches ? '' : 'F  ·  ') +
+        script.name +
+        (script.plaque ? '  ·  ' + script.plaque : ''),
+    )
   const marker = $('#marker')
   marker.hidden =
     target === scout ||

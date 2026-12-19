@@ -1,36 +1,40 @@
 // Chapter 3 art: draws Ironhold from the sprites in art/ironhold.md, with
-// placeholder structures for the scale-up batch that automatically swap in
-// final sprites by name when present in imgs or globalThis.ashenSprites.
+// The Ironhold map painter. The chapter 3 scale-up structures use the sprites of art/ironhold.md.
 import {
+  CHAIN_SITES,
+  CRANE_WINCHES,
+  FERRY_STEPS,
+  GANGPLANK_WINCH,
+  IRONHOLD_ENTRY,
+  IRONHOLD_OBSTACLES,
+  LOFT_FOOT,
+  SHIP_HULL,
+  SLUICE_FOOT,
+  TOLL_FOOT,
+  WALL_NAMES,
   BASIN,
   BASIN_DOOR,
   BOAT_SPOT,
   BUILDINGS,
   CANDLE_SELLER,
-  CHAIN_SITES,
   CHALKED_DOOR,
   CRANE_METAL,
-  CRANE_PERCH,
-  CRANE_WINCHES,
-  FERRY_STEPS,
-  GANGPLANK_WINCH,
+  CRANE_ART,
   ILSE_SPOT,
-  IRONHOLD_ENTRY,
-  IRONHOLD_OBSTACLES,
   KING_SHIP,
   LOCK_TOWER,
   MEMORIAL_WALL,
   NOTICE_BOARD,
-  SHIP_BERTH,
+  SHIP_ART,
+  SHIP_BERTH_WATER,
   SHIP_DECK,
-  TOLL_PERCH,
-  TOLL_POST,
+  TOLL_ART,
   TOLL_WINCHES,
-  WALL_NAMES,
-  WAREHOUSE_LOFT,
+  WAREHOUSE_ART,
   WAREHOUSE_SLUICE,
   basinPoint,
   isoCells,
+  isoCellsInside,
   isoOutline,
 } from './ironhold.js'
 
@@ -90,16 +94,40 @@ const NOTICE = { w: 72, h: 116, ax: 58, ay: 109 }
 const BOAT = { w: 184, h: 116, ax: 90, ay: 66 }
 const SHIP = { w: 288, h: 176, ax: 144, ay: 132 }
 
-// Names of upcoming final sprites from Kiro; loaded automatically if present.
-const SCALE_SPRITES = [
-  'ironhold_tollpost',
-  'ironhold_loft',
-  'ironhold_stairs',
-  'ironhold_ship_moored',
-  'ironhold_gangplank',
-  'ironhold_sluice',
-  'ironhold_rod',
-]
+// Sprites of the scale-up (art/ironhold.md): cell size and the point of the sprite that sits on a
+// world anchor from src/ironhold.js.
+const TOLL = { w: 216, h: 204, ax: 150, ay: 186 } // gatehouse, ground corner
+const BOOM = { w: 64, h: 420, ax: 32, ay: 190, split: 300, frames: 6 } // barrier, ground point of the north post
+const LOFT = { w: 344, h: 280, ax: 254, ay: 266 }
+const SLUICE = { w: 208, h: 176, ax: 122, ay: 150 }
+const MOORED = { w: 380, h: 292, ax: 290, ay: 254 }
+const ROD = { w: 208, h: 224, ax: 104, ay: 172 }
+
+// Lower edge of a polygon of ground points as a function of x: the depth key of a structure whose
+// ground footprint it is. Beyond the polygon (a stair) the key keeps falling along the 2:1 slope and
+// sits `outer` px lower, so someone climbing the stair is drawn over it.
+function lowerKey(pts, outer = 0) {
+  const xs = pts.map((q) => q.x)
+  const minX = Math.min(...xs)
+  const maxX = Math.max(...xs)
+  const at = (cx) => {
+    let best = -Infinity
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i]
+      const b = pts[(i + 1) % pts.length]
+      if (a.x === b.x || cx < Math.min(a.x, b.x) || cx > Math.max(a.x, b.x)) continue
+      best = Math.max(best, a.y + ((b.y - a.y) * (cx - a.x)) / (b.x - a.x))
+    }
+    return best
+  }
+  const yMin = at(minX + 0.01)
+  const yMax = at(maxX - 0.01)
+  return (cx) => {
+    if (cx < minX) return yMin - (minX - cx) * 0.5 - outer
+    if (cx > maxX) return yMax - (cx - maxX) * 0.5 - outer
+    return at(cx)
+  }
+}
 
 export const PLATFORM_ELEVATION = PLATFORM.elev
 
@@ -145,22 +173,6 @@ export function makeIronholdArt(imgs, shade) {
   const sheet = imgs.ironhold_causeway
   const have = !!(sheet && imgs.ironhold_tide && imgs.ironhold_buildings)
   if (!have) return null
-
-  // Lazy lookup for optional scale-up sprites bundled via globalThis.ashenSprites or imgs
-  const extraSprites = {}
-  for (const name of SCALE_SPRITES) {
-    if (imgs[name]) {
-      extraSprites[name] = imgs[name]
-    } else if (globalThis.ashenSprites?.[name]) {
-      const im = new Image()
-      im.src = globalThis.ashenSprites[name]
-      extraSprites[name] = im
-    }
-  }
-  const optionalSprite = (name) => {
-    const im = imgs[name] || extraSprites[name]
-    return im && im.complete && im.naturalWidth > 0 ? im : null
-  }
 
   // ---------------------------------------------------------------- patterns
   const picks = {}
@@ -398,15 +410,88 @@ export function makeIronholdArt(imgs, shade) {
     g.stroke()
     g.restore()
   }
-  fillPoly(rectPts(-320, -235, 220, 235), patterns.slab)
-  edges(-320, -235, 220, 235, { east: false, west: false })
-  quayFace(-320, 220, 235)
+  // The land of the harbour: the square, the ferry terrace and the lower yard are painted cell by cell on
+  // the 2:1 lattice, so every shore is a run of diagonals and every quay wall follows it. A cell is land
+  // when its centre lies in one of the old rectangles and not in the berth water.
+  const R_SQUARE = { x0: -320, y0: -235, x1: 220, y1: 235 }
+  const R_TERRACE = { x0: 220, y0: -220, x1: 520, y1: 225 }
+  const R_YARD = { x0: 520, y0: -680, x1: 2037, y1: 576 }
+  const inRect = (r, x, y) => x >= r.x0 && x < r.x1 && y >= r.y0 && y < r.y1
+  const berth = isoCellsInside(SHIP_BERTH_WATER)
+  const berthSet = new Set(berth.map(cellKey))
+  const landKind = (cx, cy, a, b) => {
+    if (berthSet.has(cellKey([a, b]))) return null
+    if (inRect(R_SQUARE, cx, cy)) return 'slab'
+    if (inRect(R_TERRACE, cx, cy) || (cx > 300 && cx < 420 && cy >= 225 && cy < 246)) return 'plank'
+    if (inRect(R_YARD, cx, cy)) return 'yard'
+    return null
+  }
+  const landCells = { slab: [], plank: [], yard: [] }
+  const landSet = new Set()
+  for (const [a, b] of isoCells(-352, -700, 2070, 600)) {
+    const kind = landKind(32 * a + 32, 16 * b + 16, a, b)
+    if (!kind) continue
+    landCells[kind].push([a, b])
+    landSet.add(cellKey([a, b]))
+  }
+  const isLand = (a, b) => landSet.has(a * 8192 + b)
+  // quay walls first, so the land is painted over whatever of them it covers
+  const wallH = 36
+  const steps = (x) => x > 300 && x < 420
+  for (const kind of ['slab', 'plank', 'yard']) {
+    for (const [a, b] of landCells[kind]) {
+      const x = 32 * a
+      const y = 16 * b
+      for (const [dx, dy, xl, yl, slope] of [
+        [1, 1, x + 32, y + 32, -0.5],
+        [-1, 1, x, y + 16, 0.5],
+      ]) {
+        if (isLand(a + dx, b + dy)) continue
+        if (kind === 'plank' && steps(xl + 16) && yl > 200) continue
+        g.save()
+        g.translate(0, yl - slope * xl)
+        g.transform(1, slope, 0, 1, 0, 0)
+        quayFace(xl, xl + 32, 0, wallH)
+        g.restore()
+      }
+    }
+  }
+  for (const kind of ['slab', 'plank', 'yard']) cellPaint(landCells[kind], kind)
+  // the shore line: dark all round, a lit lip on the edges that face away from us
+  g.save()
+  g.lineCap = 'square'
+  for (const [a, b] of Object.values(landCells).flat()) {
+    const x = 32 * a
+    const y = 16 * b
+    const edge = (x0, y0, x1, y1, lit) => {
+      g.strokeStyle = P.k
+      g.lineWidth = 2
+      g.beginPath()
+      g.moveTo(x0, y0 - 1)
+      g.lineTo(x1, y1 - 1)
+      g.stroke()
+      if (lit) {
+        g.strokeStyle = P.s[5]
+        g.lineWidth = 1
+        g.beginPath()
+        g.moveTo(x0, y0 + 1)
+        g.lineTo(x1, y1 + 1)
+        g.stroke()
+        g.strokeStyle = '#6a809688'
+        g.beginPath()
+        g.moveTo(x0, y0 + 2)
+        g.lineTo(x1, y1 + 2)
+        g.stroke()
+      }
+    }
+    if (!isLand(a + 1, b - 1)) edge(x + 32, y, x + 64, y + 16, true)
+    if (!isLand(a - 1, b - 1)) edge(x, y + 16, x + 32, y, true)
+    if (!isLand(a + 1, b + 1)) edge(x + 64, y + 16, x + 32, y + 32, false)
+    if (!isLand(a - 1, b + 1)) edge(x + 32, y + 32, x, y + 16, false)
+  }
+  g.restore()
 
-  // Ferry terrace, timber boards on a stone footing
-  fillPoly(rectPts(220, -220, 520, 225), patterns.plank)
-  edges(220, -220, 520, 225, { east: false, west: false })
-  quayFace(220, 316, 225, 34)
-  quayFace(404, 520, 225, 34)
+  // Ferry steps and their posts, timber on the stone
   for (let s = 0; s < 4; s++) {
     const y = 225 + s * 9
     g.fillStyle = P.t[1]
@@ -429,27 +514,16 @@ export function makeIronholdArt(imgs, shade) {
     g.fillRect(x - 3, 200, 7, 2)
   }
 
-  // Enlarged lower harbour yard (x: 520..2037, y: -576..576) with east ship berth cut out
-  fillPoly(rectPts(520, -680, 2037, -576), patterns.yard)
-  fillPoly(rectPts(520, -576, 1550, 576), patterns.yard)
-  fillPoly(rectPts(1550, -576, 2037, SHIP_BERTH.y0), patterns.yard)
-  fillPoly(rectPts(SHIP_BERTH.x1, SHIP_BERTH.y0, 2037, 576), patterns.yard)
-  edges(520, -576, 2037, -576, { west: false, south: false, east: false })
-  edges(520, -576, 1550, 576, { west: false, east: false })
-  edges(1550, -576, 2037, SHIP_BERTH.y0, { west: false, east: true })
-  edges(SHIP_BERTH.x1, SHIP_BERTH.y0, 2037, 576, { west: true, north: false, east: true })
-  quayFace(520, 1550, 576)
-  quayFace(1550, SHIP_BERTH.x1, SHIP_BERTH.y0, 32)
-  quayFace(SHIP_BERTH.x1, 2037, 576)
-
-  // Stone mooring bollards along east quay north rim
-  for (const bx of [1585, 1805, 1945]) {
+  // Stone mooring bollards on the jetty beside the ship (the hull lies along the berth, quay on its lit side)
+  for (const [u, v] of [[40, -24], [135, -24], [215, -24]]) {
+    const bx = SHIP_ART.x - u + v
+    const by = SHIP_ART.y - 0.5 * (u + v)
     g.fillStyle = P.k
-    g.fillRect(bx - 5, SHIP_BERTH.y0 - 10, 10, 12)
+    g.fillRect(bx - 5, by - 10, 10, 12)
     g.fillStyle = P.i[3]
-    g.fillRect(bx - 4, SHIP_BERTH.y0 - 9, 8, 9)
+    g.fillRect(bx - 4, by - 9, 8, 9)
     g.fillStyle = P.i[5]
-    g.fillRect(bx - 4, SHIP_BERTH.y0 - 9, 3, 2)
+    g.fillRect(bx - 4, by - 9, 3, 2)
   }
 
   // Yard behind the sea-lock basin (shifted +512 east)
@@ -464,13 +538,14 @@ export function makeIronholdArt(imgs, shade) {
   ]
   fillPoly(yardBehind, patterns.yard)
   g.save()
-  polyPath(g, yardBehind)
+  // outline the diagonal run only: the straight sides sit against land and would draw a line across it
+  g.beginPath()
+  g.moveTo(3200, 40)
+  for (const q of [yardBehind[3], yardBehind[4], yardBehind[5], yardBehind[6]]) g.lineTo(q.x, q.y)
   g.strokeStyle = P.k
   g.lineWidth = 2
   g.stroke()
   g.restore()
-  g.fillStyle = P.sh[0]
-  g.fillRect(2029, 40, 8, 536)
 
   // Ramp to sea-lock entrance gate
   const ramp = (u0, u1, v0, v1) => [basinPoint(u0, v0), basinPoint(u1, v0), basinPoint(u1, v1), basinPoint(u0, v1)]
@@ -583,8 +658,38 @@ export function makeIronholdArt(imgs, shade) {
   addLight(LOCK_TOWER.x - TOWER.ax + 47, LOCK_TOWER.y - TOWER.ay + 221, 60)
 
   // ---------------------------------------------------- placeholder helpers
-  function drawWinch(c, w, progress, done, time) {
+  // Only the indicator of a winch: gold while idle, cyan filling while wound, a dot when done.
+  function drawWinchRing(c, w, progress, done, time) {
     const { x, y, hold } = w
+    const frac = Math.min(1, progress / hold)
+    c.save()
+    if (done) {
+      c.fillStyle = '#56d0f0'
+      c.fillRect(x - 2, y - 46, 4, 4)
+    } else {
+      c.strokeStyle = '#ffda8866'
+      c.lineWidth = 2
+      c.beginPath()
+      c.ellipse(x, y, 28, 12, 0, 0, TAU)
+      c.stroke()
+      if (frac > 0) {
+        c.strokeStyle = '#aaf4ff'
+        c.lineWidth = 4
+        c.beginPath()
+        c.ellipse(x, y, 28, 12, 0, -Math.PI / 2, TAU * frac - Math.PI / 2)
+        c.stroke()
+      } else {
+        c.globalAlpha = 0.45 + 0.25 * Math.sin(time * 4)
+        c.fillStyle = '#ffda88'
+        c.fillRect(x - 2, y - 52, 4, 4)
+      }
+    }
+    c.restore()
+  }
+
+  function drawWinch(c, w, progress, done, time, ringOnly = false) {
+    const { x, y, hold } = w
+    if (ringOnly) return drawWinchRing(c, w, progress, done, time)
     // Base pad & iron capstan
     c.fillStyle = '#16142777'
     c.beginPath()
@@ -637,36 +742,6 @@ export function makeIronholdArt(imgs, shade) {
     }
   }
 
-  function drawStair(c, x, y, w, h, dir = 1) {
-    const im = optionalSprite('ironhold_stairs')
-    if (im) {
-      c.drawImage(im, Math.round(x - im.width / 2), Math.round(y - im.height + 8))
-      return
-    }
-    const steps = 6
-    c.save()
-    for (let i = 0; i < steps; i++) {
-      const k = i / steps
-      const sx = x + dir * k * w * 0.65
-      const sy = y - k * h
-      c.fillStyle = P.k
-      c.fillRect(Math.round(sx - 18), Math.round(sy - 5), 36, 10)
-      c.fillStyle = i % 2 ? P.t[3] : P.t[4]
-      c.fillRect(Math.round(sx - 16), Math.round(sy - 4), 32, 6)
-      c.fillStyle = P.t[5]
-      c.fillRect(Math.round(sx - 16), Math.round(sy - 4), 32, 1)
-    }
-    c.strokeStyle = P.t[1]
-    c.lineWidth = 3
-    c.beginPath()
-    c.moveTo(x - 16, y - 16)
-    c.lineTo(x + dir * w * 0.65 - 16, y - h - 16)
-    c.moveTo(x + 16, y - 16)
-    c.lineTo(x + dir * w * 0.65 + 16, y - h - 16)
-    c.stroke()
-    c.restore()
-  }
-
   // ----------------------------------------------------------------- sprites
   const fade = new Map()
   const droppedAt = new Map()
@@ -714,6 +789,25 @@ export function makeIronholdArt(imgs, shade) {
   }
 
   const buildingKey = (b) => (cx) => b.y - Math.abs(cx - b.x) / 2
+  // Depth keys of the scale-up structures, from their ground footprints
+  const keys = {
+    toll: lowerKey(TOLL_FOOT, 34),
+    loft: lowerKey(LOFT_FOOT, 44),
+    ship: lowerKey(SHIP_HULL),
+    sluice: lowerKey(SLUICE_FOOT),
+    gantry: (cx) => CRANE_ART.y - Math.abs(cx - CRANE_ART.x) / 2,
+  }
+  const perchKeys = { 'toll-roof': keys.toll, 'warehouse-loft': keys.loft, 'east-ship': keys.ship, 'crane-gantry': keys.gantry }
+  // Where someone standing on a perch goes in the depth sort: just after the structure under them, before
+  // anything standing on the ground in front of it.
+  const api = {
+    now: 0,
+    rodFx: null,
+    perchSortY(a) {
+      const k = perchKeys[a.perch]
+      return k ? k(a.x) + 0.5 : a.y
+    },
+  }
   const crates = IRONHOLD_OBSTACLES.filter((o) => o.name === 'crate' || o.name === 'barrel')
 
   // --------------------------------------------------------------- the frame
@@ -751,79 +845,34 @@ export function makeIronholdArt(imgs, shade) {
       }
     }
 
-    // Toll post gatehouse + barrier + winches on doubled causeway
+    // Toll post: the gatehouse on the north bank, the barrier beam across the road, two winches
     {
-      const tx = TOLL_POST.x
-      const open = !!game.tollBarrierOpen
-      const im = optionalSprite('ironhold_tollpost')
-      list.push({
-        y: -170,
-        draw(c) {
-          if (im) {
-            c.drawImage(im, Math.round(tx - im.width / 2), Math.round(-112 - im.height + 16))
-            return
-          }
-          // Stone toll gatehouse on north side with parapet where Crossbowmen stand
-          const { x0, y0, x1, y1 } = TOLL_PERCH.bounds
-          c.fillStyle = '#16142766'
-          c.fillRect(x0 - 4, y0 + 8, x1 - x0 + 8, y1 - y0)
-          c.fillStyle = P.k
-          c.fillRect(x0 - 2, y0 - 44, x1 - x0 + 4, y1 - y0 + 46)
-          c.fillStyle = P.s[2]
-          c.fillRect(x0, y0 - 42, x1 - x0, y1 - y0 + 42)
-          // Lit roof parapet deck
-          c.fillStyle = P.s[4]
-          c.fillRect(x0 + 2, y0 - 40, x1 - x0 - 4, y1 - y0 - 8)
-          c.fillStyle = P.s[5]
-          c.fillRect(x0 + 2, y0 - 40, x1 - x0 - 4, 3)
-          // Royal plum pennant
-          c.fillStyle = P.t[1]
-          c.fillRect(x1 - 14, y0 - 82, 4, 42)
-          c.fillStyle = P.plum[1]
-          c.fillRect(x1 - 10, y0 - 80, 18, 10)
-          c.fillStyle = P.bronze[2]
-          c.fillRect(x1 - 4, y0 - 77, 5, 4)
-        },
-      })
-      // West stair up to toll parapet
-      list.push({
-        y: -114,
-        draw(c) {
-          drawStair(c, -1290, -112, 52, 34, 1)
-        },
-      })
-      // Heavy timber barrier across causeway road (raises when both winches locked)
-      list.push({
-        y: 8,
-        draw(c) {
-          // Two barrier posts
-          for (const py of [-106, 106]) {
-            c.fillStyle = P.k
-            c.fillRect(tx - 9, py - 54, 18, 56)
-            c.fillStyle = P.s[3]
-            c.fillRect(tx - 7, py - 52, 14, 52)
-            c.fillStyle = P.i[4]
-            c.fillRect(tx - 9, py - 32, 18, 4)
-          }
-          if (!open) {
-            c.fillStyle = P.k
-            c.fillRect(tx - 7, -102, 14, 206)
-            c.fillStyle = P.t[3]
-            c.fillRect(tx - 5, -100, 10, 202)
-            for (let yy = -86; yy < 94; yy += 24) {
-              c.fillStyle = P.r[2]
-              c.fillRect(tx - 5, yy, 10, 8)
-              c.fillStyle = P.i[5]
-              c.fillRect(tx - 3, yy + 3, 2, 2)
-            }
-          } else {
-            // Raised barrier arms on the north and south posts
-            c.fillStyle = P.t[4]
-            c.fillRect(tx - 4, -148, 8, 48)
-            c.fillRect(tx - 4, 62, 8, 46)
-          }
-        },
-      })
+      const gx = TOLL_ART.gatehouse.x - TOLL.ax
+      const gy = TOLL_ART.gatehouse.y - TOLL.ay
+      const key = keys.toll
+      const behind = !p.perch && p.y < key(p.x) - 4 && key(p.x) - p.y < 150 && p.x > TOLL_ART.gatehouse.x - 130 && p.x < TOLL_ART.gatehouse.x + 70
+      const alpha = fadeFor('toll', behind, dt)
+      shadowOf(list, key(gx) - 600, 'ironhold_toll', 0, 0, TOLL.w, TOLL.h, TOLL_ART.gatehouse.x, TOLL_ART.gatehouse.y, TOLL.ax, TOLL.ay)
+      pushStrips(list, view, imgs.ironhold_toll, 0, 0, TOLL.w, TOLL.h, gx, gy, key, alpha)
+      // The beam: frames 0 (down, resting on the catch post) to 5 (standing up), by how far the winches are wound
+      const boom = imgs.ironhold_toll_boom
+      if (boom) {
+        const total = TOLL_WINCHES.reduce((n, w) => n + Math.min(1, (game.winchProgress?.[w.id] ?? 0) / w.hold), 0) / TOLL_WINCHES.length
+        const frame = game.tollBarrierOpen ? BOOM.frames - 1 : Math.min(BOOM.frames - 2, Math.floor(total * (BOOM.frames - 1)))
+        const bx = TOLL_ART.northPost.x - BOOM.ax
+        const by = TOLL_ART.northPost.y - BOOM.ay
+        for (const part of [
+          { y0: 0, y1: BOOM.split, key: TOLL_ART.northPost.y },
+          { y0: BOOM.split, y1: BOOM.h, key: TOLL_ART.southPost.y },
+        ]) {
+          list.push({
+            y: part.key,
+            draw(c) {
+              c.drawImage(boom, frame * BOOM.w, part.y0, BOOM.w, part.y1 - part.y0, bx, by + part.y0, BOOM.w, part.y1 - part.y0)
+            },
+          })
+        }
+      }
       for (const w of TOLL_WINCHES) {
         list.push({
           y: w.y,
@@ -834,71 +883,21 @@ export function makeIronholdArt(imgs, shade) {
       }
     }
 
-    // Warehouse loft + west stair + sluice housing (D1)
+    // Warehouse loft with its west stair, and the sluice gate (D1)
     {
-      const { x0, y0, x1, y1 } = WAREHOUSE_LOFT.bounds
-      const im = optionalSprite('ironhold_loft')
-      list.push({
-        y: y0 + 8,
-        draw(c) {
-          if (im) {
-            c.drawImage(im, Math.round(x0 - 16), Math.round(y0 - 48))
-            return
-          }
-          // Shadow under loft
-          c.fillStyle = '#16142755'
-          c.fillRect(x0, y0 + 20, x1 - x0, y1 - y0)
-          // Timber pilings
-          for (let px = x0 + 18; px <= x1 - 18; px += 62) {
-            c.fillStyle = P.k
-            c.fillRect(px - 5, y1 - 38, 10, 44)
-            c.fillStyle = P.t[2]
-            c.fillRect(px - 3, y1 - 36, 6, 40)
-          }
-          // Raised deck floor
-          c.fillStyle = P.k
-          c.fillRect(x0 - 2, y0 - 24, x1 - x0 + 4, y1 - y0 + 4)
-          c.fillStyle = P.t[3]
-          c.fillRect(x0, y0 - 22, x1 - x0, y1 - y0)
-          for (let px = x0 + 8; px < x1; px += 14) {
-            c.fillStyle = P.t[4]
-            c.fillRect(px, y0 - 22, 1, y1 - y0)
-          }
-          // South parapet rail
-          c.fillStyle = P.t[1]
-          c.fillRect(x0 + 24, y1 - 32, x1 - x0 - 26, 6)
-          c.fillStyle = P.t[5]
-          c.fillRect(x0 + 24, y1 - 32, x1 - x0 - 26, 1)
-        },
-      })
-      list.push({
-        y: y1 + 4,
-        draw(c) {
-          drawStair(c, 692, -438, 56, 36, 1)
-        },
-      })
-      // Sluice gate valve housing
-      const sl = WAREHOUSE_SLUICE
-      const slim = optionalSprite('ironhold_sluice')
-      list.push({
-        y: sl.y - 6,
-        draw(c) {
-          if (slim) {
-            c.drawImage(slim, Math.round(sl.x - slim.width / 2), Math.round(sl.y - slim.height + 10))
-            return
-          }
-          c.fillStyle = P.k
-          c.fillRect(sl.x - 16, sl.y - 36, 32, 34)
-          c.fillStyle = P.s[2]
-          c.fillRect(sl.x - 14, sl.y - 34, 28, 30)
-          c.fillStyle = game.warehouseSluiceDone ? '#255068' : P.i[1]
-          c.fillRect(sl.x - 9, sl.y - 26, 18, 22)
-          c.fillStyle = game.warehouseSluiceDone ? '#56d0f0' : P.r[3]
-          c.beginPath()
-          c.arc(sl.x, sl.y - 38, 9, 0, TAU)
-          c.fill()
-        },
-      })
+      const dx = WAREHOUSE_ART.loft.x - LOFT.ax
+      const dy = WAREHOUSE_ART.loft.y - LOFT.ay
+      const key = keys.loft
+      const behind = !p.perch && p.y < key(p.x) - 4 && key(p.x) - p.y < 170 && p.x > WAREHOUSE_ART.loft.x - 270 && p.x < WAREHOUSE_ART.loft.x + 70
+      const alpha = fadeFor('loft', behind, dt)
+      shadowOf(list, key(dx) - 600, 'ironhold_loft', 0, 0, LOFT.w, LOFT.h, WAREHOUSE_ART.loft.x, WAREHOUSE_ART.loft.y, LOFT.ax, LOFT.ay)
+      pushStrips(list, view, imgs.ironhold_loft, 0, 0, LOFT.w, LOFT.h, dx, dy, key, alpha)
+
+      const sl = WAREHOUSE_ART.sluice
+      const frame = game.warehouseSluiceDone
+        ? 3 + (Math.floor(time * 4) % 2)
+        : Math.min(2, Math.floor(((game.warehouseSluiceCharge ?? 0) / WAREHOUSE_SLUICE.chargeTime) * 3))
+      pushStrips(list, view, imgs.ironhold_sluice_gate, frame * SLUICE.w, 0, SLUICE.w, SLUICE.h, sl.x - SLUICE.ax, sl.y - SLUICE.ay, keys.sluice, 1)
     }
 
     // Memorial wall
@@ -924,7 +923,7 @@ export function makeIronholdArt(imgs, shade) {
       pushStrips(list, view, imgs.ironhold_tower, 0, 0, TOWER.w, TOWER.h, dx, dy, key, 1)
     }
 
-    // Crane + second east stair + two winches (D2)
+    // Crane gantry with its two stairs, and the two winches (D2)
     {
       const frame = game.craneMetal?.used ? 1 : 0
       const dx = CRANE_METAL.x - CRANE.chainX
@@ -932,16 +931,9 @@ export function makeIronholdArt(imgs, shade) {
       const fx = dx + CRANE.fx
       const fy = dy + CRANE.fy
       const key = (cx) => fy - Math.abs(cx - fx) / 2
-      const behind = p.y < key(p.x) - 2 && key(p.x) - p.y < 140 && p.x > dx + 160 && p.x < dx + 370
+      const behind = p.y < key(p.x) - 2 && key(p.x) - p.y < 140 && p.x > dx + 160 && p.x < dx + 370 && !p.perch
       const alpha = fadeFor('crane', behind && p.y < fy - 20, dt)
-      pushStrips(list, view, imgs.ironhold_crane, frame * CRANE.w, 0, CRANE.w, CRANE.h, dx, dy, key, alpha)
-      // Second stair on the east side of the gantry
-      list.push({
-        y: CRANE_PERCH.stairs[1].y,
-        draw(c) {
-          drawStair(c, CRANE_PERCH.stairs[1].x, CRANE_PERCH.stairs[1].y, 64, 58, -1)
-        },
-      })
+      pushStrips(list, view, imgs.ironhold_gantry ?? imgs.ironhold_crane, frame * CRANE.w, 0, CRANE.w, CRANE.h, dx, dy, key, alpha)
       for (const w of CRANE_WINCHES) {
         list.push({
           y: w.y,
@@ -952,115 +944,22 @@ export function makeIronholdArt(imgs, shade) {
       }
     }
 
-    // Moored ship at the east quay + gangplank + gangplank winch (D3)
+    // Moored ship at the east quay, its gangplank on a hinge, and the windlass that works it (D3)
     {
-      const b = SHIP_DECK.bounds
-      const bob = Math.sin(time * 1.9) * 1.5
-      const shipIm = optionalSprite('ironhold_ship_moored')
-      const plankIm = optionalSprite('ironhold_gangplank')
+      const dx = SHIP_ART.x - MOORED.ax
+      const dy = SHIP_ART.y - MOORED.ay
+      const key = keys.ship
+      const plank = GANGPLANK_WINCH
+      const progress = Math.min(1, (game.winchProgress?.[plank.id] ?? 0) / plank.hold)
+      const frame = game.gangplankDown ? 4 : Math.min(3, Math.floor(progress * 4))
+      const behind = !p.perch && p.y < key(p.x) - 4 && key(p.x) - p.y < 190 && p.x > SHIP_ART.x - 290 && p.x < SHIP_ART.x + 40
+      const alpha = fadeFor('ship', behind, dt)
+      pushStrips(list, view, imgs.ironhold_moored, frame * MOORED.w, 0, MOORED.w, MOORED.h, dx, dy, key, alpha)
+      // The windlass is in the sprite; the game only adds the ring that shows how far it is wound.
       list.push({
-        y: b.y0 - 4,
+        y: plank.y + 8,
         draw(c) {
-          const sy = Math.round(b.y0 + bob)
-          // Ripples around moored hull
-          c.strokeStyle = '#93c6c966'
-          c.lineWidth = 2
-          c.strokeRect(b.x0 - 20, sy - 6, b.x1 - b.x0 + 44, b.y1 - b.y0 + 18)
-          if (shipIm) {
-            c.drawImage(shipIm, Math.round(b.x0 - 30), Math.round(sy - 90))
-            return
-          }
-          // Hull silhouette
-          c.fillStyle = P.k
-          c.fillRect(b.x0 - 18, sy - 4, b.x1 - b.x0 + 36, b.y1 - b.y0 + 14)
-          c.fillStyle = P.t[1]
-          c.fillRect(b.x0 - 16, sy - 2, b.x1 - b.x0 + 32, b.y1 - b.y0 + 10)
-          // Bow tapering east
-          c.fillStyle = P.t[2]
-          c.beginPath()
-          c.moveTo(b.x1 + 16, sy - 2)
-          c.lineTo(b.x1 + 52, sy + (b.y1 - b.y0) / 2)
-          c.lineTo(b.x1 + 16, sy + b.y1 - b.y0 + 8)
-          c.closePath()
-          c.fill()
-          // Planked deck
-          c.fillStyle = P.t[3]
-          c.fillRect(b.x0, sy + 2, b.x1 - b.x0, b.y1 - b.y0 - 6)
-          for (let px = b.x0 + 14; px < b.x1; px += 18) {
-            c.fillStyle = P.t[2]
-            c.fillRect(px, sy + 2, 1, b.y1 - b.y0 - 6)
-          }
-          // Gunwale rim + mast (east of gangplank boarding lane)
-          c.fillStyle = P.t[5]
-          c.fillRect(b.x0, sy + 2, b.x1 - b.x0, 2)
-          c.fillStyle = P.k
-          c.fillRect(b.x0 + 204, sy - 118, 12, 126)
-          c.fillStyle = P.t[4]
-          c.fillRect(b.x0 + 206, sy - 116, 8, 124)
-          // Yardarm & furled sail
-          c.fillStyle = P.t[2]
-          c.fillRect(b.x0 + 154, sy - 92, 112, 8)
-          c.fillStyle = '#c6d8dc'
-          c.fillRect(b.x0 + 160, sy - 86, 100, 7)
-          // Plum royal pennant
-          c.fillStyle = P.plum[1]
-          c.fillRect(b.x0 + 214, sy - 118, 22, 8)
-          c.fillStyle = P.bronze[2]
-          c.fillRect(b.x0 + 220, sy - 116, 6, 4)
-        },
-      })
-      // Gangplank bridging quay -> ship deck
-      list.push({
-        y: SHIP_BERTH.y0 + 18,
-        draw(c) {
-          const down = !!game.gangplankDown
-          if (plankIm) {
-            c.drawImage(
-              plankIm,
-              down ? 0 : Math.floor(plankIm.width / 2),
-              0,
-              Math.floor(plankIm.width / 2),
-              plankIm.height,
-              1664,
-              186,
-              Math.floor(plankIm.width / 2),
-              plankIm.height,
-            )
-            return
-          }
-          if (down) {
-            c.fillStyle = P.k
-            c.fillRect(1666, 200, 60, 74)
-            c.fillStyle = P.t[4]
-            c.fillRect(1668, 202, 56, 70)
-            for (let py = 210; py < 268; py += 12) {
-              c.fillStyle = P.t[2]
-              c.fillRect(1668, py, 56, 2)
-            }
-            c.fillStyle = P.t[5]
-            c.fillRect(1668, 202, 3, 70)
-            c.fillRect(1721, 202, 3, 70)
-          } else {
-            // Raised vertical gangplank standing on the quay
-            c.fillStyle = P.k
-            c.fillRect(1668, 152, 56, 56)
-            c.fillStyle = P.t[3]
-            c.fillRect(1670, 154, 52, 52)
-            c.fillStyle = P.r[3]
-            c.fillRect(1670, 178, 52, 4)
-          }
-        },
-      })
-      list.push({
-        y: GANGPLANK_WINCH.y,
-        draw(c) {
-          drawWinch(
-            c,
-            GANGPLANK_WINCH,
-            game.winchProgress?.[GANGPLANK_WINCH.id] ?? 0,
-            !!game.gangplankDown,
-            time,
-          )
+          drawWinch(c, plank, game.winchProgress?.[plank.id] ?? 0, !!game.gangplankDown, time, true)
         },
       })
     }
@@ -1131,11 +1030,13 @@ export function makeIronholdArt(imgs, shade) {
       }
     }
 
-    // Chains in the lower harbour
+    // Chains in the lower harbour. The east one hangs on the ship's deck, so it is lifted and sorted with the deck.
     for (const site of CHAIN_SITES) {
       const cut = game.chainsCut.includes(site.id)
+      const onDeck = site.id === 'east' && SHIP_DECK
+      const lift = onDeck ? SHIP_DECK.elevation : 0
       list.push({
-        y: site.y,
+        y: onDeck ? api.perchSortY({ perch: SHIP_DECK.id, x: site.x }) : site.y,
         draw(c) {
           c.drawImage(
             imgs.ironhold_chain,
@@ -1144,7 +1045,7 @@ export function makeIronholdArt(imgs, shade) {
             CHAIN.w,
             CHAIN.h,
             site.x - CHAIN.ax,
-            site.y - CHAIN.ay,
+            site.y - CHAIN.ay - lift,
             CHAIN.w,
             CHAIN.h,
           )
@@ -1152,10 +1053,12 @@ export function makeIronholdArt(imgs, shade) {
       })
     }
 
-    // Active Rodbearer iron rods
+    // Active Rodbearer iron rods: ironhold_rod_anim, row 0 waiting, row 1 a bolt lands, row 3 by the number of bolts drunk
     for (const rod of game.rods || []) {
       if (!rod?.active) continue
-      const rim = optionalSprite('ironhold_rod')
+      const rim = imgs.ironhold_rod_anim
+      const hitAt = api.rodFx?.get(rod.id)
+      const age = hitAt == null ? 9 : (api.now ?? 0) - hitAt
       list.push({
         y: rod.y,
         draw(c) {
@@ -1169,19 +1072,16 @@ export function makeIronholdArt(imgs, shade) {
           c.stroke()
           c.setLineDash([])
           if (rim) {
-            c.drawImage(rim, Math.round(rod.x - rim.width / 2), Math.round(rod.y - rim.height + 6))
-          } else {
-            c.fillStyle = P.k
-            c.fillRect(rod.x - 4, rod.y - 54, 8, 56)
-            c.fillStyle = P.i[4]
-            c.fillRect(rod.x - 2, rod.y - 52, 4, 52)
-            c.fillStyle = rod.absorbed > 0 ? '#aaf4ff' : '#d0cfd4'
-            c.fillRect(rod.x - 5, rod.y - 58, 10, 6)
-            // Charge pips (0..3)
-            for (let i = 0; i < (rod.maxAbsorb ?? 3); i++) {
-              c.fillStyle = i < rod.absorbed ? '#56d0f0' : '#262531'
-              c.fillRect(rod.x - 8 + i * 6, rod.y - 66, 4, 4)
+            let row = 0
+            let f = Math.floor(time * 6) % 6
+            if (age < 0.5) {
+              row = 1
+              f = Math.min(5, Math.floor(age * 12))
+            } else if (rod.absorbed > 0) {
+              row = 3
+              f = Math.min(3, rod.absorbed)
             }
+            c.drawImage(rim, f * ROD.w, row * ROD.h, ROD.w, ROD.h, Math.round(rod.x - ROD.ax), Math.round(rod.y - ROD.ay), ROD.w, ROD.h)
           }
           c.restore()
         },
@@ -1531,7 +1431,7 @@ export function makeIronholdArt(imgs, shade) {
     c.restore()
   }
 
-  return {
+  return Object.assign(api, {
     ground,
     lights,
     collect,
@@ -1542,5 +1442,5 @@ export function makeIronholdArt(imgs, shade) {
     drawDrizzle,
     names: WALL_NAMES,
     FERRY_STEPS,
-  }
+  })
 }

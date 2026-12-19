@@ -369,7 +369,7 @@ function createBotDriver(g) {
       if (ev.type === 'notice' && ev.text === 'Water carries the lightning.') conductNoticed = true
     }
 
-    if (g.stage !== 'boat' && ironholdBlocked(g.player.x, g.player.y, g.gateOpen, g.taskState)) {
+    if (g.stage !== 'boat' && ironholdBlocked(g.player.x, g.player.y, g.gateOpen, g.taskState, g.player.perch)) {
       trappedPlayerFrames.push({
         stage: g.stage,
         label,
@@ -831,7 +831,7 @@ function createBotDriver(g) {
         assert.equal(g.gangplankDown, true)
         assert.ok(clearEnemies({ maxSeconds: 220, label: 'D3-wave2' }))
         // Board moored ship deck and cut chain
-        assert.ok(moveTo({ x: site.x - 30, y: site.y }, { stopDist: 42, maxSeconds: 45, label: 'D3-board' }))
+        assert.ok(moveTo(SHIP_DECK.stairs[0].to, { stopDist: 20, maxSeconds: 45, label: 'D3-board' }))
         assert.ok(cutChainWithAttacks(site), 'Failed to cut east quay ship chain')
       }
 
@@ -930,13 +930,13 @@ test('reachability: player can reach every landmark and objective at every tide 
       ['ferrySteps', FERRY_STEPS],
       ['warehouseSluice', WAREHOUSE_SLUICE],
       ['warehouseLoftStair', WAREHOUSE_LOFT.stairs[0]],
-      ['warehouseLoft', { x: 800, y: -478 }],
+      ['warehouseLoft', { x: 806, y: -499 }],
       ['craneWinchW', CRANE_WINCHES[0]],
       ['craneWinchE', CRANE_WINCHES[1]],
       ['craneStairW', CRANE_PERCH.stairs[0]],
       ['craneStairE', CRANE_PERCH.stairs[1]],
       ['gangplankWinch', GANGPLANK_WINCH],
-      ['shipDeck', { x: 1800, y: 310 }],
+      ['shipDeck', { x: 1829, y: 332 }],
       ...WALL_NAMES.map((w) => [`wall:${w.id}`, { x: w.x, y: w.y }]),
       ...CHAIN_SITES.map((c) => [`chain:${c.id}`, { x: c.x, y: c.y }]),
       ['craneBase', CRANE_BASE],

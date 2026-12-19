@@ -50,7 +50,7 @@ const narrativeFallback = { bakehouse: 'cottage', grave: 'rock', gravePulled: ''
 const narrativeFiles =
   'narrative_house narrative_house_gap narrative_house_open narrative_window_peek narrative_window_open narrative_chalk narrative_knock narrative_grave narrative_grave_pulled narrative_patch'
 const ironholdFiles =
-  'ironhold_causeway ironhold_buildings ironhold_tide ironhold_puddle ironhold_lock ironhold_platform ironhold_tower ironhold_chain ironhold_crane ironhold_wall ironhold_notice ironhold_boat ironhold_ship ilse ilse_portrait lockkeeper netter hookman guard_sergeant fx_net fx_drizzle fx_conduct'
+  'ironhold_causeway ironhold_buildings ironhold_tide ironhold_puddle ironhold_lock ironhold_platform ironhold_tower ironhold_chain ironhold_crane ironhold_wall ironhold_notice ironhold_boat ironhold_ship ilse ilse_portrait lockkeeper netter hookman guard_sergeant fx_net fx_drizzle fx_conduct tarshield rodbearer crossbowman ironhold_rod_anim ironhold_toll ironhold_toll_boom ironhold_loft ironhold_gantry ironhold_moored ironhold_sluice_gate'
 const chalked = [
   [127, -125],
   [-196, -52],
@@ -137,6 +137,8 @@ export function makeScene(canvas) {
     dust = [],
     smoke = []
   let art = null // Ironhold art, built the first time that area is drawn
+  let perches = [] // raised standing places of the Ironhold area being drawn
+  const rodFx = new Map() // rod id -> when its last bolt landed
   let left,
     top,
     right,
@@ -243,11 +245,73 @@ export function makeScene(canvas) {
     if (isBridge) box(x - 5, y - 26, 10, 3, '#433939')
   }
   const visible = (x, y, d = 0) => x > left - d && x < right + d && y > top - d && y < bottom + d
+  // Height of the raised place an actor stands on (Ironhold perches), or of the lock platform.
+  function liftOf(a) {
+    if (a.onPlatform) return PLATFORM_ELEVATION - 4
+    if (!a.perch) return 0
+    const perch = perches.find((q) => q.id === a.perch)
+    return perch ? perch.elevation : 0
+  }
+  // Rows and frames of the three chapter 3 enemies, from art/ironhold.md. Facing away adds 3 to
+  // rows 0 to 2 (and 6 to 8 on the Tarshield). The Rodbearer has empty-handed rows 6 to 9 for the
+  // time his rod stands in the ground. The Crossbowman's reload plays on after the shot ends.
+  function harborPose(a, s) {
+    const loop = (fps) => Math.floor(t * fps) % 8
+    const prog = (k, n = 8) => Math.min(n - 1, Math.max(0, Math.floor(k * n)))
+    const back = s.back
+    if (a.tarshield) {
+      let row = 0,
+        frame = loop(7)
+      if (a.staggerLeft > 0) {
+        row = 7
+        frame = prog(1 - a.staggerLeft / 1.5)
+      } else if (!a.shieldUp && a.shieldDown > 0) {
+        row = 6
+        frame = loop(8)
+      } else if (a.attack > 0) {
+        row = 2
+        frame = 4 + prog(1 - a.attack / 0.34, 4)
+      } else if (a.windup > 0) {
+        row = 2
+        frame = prog(1 - a.windup / 0.8, 4)
+      } else if (a.hit > 0) {
+        row = 8
+        frame = prog(1 - a.hit / 0.15)
+      } else if (a.moving) {
+        row = 1
+        frame = loop(9)
+      }
+      return { row: back ? row + 3 : row, frame }
+    }
+    if (a.rodbearer) {
+      if (a.planting && a.windup > 0) return { row: back ? 5 : 2, frame: prog(1 - a.windup / 1.2, 7) }
+      const walking = a.moving
+      if (a.rod && a.rod.active) {
+        const row = (walking ? 7 : 6) + (back ? 2 : 0)
+        return { row, frame: loop(walking ? 11 : 6) }
+      }
+      return { row: (walking ? 1 : 0) + (back ? 3 : 0), frame: loop(walking ? 11 : 6) }
+    }
+    // Crossbowman
+    if (a.attack > 0 && !s.wasAttack) s.shotT0 = t
+    s.wasAttack = a.attack > 0
+    if (a.windup > 0) {
+      s.shotT0 = null
+      return { row: back ? 4 : 1, frame: prog(1 - a.windup / 0.7) }
+    }
+    if (s.shotT0 != null) {
+      const age = t - s.shotT0
+      if (age < 1.15) return { row: back ? 5 : 2, frame: prog(age / 1.15) }
+      s.shotT0 = null
+    }
+    if (a.hit > 0) return { row: back ? 7 : 6, frame: prog(1 - a.hit / 0.15) }
+    return { row: back ? 3 : 0, frame: loop(6) }
+  }
   const actorFields = new WeakMap()
   function actor(a, hero, shadow = false) {
     let s = actorFields.get(a) || { dir: 1, back: false }
     if (Math.abs(a.fx) > 0.1) s.dir = a.fx < 0 ? -1 : 1
-    if (a.moving || a.attack > 0 || a.windup > 0) s.back = a.fy < -0.18
+    if (a.moving || a.attack > 0 || a.windup > 0 || a.tarshield || a.rodbearer || a.crossbowman) s.back = a.fy < -0.18
     actorFields.set(a, s)
     const x = Math.round(a.x),
       y = Math.round(a.y)
@@ -273,7 +337,8 @@ export function makeScene(canvas) {
       }
     }
     if (s.back) row = row === 6 ? 7 : row + 3
-    const lift = a.onPlatform ? PLATFORM_ELEVATION - 4 : 0
+    if (!hero && (a.tarshield || a.rodbearer || a.crossbowman)) ({ row, frame } = harborPose(a, s))
+    const lift = liftOf(a)
     const sheetFor = (src) =>
       hero
         ? src.kael
@@ -283,6 +348,12 @@ export function makeScene(canvas) {
             ? (src.netter ?? src.guard)
             : a.hookman
               ? (src.hookman ?? src.guard)
+              : a.tarshield
+                ? (src.tarshield ?? src.guard)
+                : a.rodbearer
+                  ? (src.rodbearer ?? src.guard)
+                  : a.crossbowman
+                    ? (src.crossbowman ?? src.guard)
               : a.sergeant
                 ? (src.guard_sergeant ?? src.guard)
                 : a.boss
@@ -306,7 +377,7 @@ export function makeScene(canvas) {
         }
       }
       c.save()
-      c.translate(x, y)
+      c.translate(x, y - lift)
       c.transform(s.dir, 0, -dx, -dy, 0, 0)
       if (scale !== 1) c.scale(scale, scale)
       c.globalAlpha = 0.34
@@ -387,14 +458,50 @@ export function makeScene(canvas) {
           glow(x + 38 * s.dir, y - 75, 68, warm, a.windup > 0 ? 0.65 : 0.27)
         return
       }
-      box(x - 19, y - 82, 38, 5, '#26182b')
-      box(x - 18, y - 81, Math.ceil((36 * a.hp) / a.maxHp), 3, a.sergeant ? '#f2bc68' : '#e54e40')
-      if (a.windup > 0) {
-        glow(x, y - 50, 52, '#ff562d', 0.55)
-        box(x - 1, y - 98, 3, 9, '#ffdc68')
-        box(x - 1, y - 87, 3, 3, '#ffdc68')
+      box(x - 19, y - 82 - lift, 38, 5, '#26182b')
+      box(x - 18, y - 81 - lift, Math.ceil((36 * a.hp) / a.maxHp), 3, a.sergeant ? '#f2bc68' : '#e54e40')
+      if (a.windup > 0 && !a.crossbowman) {
+        glow(x, y - 50 - lift, 52, '#ff562d', 0.55)
+        box(x - 1, y - 98 - lift, 3, 9, '#ffdc68')
+        box(x - 1, y - 87 - lift, 3, 3, '#ffdc68')
       }
     }
+  }
+  // The Crossbowman's warning: a band on the ground from his feet along the line he has locked.
+  // Its half width is the hit width in ground units, so on screen it narrows with the 2:1 view.
+  function drawShotLine(w) {
+    const dx = w.tx - w.x,
+      dy = w.ty - w.y,
+      gy = dy * 1.55,
+      len = Math.hypot(dx, gy)
+    if (len < 1) return
+    const nx = -gy / len,
+      ny = dx / len,
+      hw = 14
+    const ox = nx * hw,
+      oy = (ny * hw) / 1.55
+    const band = (k, fill) => {
+      const ex = w.x + dx * k,
+        ey = w.y + dy * k
+      c.beginPath()
+      c.moveTo(w.x - ox, w.y - oy)
+      c.lineTo(ex - ox, ey - oy)
+      c.lineTo(ex + ox, ey + oy)
+      c.lineTo(w.x + ox, w.y + oy)
+      c.closePath()
+      c.fillStyle = fill
+      c.fill()
+    }
+    band(1, '#bd281955')
+    band(Math.min(1, w.progress), '#ff650e88')
+    c.beginPath()
+    c.moveTo(w.x - ox, w.y - oy)
+    c.lineTo(w.x + dx - ox, w.y + dy - oy)
+    c.moveTo(w.x + ox, w.y + oy)
+    c.lineTo(w.x + dx + ox, w.y + dy + oy)
+    c.strokeStyle = '#ffb05c'
+    c.lineWidth = 2
+    c.stroke()
   }
   function emit(events) {
     for (const e of events) {
@@ -421,7 +528,11 @@ export function makeScene(canvas) {
         death: 0.38,
         spark: 0.37,
         knock: 0.5,
+        tarBlock: 0.22,
+        rodBreak: 0.42,
+        rodOverload: 1.5,
       }[type]
+      if (type === 'rodAbsorb' && e.id) rodFx.set(e.id, t)
       if (!life || !Number.isFinite(x + y)) continue
       effects.push({ ...e, life, age: 0 })
       if (['impact', 'spark', 'parry', 'death', 'hurt', 'thunder', 'storm'].includes(type)) {
@@ -459,7 +570,15 @@ export function makeScene(canvas) {
         c.strokeStyle = '#bffaff'
         c.stroke()
         glow(x, y - 96, 90, blue, 0.7 * (1 - k))
-      } else if (type === 'block' || type === 'break') {
+      } else if (type === 'rodOverload') {
+        // art/ironhold.md: row 2, frames 0 to 4 run out the ring, frame 5 is the bent rod left in the mud
+        const sheet = imgs.ironhold_rod_anim
+        if (sheet) {
+          const age = e.age
+          const f = age < 0.72 ? Math.min(4, Math.floor(age * 7)) : 5
+          c.drawImage(sheet, f * 208, 2 * 224, 208, 224, x - 104, y - 172, 208, 224)
+        }
+      } else if (type === 'block' || type === 'break' || type === 'tarBlock' || type === 'rodBreak') {
         glow(x, y - 44, 70, '#71deff', 0.68 * (1 - k))
         for (let j = 0; j < 10; j++) {
           const l = type === 'break' ? k * 83 : k * 33
@@ -623,10 +742,17 @@ export function makeScene(canvas) {
     // Actors: their shadows and warning circles go on the ground, the bodies join the depth sort.
     const items = []
     const actors = game.stage === 'boat' ? [] : [p, ...game.enemies]
+    perches = game.perches || []
+    if (art) {
+      art.rodFx = rodFx
+      art.now = t
+    }
     for (const a of actors) {
-      oval(a.x, a.y, 23, 8, '#16142777')
+      oval(a.x, a.y - liftOf(a), 23, 8, '#16142777')
       actor(a, a === p, true)
-      if (a.warning) {
+      if (a.warning?.kind === 'line') {
+        drawShotLine(a.warning)
+      } else if (a.warning) {
         const { x, y, radius: r, progress: k } = a.warning
         oval(x, y, r, r / 1.55, '#bd281963')
         oval(x, y, r * k, (r * k) / 1.55, '#ff650e66')
@@ -642,7 +768,7 @@ export function makeScene(canvas) {
         c.stroke()
       }
       items.push({
-        y: a.y + (a.onPlatform ? 3 : 0),
+        y: a.perch && art?.perchSortY ? art.perchSortY(a) : a.y + (a.onPlatform ? 3 : 0),
         draw() {
           c.save()
           if (travel && a === p) c.globalAlpha = travel.opacity

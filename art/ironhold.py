@@ -194,7 +194,7 @@ def paste(img, x, y):
 OWNED = (
     "ironhold_causeway ironhold_buildings ironhold_tide ironhold_puddle ironhold_lock ironhold_tower "
     "ironhold_chain ironhold_crane ironhold_wall ironhold_platform ironhold_notice ironhold_boat ironhold_ship ilse "
-    "ilse_portrait lockkeeper netter hookman guard_sergeant fx_net fx_drizzle fx_conduct tarshield rodbearer crossbowman ironhold_rod_anim ironhold_toll ironhold_loft ironhold_gantry ironhold_moored ironhold_sluice_gate"
+    "ilse_portrait lockkeeper netter hookman guard_sergeant fx_net fx_drizzle fx_conduct tarshield rodbearer crossbowman ironhold_rod_anim ironhold_toll ironhold_toll_boom ironhold_loft ironhold_gantry ironhold_moored ironhold_sluice_gate"
 ).split()
 
 
@@ -3553,6 +3553,8 @@ def rod_offset(i, row):
 def rod_hand(c, hnd):
     X, Y, i = c["X"], c["Y"], c["i"]
     n = POSE["name"]
+    if n.endswith("_nr"):
+        return hnd
     if n == "plant":
         dx, dy, a, shown = RB_PLANT[i]
         return (X + dx, Y + dy) if shown else (X + 10, Y + 38)
@@ -3563,6 +3565,8 @@ def rod_hand(c, hnd):
 
 def rod_weapon(c):
     n, i = POSE["name"], c["i"]
+    if n.endswith("_nr"):
+        return  # the rod is planted: empty hands
     dr, X, Y = c["draw"], c["X"], c["Y"]
     hx, hy = c["hand"]
     rear = c["rear"]
@@ -3638,7 +3642,10 @@ def rod_finish(c):
 
 def make_rodbearer():
     v = Variant(weapon=rod_weapon, hand=rod_hand, front=rod_front, back=rod_back, finish=rod_finish, offset=rod_offset)
-    return v.posed([(0, "idle"), (1, "walk"), (2, "plant"), (3, "idle"), (4, "walk"), (5, "plant")])
+    return v.posed([
+        (0, "idle"), (1, "walk"), (2, "plant"), (3, "idle"), (4, "walk"), (5, "plant"),
+        (0, "idle_nr"), (1, "walk_nr"), (3, "idle_nr"), (4, "walk_nr"),
+    ])
 
 
 
@@ -4390,8 +4397,8 @@ def make_loft():
 
 
 # ------------------------------------------------------------------ toll post
-TLW, TLH = 176, 256
-TLO = (122, 186)
+TLW, TLH = 216, 204
+TLO = (150, 186)
 TL_DECK_Z = 54
 TL_ANG = [0, 12, 30, 52, 74, 88]
 TL_FRAMES = len(TL_ANG)
@@ -4449,14 +4456,14 @@ def toll_boom(W, th, seed):
 
 
 def toll_frame(k):
-    """The toll post on the causeway: a stone gatehouse with a watch deck on top (where
-    two crossbowmen stand), a west stair, a winch on the front and a boom across the road
-    that climbs as the winch turns. k 0 closed, 5 fully raised."""
+    """The toll gatehouse on the causeway: stone, with a watch deck on top (where two
+    crossbowmen stand), a west stair and a winch on the front. The barrier is a separate
+    sheet, ironhold_toll_boom. k only turns the winch crank."""
     begin(TLW, TLH, 7000 + k)
     rr = Random(7000)
     W_ = IW(TLO)
     Z = TL_DECK_Z
-    Uw, Vw = 44, 40
+    Uw, Vw = 60, 52
     # a causeway stone under the footings so the building sits on the road
     for u in range(-20, Uw + 20, 4):
         for v in range(-20, Vw + 20, 4):
@@ -4464,18 +4471,19 @@ def toll_frame(k):
                 a = W_.P(u, v, 0)
                 dot(S[1], a[0], a[1])
     # the stair on the up-left end
-    istair(W_, Uw + 40, Uw + 2, 4, 24, Z, rail=True, seed=7010)
+    istair(W_, Uw + 40, Uw + 2, 14, 34, Z, rail=True, seed=7010)
     # the block: masonry on both faces, quoins and a low arched door
     L, R = W_.Lf(0), W_.Rf(0)
     masonry(R, Vw, Z - 4, False, 7020, damp=16)
     masonry(L, Uw, Z - 4, True, 7021, damp=16)
     quoins(L, Z - 4, True, 7022, 8)
     quoins(R, Z - 4, False, 7023, 7)
-    door(L, 24, 8, 26, 7024, arch=True)
+    door(L, 51, 8, 26, 7024, arch=True)
     window(R, 14, 3, 26, 14, False, glow=False, bars=False)
-    window(L, 38, 3, 24, 12, True, glow=True, bars=False)
-    lantern_arm(L, 36, 44)
-    guard_banner(L, 8, 38, 26)
+    window(R, 38, 3, 26, 14, False, glow=False, bars=False)
+    window(L, 26, 3, 36, 11, True, glow=True, bars=False)
+    lantern_arm(L, 41, 44)
+    guard_banner(L, 12, 40, 26)
     # the watch deck: a timber slab with a lit fascia
     rect(L, -4, Z - 6, Uw + 8, 6, K)
     rect(L, -3, Z - 5, Uw + 6, 4, T[3])
@@ -4529,31 +4537,111 @@ def toll_frame(k):
     hx, hy = fw(36 + 10 * cos(radians(ang + 90)), 18 + 10 * sin(radians(ang + 90)))
     line(K, 3, (hx, hy), (hx + 1, hy - 5))
     oval(T[5], hx + 1, hy - 6, 2, 2)
-    # the hinge post in front of the right end, and the catch post across the road
-    post(W_, -10, 2, 0, 44, 7, True, 7060)
-    post(W_, -10, -TL_REACH - 4, 0, 40, 6, True, 7061)
-    fp = W_.P(-10, -TL_REACH - 4, 40)
-    line(K, 4, (fp[0] - 5, fp[1] - 4), (fp[0], fp[1] + 2), (fp[0] + 5, fp[1] - 4))
-    line(I[3], 2, (fp[0] - 5, fp[1] - 4), (fp[0], fp[1] + 1), (fp[0] + 5, fp[1] - 4))
-    for q in range(3):  # worn bronze studs at the foot of the post
-        dot(BRZ[2], *W_.P(-10, -TL_REACH - 7, 6 + q * 8))
-    B = toll_boom(W_, TL_ANG[k], 7070)
-    # rope from the drum to the tail of the boom
-    d0 = fw(18, 17)
-    t = B(-18)
-    line(K, 2, d0, (t[0], t[1] + 12))
-    line(HEMP[2], 1, d0, (t[0], t[1] + 12))
     return im
 
 
 def make_toll():
-    sheet = Image.new("RGBA", (TLW * TL_FRAMES, TLH))
-    for k in range(TL_FRAMES):
-        sheet.alpha_composite(toll_frame(k), (k * TLW, 0))
+    """One frame: the gatehouse. The crank on the winch sits at its resting turn."""
+    return save("ironhold_toll", toll_frame(0))
+
+
+# The barrier. Seen in the game's own projection the road runs along the screen and the
+# beam lies across it from north to south, so it is a vertical strip on the screen: a
+# striped beam on a stone pivot post at the north end and a forked catch post at the south
+# end. Raising it turns the beam up on its pivot, so the strip shortens and flips above the
+# post. 64x420 cells, 6 frames. North post ground point (32, 190), south post (32, 402).
+BMW, BMH = 64, 420
+BM_N, BM_S = (32, 190), (32, 402)
+BM_HEIGHT = 44
+BM_UP = 118  # how far the beam stands above its pivot when raised
+BM_ANG = [0, 18, 38, 58, 76, 90]
+BM_FRAMES = len(BM_ANG)
+
+
+def boom_frame(k):
+    begin(BMW, BMH, 7300 + k)
+    th = radians(BM_ANG[k])
+    span = BM_S[1] - BM_N[1]
+    px0, py0 = BM_N[0], BM_N[1] - BM_HEIGHT  # pivot, at the top of the north post
+    ex, ey = px0, py0 + span * cos(th) - BM_UP * sin(th)  # the nose of the beam
+    tx, ty = px0, py0 - 24 * cos(th) + 18 * sin(th)  # the tail, with the counterweight
+    # shadow on the road under the beam: a translucent strip that follows the beam to the ground
+    gy1 = BM_N[1] + span * cos(th) * 0.98 - 0 if th < radians(80) else BM_N[1] + 6
+    if th < radians(86):
+        blend([[(px0 - 3, BM_N[1]), (px0 + 5, BM_N[1]), (px0 + 5, gy1), (px0 - 3, gy1)]], K, 70)
+    # south catch post: timber, forked at the top where the nose rests
+    sx, sy = BM_S
+    box(K, sx - 4, sy - 42, sx + 4, sy)
+    box(T[3], sx - 3, sy - 41, sx + 3, sy - 1)
+    box(T[5], sx - 3, sy - 41, sx - 3, sy - 1)
+    box(T[1], sx + 2, sy - 41, sx + 3, sy - 1)
+    line(K, 3, (sx - 6, sy - 48), (sx - 4, sy - 40))
+    line(K, 3, (sx + 6, sy - 48), (sx + 4, sy - 40))
+    line(I[3], 1, (sx - 6, sy - 48), (sx - 4, sy - 42))
+    line(I[3], 1, (sx + 6, sy - 48), (sx + 4, sy - 42))
+    for q in range(3):
+        dot(BRZ[2], sx, sy - 8 - q * 9)
+    oval(K, sx, sy + 1, 7, 3)
+    # north pivot post: a stone pillar with an iron boss
+    nx, ny = BM_N
+    box(K, nx - 8, ny - 50, nx + 8, ny)
+    box(S[3], nx - 7, ny - 49, nx + 7, ny - 1)
+    box(S[4], nx - 7, ny - 49, nx - 4, ny - 1)
+    box(SH[2], nx + 4, ny - 49, nx + 7, ny - 1)
+    for yy in range(ny - 46, ny - 2, 8):
+        line(S[1], 1, (nx - 7, yy), (nx + 7, yy))
+    box(S[5], nx - 8, ny - 52, nx + 8, ny - 49)
+    oval(K, nx, ny + 1, 9, 3)
+    # the counterweight: a stone block on a chain from the tail
+    bx, by = tx, ty
+    line(K, 3, (px0, py0), (bx, by))
+    line(I[3], 1, (px0, py0), (bx, by))
+    box(K, bx - 7, by - 2, bx + 7, by + 14)
+    box(S[2], bx - 6, by - 1, bx + 6, by + 13)
+    box(S[4], bx - 6, by - 1, bx - 3, by + 13)
+    box(SH[1], bx + 3, by - 1, bx + 6, by + 13)
+    line(I[1], 1, (bx - 6, by + 6), (bx + 6, by + 6))
+    # the beam: bands of plum and bronze, 8 px wide, lit on the left edge, dark on the right
+    n = 18
+    for i in range(n):
+        t0, t1 = i / n, (i + 1) / n
+        y0 = py0 + (ey - py0) * t0
+        y1 = py0 + (ey - py0) * t1
+        a, b = (min(y0, y1), max(y0, y1))
+        box(K, px0 - 5, a - 1, px0 + 4, b + 1)
+    for i in range(n):
+        t0, t1 = i / n, (i + 1) / n
+        y0 = py0 + (ey - py0) * t0
+        y1 = py0 + (ey - py0) * t1
+        a, b = (min(y0, y1), max(y0, y1))
+        col = PLM[1] if i % 2 else BRZ[1]
+        lit = PLM[3] if i % 2 else BRZ[3]
+        shd = PLM[0] if i % 2 else BRZ[0]
+        box(col, px0 - 4, a, px0 + 3, b)
+        box(lit, px0 - 4, a, px0 - 3, b)
+        box(shd, px0 + 3, a, px0 + 3, b)
+    for q in range(1, 4):  # iron straps
+        yy = py0 + (ey - py0) * q / 4
+        box(I[1], px0 - 5, yy - 1, px0 + 4, yy + 1)
+        dot(I[5], px0 - 4, yy - 1)
+    oval(K, ex, ey, 5, 4)
+    oval(I[3], ex, ey, 4, 3)
+    dot(I[6], ex - 1, ey - 1)
+    # the boss on the pivot, over the beam
+    oval(K, px0, py0, 6, 6)
+    oval(I[3], px0, py0, 5, 5)
+    oval(I[5], px0 - 1, py0 - 1, 2, 2)
+    return im
+
+
+def make_toll_boom():
+    sheet = Image.new("RGBA", (BMW * BM_FRAMES, BMH))
+    for k in range(BM_FRAMES):
+        sheet.alpha_composite(boom_frame(k), (k * BMW, 0))
     global im, d
     im = sheet
     d = ImageDraw.Draw(im)
-    return save("ironhold_toll", sheet)
+    return save("ironhold_toll_boom", sheet)
 
 
 
@@ -4575,7 +4663,7 @@ def ms_top(u):
         return 64
     if u < 60:
         return 64 - (u - 52) * 3.5
-    if 111 <= u <= 131:
+    if 103 <= u <= 139:
         return 27  # the gangway: the bulwark is open where the plank is hinged
     if u < 200:
         return 36
@@ -4785,15 +4873,20 @@ def ms_frame(k):
     def Pl(s, du=0):
         return W_.P(hu + du, hv - s * cos(th), hz + s * sin(th))
 
-    for du in (-4, 4):
-        line(K, 3, Pl(0, du), Pl(MS_PLANK, du))
-    line(K, 9, Pl(0), Pl(MS_PLANK))
-    line(T[3], 7, Pl(0), Pl(MS_PLANK))
-    line(T[5], 1, (Pl(0)[0] - 2, Pl(0)[1] - 3), (Pl(MS_PLANK)[0] - 2, Pl(MS_PLANK)[1] - 3))
-    for s in range(5, MS_PLANK, 7):
-        a, b = Pl(s, -3), Pl(s, 3)
-        line(T[1], 1, a, b)
-    for du in (-4, 4):  # rope rails
+    # the plank: a broad board, 28 wide so two can pass, cleated, with a rope rail on each edge
+    HWd = 13
+    quadp = [Pl(0, -HWd), Pl(0, HWd), Pl(MS_PLANK, HWd), Pl(MS_PLANK, -HWd)]
+    poly(K, *[(x + dx, y + dy) for (x, y), (dx, dy) in zip(quadp, ((-1, 0), (1, 0), (1, 1), (-1, 1)))])
+    poly(T[3], *quadp)
+    near_, far_ = (Pl(0, -HWd), Pl(MS_PLANK, -HWd)), (Pl(0, HWd), Pl(MS_PLANK, HWd))
+    line(T[5], 1, *near_)
+    line(T[1], 1, *far_)
+    for q in range(-HWd + 6, HWd - 3, 6):  # the boards, along the plank
+        line(T[2], 1, Pl(1, q), Pl(MS_PLANK - 1, q))
+    for s in range(5, MS_PLANK, 7):  # cleats across it
+        line(T[1], 1, Pl(s, -HWd + 1), Pl(s, HWd - 1))
+        line(T[4], 1, Pl(s + 1, -HWd + 1), Pl(s + 1, HWd - 1))
+    for du in (-HWd, HWd):  # rope rails
         a, b = Pl(0, du), Pl(MS_PLANK, du)
         line(HEMP[1], 1, (a[0], a[1] - 11), (b[0], b[1] - 11))
         line(K, 1, (a[0], a[1] - 8), (a[0], a[1] - 12))
@@ -4920,6 +5013,7 @@ def make_scale_up():
     save("crossbowman", make_crossbowman())
     make_rod_anim()
     make_toll()
+    make_toll_boom()
     make_loft()
     make_gantry()
     make_moored()
@@ -4969,8 +5063,10 @@ def scale_sheet(path):
             ax, ay = tx * 64 + (32 if ty % 2 else 0) - 32, ty * 16 - 16
             mock.alpha_composite(cw_.crop((0, 0, 64, 32)) if (tx + ty) % 3 else cw_.crop((64, 0, 128, 32)), (ax, ay))
     toll = ld("ironhold_toll")
+    mock.alpha_composite(toll.crop((0, 0, TLW, TLH)), (0, 10))
+    boom = ld("ironhold_toll_boom")
     for n, k in enumerate((0, 2, 4, 5)):
-        mock.alpha_composite(toll.crop((k * TLW, 0, k * TLW + TLW, TLH)), (n * 180, 10))
+        mock.alpha_composite(boom.crop((k * BMW, 0, k * BMW + BMW, BMH)), (230 + n * 120, 10))
     loft = ld("ironhold_loft")
     mock.alpha_composite(loft, (740, 10))
     sl = ld("ironhold_sluice_gate")

@@ -128,12 +128,17 @@ function isoPointToSegmentDist(px, py, ax, ay, bx, by) {
   return Math.hypot(dx - sx * t, dy - sy * t)
 }
 
-function emitFirstSight(game, kind, events) {
+export const CROSSBOW_NOTICE_NEUTRAL = 'Crossbows above.'
+
+function emitFirstSight(game, kind, events, who = null) {
   if (!events || !FIRST_SIGHT_NOTICES[kind]) return
   if (!game._seenHarborTypes) game._seenHarborTypes = new Set()
   if (game._seenHarborTypes.has(kind)) return
   game._seenHarborTypes.add(kind)
-  events.push({ type: 'notice', text: FIRST_SIGHT_NOTICES[kind], kind })
+  // The gantry line is only true where there is a gantry.
+  const text =
+    kind === 'crossbowman' && !/gantry/.test(who?.perch ?? '') ? CROSSBOW_NOTICE_NEUTRAL : FIRST_SIGHT_NOTICES[kind]
+  events.push({ type: 'notice', text, kind })
 }
 
 export function isHarborEnemy(e) {
@@ -834,6 +839,7 @@ function resolveTarBash(game, e, m, events) {
     m.cool = TARSHIELD_RECOVERY
     e.shieldUp = false
     e.shieldDown = Math.max(e.shieldDown || 0, TARSHIELD_PARRY_STAGGER)
+    e.staggerLeft = TARSHIELD_PARRY_STAGGER
     events.push({ type: 'parry', x: e.x, y: e.y })
     events.push({ type: 'tarStagger', x: e.x, y: e.y, duration: TARSHIELD_PARRY_STAGGER })
     return
@@ -861,6 +867,7 @@ export function updateTarshield(game, e, m, dt, events) {
   m.state = m.state ?? 'chase'
   m.cool = dec(m.cool, h)
   m.stagger = dec(m.stagger, h)
+  e.staggerLeft = dec(e.staggerLeft, h) // drawn as the stagger rows of tarshield.png
   e.hit = dec(e.hit, h)
   e.attack = dec(e.attack, h)
   e.moving = false
@@ -1033,7 +1040,7 @@ function resolveCrossbowShot(game, e, m, events) {
 
 export function updateCrossbowman(game, e, m, dt, events) {
   if (m.dead || !(e.hp > 0)) return
-  emitFirstSight(game, 'crossbowman', events)
+  emitFirstSight(game, 'crossbowman', events, e)
 
   const p = game.player
   const h = clamp(finite(dt), 0, MAX_STEP)
