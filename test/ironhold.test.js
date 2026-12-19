@@ -14,7 +14,11 @@ import {
   DIALOGUE,
   TITLE_CARD,
   TIDE_LEVELS,
+  HARBOUR_YARD_POLY,
+  inIronholdWalkable,
+  CHECKPOINTS,
 } from '../src/ironhold.js'
+import { pointInPolygon } from '../src/tide.js'
 import {
   createLockkeeper,
   lockkeeperHit,
@@ -285,4 +289,34 @@ test('tasks persist across checkpoint death and backward-compatible save/reload'
   assert.equal(reloaded.warehouseSluiceDone, true)
   assert.deepEqual(reloaded.craneWinchesDone, ['crane-west'])
   assert.equal(reloaded.gangplankDown, true)
+})
+
+test('harbour yard polygon uses 2:1 diagonal exterior edges and matches walkability and tide', () => {
+  // Check the 6 exterior diagonal segments (indices 0, 1, 4, 5, 7, 8) all have |dy/dx| === 0.5
+  for (const idx of [0, 1, 4, 5, 7, 8]) {
+    const a = HARBOUR_YARD_POLY[idx]
+    const b = HARBOUR_YARD_POLY[(idx + 1) % HARBOUR_YARD_POLY.length]
+    const slope = Math.abs((b.y - a.y) / (b.x - a.x))
+    assert.ok(Math.abs(slope - 0.5) < 1e-6, `edge ${idx} slope ${slope} !== 0.5`)
+  }
+  // Key areas inside the yard stay walkable
+  assert.equal(inIronholdWalkable(...CHECKPOINTS.chains, false), true)
+  assert.equal(inIronholdWalkable(760, 410, false), true) // crane-west winch
+  assert.equal(inIronholdWalkable(1980, 460, false), true) // SE quay past moored ship
+  // Boat slip water pocket & locked sea-lock basin stay unwalkable
+  assert.equal(inIronholdWalkable(560, 260, false), false)
+  assert.equal(inIronholdWalkable(2400, 0, false), false)
+  assert.equal(inIronholdWalkable(2400, 0, true), true)
+  // Every harbour tide polygon vertex lies on or inside HARBOUR_YARD_POLY
+  for (const lvl of [1, 2, 3]) {
+    for (const body of TIDE_LEVELS[lvl]) {
+      for (const pt of body.points) {
+        assert.equal(
+          pointInPolygon(pt.x, pt.y, HARBOUR_YARD_POLY),
+          true,
+          `tide lvl ${lvl} ${body.id} point (${pt.x}, ${pt.y}) left yard polygon`,
+        )
+      }
+    }
+  }
 })

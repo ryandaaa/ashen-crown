@@ -193,6 +193,23 @@ export const LOCK_TOWER = { x: 2896, y: -52 }
 export const LOCK_WINCH = { x: 2852, y: 0 }
 export const LOCK_GATE_X = 2037
 
+// Lower harbour yard polygon on the 2:1 isometric diagonal lattice (dy/dx = ±0.5 on every
+// exterior diagonal shore edge; interior straight edges join the ferry terrace at x = 520
+// and the yard behind the sea-lock basin at x = 2024).
+export const HARBOUR_YARD_POLY = Object.freeze([
+  { x: 520, y: -220 },  // joins ferry terrace NE corner
+  { x: 304, y: -328 },  // NW diagonal (slope +0.5)
+  { x: 800, y: -576 },  // NW-north diagonal (slope -0.5)
+  { x: 2024, y: -576 }, // north rim (steps diagonally on iso lattice)
+  { x: 2024, y: 0 },    // joins yard behind lock basin (interior seam)
+  { x: 2472, y: 224 },  // SW face of lock basin (slope +0.5)
+  { x: 1768, y: 576 },  // SE quay wrapping moored ship berth (slope -0.5)
+  { x: 768, y: 576 },   // south rim (steps diagonally on iso lattice)
+  { x: 384, y: 384 },   // SW diagonal (slope +0.5)
+  { x: 702, y: 225 },   // boat slip south rim (slope -0.5)
+  { x: 520, y: 225 },   // joins ferry terrace SE corner
+])
+
 export const BASIN = Object.freeze({ x: 2472, y: -224, size: 448, wall: 44 })
 export function basinUV(x, y) {
   const X = x - BASIN.x
@@ -353,6 +370,20 @@ export function isoOutline(cells) {
   })
 }
 const snap = (poly) => isoOutline(isoCellsInside(poly))
+const snapInYard = (poly) =>
+  isoOutline(
+    isoCellsInside(poly).filter(([a, b]) => {
+      const cx = 32 * a + 32
+      const cy = 16 * b + 16
+      return [
+        [cx, cy],
+        [cx - 32, cy],
+        [cx + 32, cy],
+        [cx, cy - 16],
+        [cx, cy + 16],
+      ].every(([x, y]) => pointInPolygon(x, y, HARBOUR_YARD_POLY))
+    }),
+  )
 const puddle = (cx, cy, rx, ry, seed) => isoOutline(isoBlobCells(cx, cy, rx, ry, seed))
 
 // Tide polygons snapped to whole 64x32 lattice cells at every level.
@@ -370,11 +401,11 @@ export const TIDE_LEVELS = Object.freeze({
     { id: 'causeway-east', level: 0, points: puddle(-760, 0, 118, 56, 7) },
   ],
   // Level 1 (1st chain cut): low channel running across the enlarged lower harbour.
-  1: [{ id: 'harbor-low', level: 1, points: snap(chamfer(555, -108, 2005, 108, 54)) }],
+  1: [{ id: 'harbor-low', level: 1, points: snapInYard(chamfer(555, -108, 2005, 108, 54)) }],
   // Level 2 (2nd chain cut): spreads across most of the lower harbour floor.
-  2: [{ id: 'harbor-mid', level: 2, points: snap(chamfer(530, -455, 2025, 455, 110)) }],
+  2: [{ id: 'harbor-mid', level: 2, points: snapInYard(chamfer(530, -455, 2025, 455, 110)) }],
   // Level 3 (3rd chain cut): floods virtually the entire lower harbour basin.
-  3: [{ id: 'harbor-high', level: 3, points: snap(chamfer(515, -576, 2037, 576, 140)) }],
+  3: [{ id: 'harbor-high', level: 3, points: snapInYard(chamfer(515, -576, 2037, 576, 140)) }],
 })
 
 export const LOCK_CHAMBER_WATER = {
@@ -655,8 +686,9 @@ export function inIronholdWalkable(x, y, gateOpen = false, tasks = {}) {
   // Ferry terrace + steps
   if (x >= 220 && x <= 520 && y >= -220 && y <= 225) return true
 
-  // Enlarged lower harbour (warehouse, crane yard, east quay)
-  if (x >= 520 && x <= LOCK_GATE_X && y >= -576 && y <= 576) {
+  // Enlarged lower harbour (warehouse, crane yard, east quay) matching the drawn diagonal polygon
+  if (pointInPolygon(x, y, HARBOUR_YARD_POLY)) {
+    if (!gateOpen && inBasin(x, y)) return false
     // East quay water berth holding the moored ship
     if (pointInPolygon(x, y, SHIP_BERTH_WATER)) {
       if (pointInPolygon(x, y, SHIP_FOOT)) return true

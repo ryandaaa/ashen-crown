@@ -1,5 +1,6 @@
 // Chapter 3 art: draws Ironhold from the sprites in art/ironhold.md, with
 // The Ironhold map painter. The chapter 3 scale-up structures use the sprites of art/ironhold.md.
+import { pointInPolygon } from './tide.js'
 import {
   CHAIN_SITES,
   CRANE_WINCHES,
@@ -20,6 +21,7 @@ import {
   CHALKED_DOOR,
   CRANE_METAL,
   CRANE_ART,
+  HARBOUR_YARD_POLY,
   ILSE_SPOT,
   KING_SHIP,
   LOCK_TOWER,
@@ -426,11 +428,9 @@ export function makeIronholdArt(imgs, shade) {
     g.restore()
   }
   // The land of the harbour: the square, the ferry terrace and the lower yard are painted cell by cell on
-  // the 2:1 lattice, so every shore is a run of diagonals and every quay wall follows it. A cell is land
-  // when its centre lies in one of the old rectangles and not in the berth water.
+  // the 2:1 lattice, so every shore is a run of diagonals and every quay wall follows it.
   const R_SQUARE = { x0: -320, y0: -235, x1: 220, y1: 235 }
   const R_TERRACE = { x0: 220, y0: -220, x1: 520, y1: 225 }
-  const R_YARD = { x0: 520, y0: -680, x1: 2037, y1: 576 }
   const inRect = (r, x, y) => x >= r.x0 && x < r.x1 && y >= r.y0 && y < r.y1
   const berth = isoCellsInside(SHIP_BERTH_WATER)
   const berthSet = new Set(berth.map(cellKey))
@@ -438,12 +438,12 @@ export function makeIronholdArt(imgs, shade) {
     if (berthSet.has(cellKey([a, b]))) return null
     if (inRect(R_SQUARE, cx, cy)) return 'slab'
     if (inRect(R_TERRACE, cx, cy) || (cx > 300 && cx < 420 && cy >= 225 && cy < 246)) return 'plank'
-    if (inRect(R_YARD, cx, cy)) return 'yard'
+    if (pointInPolygon(cx, cy, HARBOUR_YARD_POLY)) return 'yard'
     return null
   }
   const landCells = { slab: [], plank: [], yard: [] }
   const landSet = new Set()
-  for (const [a, b] of isoCells(-352, -700, 2070, 600)) {
+  for (const [a, b] of isoCells(-352, -700, 2520, 620)) {
     const kind = landKind(32 * a + 32, 16 * b + 16, a, b)
     if (!kind) continue
     landCells[kind].push([a, b])
@@ -1286,8 +1286,8 @@ export function makeIronholdArt(imgs, shade) {
 
   // ---------------------------------------------------------------- the water
   const bodyLevel = (body) => (body.level <= 1 ? 0 : body.level - 1)
-  // Solid ground rectangle inside the lower harbour yard where bay water is never visible.
-  const SOLID_HARBOUR = { x0: 520, y0: -576, x1: 1550, y1: 576 }
+  // Solid ground rectangle strictly inside HARBOUR_YARD_POLY where bay water is never visible.
+  const SOLID_HARBOUR = { x0: 800, y0: -544, x1: 1550, y1: 544 }
   function drawWater(c, game, time, view) {
     // Skip bay water entirely when the entire viewport lies inside opaque lower-harbour ground.
     if (
