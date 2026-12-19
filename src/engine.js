@@ -1,8 +1,16 @@
-// Ashen Crown gameplay simulation. Pure logic: no rendering, no DOM, no imports.
+// Ashen Crown gameplay simulation. Pure logic: no rendering, no DOM.
 //
 // Coordinates are screen pixels (+x right, +y down). Distances and angles are
 // measured in "iso space", where dy is scaled by ISO before use, so a vertical
 // offset looks as long as it does on the isometric view.
+
+import {
+  WEATHER_RAMP_TIME,
+  cooldownMultiplier,
+  getWeather,
+  isSky,
+  lerpWeather,
+} from './weather.js'
 
 const MAX_HP = 100
 const MAX_MANA = 100
@@ -14,7 +22,6 @@ const SPRINT_MULT = 1.7
 const SPRINT_MANA_PER_S = 14
 const GUARD_MOVE_MULT = 0.6
 const ATTACK_MOVE_MULT = 0.5
-const MANA_REGEN_PER_S = 6
 const HP_REGEN_PER_S = 6
 const REGEN_DELAY = 4
 const ACTOR_RADIUS = 5
@@ -58,15 +65,12 @@ const BOLT_COOLDOWN = 5
 const BOLT_COST = 25
 const BOLT_RANGE = 260
 const BOLT_LINK_RANGE = 150
-const BOLT_MAX_TARGETS = 4
 const BOLT_DAMAGE = 2
 const BOLT_KNOCK = 12
 
 const STORM_COOLDOWN = 12
-const STORM_COST = 40
 const STORM_RANGE = 260
 const STORM_FALLBACK = 160
-const STORM_RADIUS = 170
 const STORM_DAMAGE = 2
 const STORM_KNOCK = 30
 
@@ -131,9 +135,13 @@ function setFacing(obj, dir) {
 }
 
 export class Game {
-  constructor(blocked, isEast = () => true) {
+  constructor(blocked, isEast = () => true, { sky = 'baseline', lightningDisabled = false } = {}) {
     this.isEast = isEast
     this.blocked = typeof blocked === 'function' ? blocked : () => false
+    this.sky = isSky(sky) ? sky : 'baseline'
+    this.weather = getWeather(this.sky)
+    this.lightningDisabled = !!lightningDisabled
+    this._weatherRamp = null
 
     this.player = {
       x: 0,
@@ -168,6 +176,57 @@ export class Game {
     this._ai = new WeakMap()
   }
 
+  setSky(sky, ramp = WEATHER_RAMP_TIME) {
+    const nextSky = isSky(sky) ? sky : 'baseline'
+    const target = getWeather(nextSky)
+    const duration = finite(ramp, WEATHER_RAMP_TIME)
+    if (duration <= 0) {
+      const prev = this.weather
+      this.sky = nextSky
+      this.weather = target
+      this._weatherRamp = null
+      this._rescaleCooldowns(prev, target)
+      return
+    }
+    if (nextSky === this.sky && !this._weatherRamp) return
+    this.sky = nextSky
+    this._weatherRamp = {
+      from: this.weather,
+      to: target,
+      elapsed: 0,
+      duration,
+    }
+  }
+
+  _advanceWeather(h) {
+    const ramp = this._weatherRamp
+    if (!ramp) return
+    const prev = this.weather
+    ramp.elapsed += h
+    if (ramp.elapsed >= ramp.duration - 1e-9) {
+      this.weather = ramp.to
+      this._weatherRamp = null
+    } else {
+      this.weather = lerpWeather(ramp.from, ramp.to, ramp.elapsed / ramp.duration)
+    }
+    this._rescaleCooldowns(prev, this.weather)
+  }
+
+  // Keep running ability cooldowns proportional to the active weather multiplier.
+  _rescaleCooldowns(prev, next) {
+    const cd = this.cooldowns
+    for (const k of ['q', 'e', 'r']) {
+      if (cd[k] <= 0) continue
+      const fromMult = cooldownMultiplier(prev, k)
+      const toMult = cooldownMultiplier(next, k)
+      if (fromMult > 0 && toMult !== fromMult) cd[k] *= toMult / fromMult
+    }
+  }
+
+  _lightningDamage(e, base) {
+    return e.boss || e.elite || e.warden ? base * this.weather.eliteDamageMult : base
+  }
+
   // ---------------------------------------------------------------------------
   // Public step
   // ---------------------------------------------------------------------------
@@ -180,8 +239,9 @@ export class Game {
     const cd = this.cooldowns
     const h = clamp(finite(dt), 0, MAX_STEP)
 
-    // Timers.
+    // Timers and sky transition.
     for (const k of Object.keys(cd)) cd[k] = Math.max(0, cd[k] - h)
+    this._advanceWeather(h)
     p.attack = Math.max(0, p.attack - h)
     p.dash = Math.max(0, p.dash - h)
     p.invuln = Math.max(0, p.invuln - h)
@@ -253,7 +313,7 @@ export class Game {
       p.sprinting = sprinting && p.moving
       if (p.sprinting) p.mana = Math.max(0, p.mana - SPRINT_MANA_PER_S * h)
     }
-    p.mana = Math.min(MAX_MANA, p.mana + MANA_REGEN_PER_S * h)
+    p.mana = Math.min(MAX_MANA, p.mana + this.weather.manaRegen * h)
 
     // Melee: swings repeat while attack is held, gated by the swing timer.
     if (p.attack <= 0 && p.dash <= 0 && s.attackBuffer > 0) {
@@ -261,9 +321,11 @@ export class Game {
     }
 
     // Abilities.
-    if (pressed.q) this._thunder(aimValid, events)
-    if (pressed.e) this._bolt(events)
-    if (pressed.r) this._storm(hasAim ? { x: inp.aimX, y: inp.aimY } : null, events)
+    if (!this.lightningDisabled) {
+      if (pressed.q) this._thunder(aimValid, events)
+      if (pressed.e) this._bolt(events)
+      if (pressed.r) this._storm(hasAim ? { x: inp.aimX, y: inp.aimY } : null, events)
+    }
 
     // Encounter trigger on the east side of the river.
     if (this.wave === 0 && p.x > ENCOUNTER_X && this.isEast(p.x, p.y)) this._beginWave(1, events)
@@ -379,11 +441,12 @@ export class Game {
   }
 
   _thunder(aimDir, events) {
+    if (this.lightningDisabled) return
     const p = this.player
     const cd = this.cooldowns
     if (cd.q > 0 || p.mana < THUNDER_COST) return
     p.mana -= THUNDER_COST
-    cd.q = THUNDER_COOLDOWN
+    cd.q = THUNDER_COOLDOWN * cooldownMultiplier(this.weather, 'q')
 
     const dir = this._meleeDir(aimDir)
     setFacing(p, dir)
@@ -401,29 +464,37 @@ export class Game {
       if (isoDist(p.x, p.y, e.x, e.y) > THUNDER_RANGE) continue
       const to = { x: e.x - p.x, y: e.y - p.y }
       if (angleBetween(dir, to) > THUNDER_HALF_ARC) continue
-      this._hitEnemy(e, THUNDER_DAMAGE, THUNDER_KNOCK, unit(to.x, to.y), events)
+      this._hitEnemy(e, this._lightningDamage(e, THUNDER_DAMAGE), THUNDER_KNOCK, unit(to.x, to.y), events)
     }
   }
 
   // Chain lightning. Does nothing (no cost, no cooldown) when no enemy is in range.
   _bolt(events) {
+    if (this.lightningDisabled) return
     const p = this.player
     const cd = this.cooldowns
     if (cd.e > 0 || p.mana < BOLT_COST) return
     const first = this._nearestEnemy(p.x, p.y, BOLT_RANGE, null)
     if (!first) return
     p.mana -= BOLT_COST
-    cd.e = BOLT_COOLDOWN
+    cd.e = BOLT_COOLDOWN * cooldownMultiplier(this.weather, 'e')
 
+    const maxTargets = Math.round(this.weather.boltTargets)
     const hit = new Set()
     let from = { x: p.x, y: p.y }
     let target = first
-    while (target && hit.size < BOLT_MAX_TARGETS) {
+    while (target && hit.size < maxTargets) {
       hit.add(target)
       const tx = target.x
       const ty = target.y
       events.push({ type: 'bolt', x: from.x, y: from.y, tx, ty, amount: BOLT_DAMAGE })
-      this._hitEnemy(target, BOLT_DAMAGE, BOLT_KNOCK, unit(tx - from.x, ty - from.y), events)
+      this._hitEnemy(
+        target,
+        this._lightningDamage(target, BOLT_DAMAGE),
+        BOLT_KNOCK,
+        unit(tx - from.x, ty - from.y),
+        events,
+      )
       from = { x: tx, y: ty }
       target = this._nearestEnemy(tx, ty, BOLT_LINK_RANGE, hit)
     }
@@ -432,9 +503,12 @@ export class Game {
   // Storm AoE. Centers on the cursor (capped at STORM_RANGE), otherwise on
   // the nearest enemy, otherwise in front of the player.
   _storm(aim, events) {
+    if (this.lightningDisabled) return
     const p = this.player
     const cd = this.cooldowns
-    if (cd.r > 0 || p.mana < STORM_COST) return
+    const stormCost = this.weather.stormCost
+    const stormRadius = this.weather.stormRadius
+    if (cd.r > 0 || p.mana < stormCost) return
 
     let cx
     let cy
@@ -460,14 +534,20 @@ export class Game {
       }
     }
 
-    p.mana -= STORM_COST
-    cd.r = STORM_COOLDOWN
+    p.mana -= stormCost
+    cd.r = STORM_COOLDOWN * cooldownMultiplier(this.weather, 'r')
     events.push({ type: 'storm', x: cx, y: cy, amount: STORM_DAMAGE })
 
     for (const e of this.enemies) {
       if (this._meta(e).dead) continue
-      if (isoDist(cx, cy, e.x, e.y) > STORM_RADIUS) continue
-      this._hitEnemy(e, STORM_DAMAGE, STORM_KNOCK, unit(e.x - cx, e.y - cy), events)
+      if (isoDist(cx, cy, e.x, e.y) > stormRadius) continue
+      this._hitEnemy(
+        e,
+        this._lightningDamage(e, STORM_DAMAGE),
+        STORM_KNOCK,
+        unit(e.x - cx, e.y - cy),
+        events,
+      )
     }
   }
 
