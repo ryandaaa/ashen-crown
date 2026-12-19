@@ -34,6 +34,8 @@ const warning = [
 const account = [
   ['Courier', 'They took the royal orders. The captain holds them across the bridge.'],
   ['Kael', 'That’s bakehouse linen. Press it hard against the wound.'],
+  ['Courier', 'Two swords on one back. Expecting company?'],
+  ['Kael', 'One of them is going home.'],
   ['Courier', 'Coming in, I counted six doors. Mira only knocked on five.'],
   ['Kael', 'Then I check the sixth before the bell.'],
   [
@@ -78,11 +80,16 @@ const revisit = [
   ['Kael', 'Now I know what it meant to them.'],
   ['Voice behind the door', 'Go east by the main road. The back lanes are full of royal men.'],
 ]
+const leaveSwordLines = [
+  ['Kael', 'Your sister carried this to the west gate. It should come home.'],
+]
 
 export class RoadGame extends Game {
   constructor(stage = 'mira') {
     super(blocked, (x, y) => x > river(y))
     this.road = Object.hasOwn(checkpoints, stage) ? stage : 'mira'
+    this.bakehouseRevisited = false
+    this.swordLeft = false
     this.blocked = (x, y) => blocked(x, y) || (!this.open && onBridge(x, y) && x >= 430)
     this.checkpoint()
   }
@@ -139,6 +146,8 @@ export class RoadGame extends Game {
       this.player.hp = this.player.mana = 100
     }
     if (action === 'knock') this.road = 'bell'
+    if (action === 'revisit') this.bakehouseRevisited = true
+    if (action === 'leaveSword') this.swordLeft = true
     if (action === 'ring') {
       this.road = 'defend'
       this.charge = 0
@@ -242,8 +251,17 @@ export function roadAction(g) {
   if (g.road === 'bell' && dist(g.player, bell) < 110)
     return { name: 'Ring the storm bell', action: 'ring' }
   if (g.road === 'bridge' && atHouse) return { name: 'Answer the window', lines: shutterTalk }
-  if (g.road === 'orders' && g.finished && atHouse)
-    return { name: 'Knock on the bakehouse door', lines: revisit }
+  if (g.road === 'orders' && g.finished && atHouse) {
+    if (g.swordLeft) return null
+    if (g.bakehouseRevisited) {
+      return {
+        name: 'Leave the sword at the door',
+        lines: leaveSwordLines,
+        action: 'leaveSword',
+      }
+    }
+    return { name: 'Knock on the bakehouse door', lines: revisit, action: 'revisit' }
+  }
   if (g.road === 'orders') return storyAt(g.player, g.wave, g.finished)
   return null
 }

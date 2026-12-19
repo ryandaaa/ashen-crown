@@ -31,6 +31,8 @@ const isEast = (x, y) => x > river(y)
 let passage = null
 // Kael's grave marker lives in the woods but outlasts area changes and reloads.
 let woodsMarker = false
+let bakehouseRevisited = false
+let swordLeft = false
 let ironholdMeta = { stage: null, chainsCut: [], tasks: {} }
 let interludes = []
 let interludePending = false
@@ -259,6 +261,8 @@ function save(force = false) {
   if (interludes.length) payload.interludes = [...interludes]
   if (interludePending && !interludes.includes(INTERLUDE_ID)) payload.interludePending = true
   if (creditsSeen) payload.creditsSeen = true
+  if (bakehouseRevisited || game.bakehouseRevisited) payload.bakehouseRevisited = true
+  if (swordLeft || game.swordLeft) payload.swordLeft = true
   try {
     localStorage.setItem('ashen-v1', JSON.stringify(payload))
   } catch {}
@@ -272,6 +276,8 @@ function restore() {
     const savedTasks =
       data?.ironholdTasks && typeof data.ironholdTasks === 'object' ? data.ironholdTasks : {}
     woodsMarker = data?.markerPulled === true
+    bakehouseRevisited = data?.bakehouseRevisited === true
+    swordLeft = data?.swordLeft === true
     creditsSeen = data?.creditsSeen === true
     interludes = Array.isArray(data?.interludes)
       ? data.interludes.filter((v) => typeof v === 'string')
@@ -309,6 +315,8 @@ function restore() {
       game = new RoadGame(data.cleared ? 'orders' : (data.road ?? legacyStage))
       if (validStage) game.woodsStage = data.woodsStage
       game.finished = !!(data.cleared && data.finished)
+      game.bakehouseRevisited = bakehouseRevisited
+      game.swordLeft = swordLeft
       if (!data.encounter && !game.blocked(data.x, data.y) && (game.open || !isEast(data.x, data.y))) {
         Object.assign(game.player, { x: data.x, y: data.y })
       }
@@ -472,6 +480,8 @@ function execute(action, data) {
       east.finished = true
       east.wave = 3
       east.woodsStage = game.savedStage
+      east.bakehouseRevisited = bakehouseRevisited
+      east.swordLeft = swordLeft
       east.player.x = 1185
       east.player.y = 0
       beginPassage(east, 'portal')
@@ -494,6 +504,8 @@ function execute(action, data) {
       east.finished = true
       east.wave = 3
       east.woodsStage = 'complete'
+      east.bakehouseRevisited = bakehouseRevisited
+      east.swordLeft = swordLeft
       east.player.x = 1080
       east.player.y = -340
       beginPassage(east, 'road')
@@ -546,6 +558,17 @@ function execute(action, data) {
         },
       })
       return
+    case 'revisit':
+      game.takeAction('revisit')
+      bakehouseRevisited = true
+      audio.play('click')
+      break
+    case 'leaveSword':
+      game.takeAction('leaveSword')
+      swordLeft = true
+      audio.play('quest')
+      notify('The door stays shut.')
+      break
     case 'rescue':
     case 'bandage':
     case 'knock':
@@ -671,6 +694,7 @@ function interact() {
     enter: 'Enter the woods',
     bandage: 'Bind his wounds',
     knock: 'Step inside',
+    leaveSword: 'Leave the sword',
     duel: 'Draw sword',
     awaken: 'Renew the oath',
     reveal: 'Take the signet',
@@ -785,6 +809,8 @@ function controls() {
     else {
       const replay = new RoadGame(game.finished ? 'mira' : game.savedRoad)
       replay.woodsStage = game.woodsStage
+      replay.bakehouseRevisited = bakehouseRevisited
+      replay.swordLeft = swordLeft
       changeArea(replay)
     }
     resume()

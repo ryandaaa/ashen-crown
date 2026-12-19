@@ -9,7 +9,7 @@ import {
   bakehouse,
   chargeTime,
 } from '../src/road.js'
-import { scout } from '../src/story.js'
+import { scout, storyAt } from '../src/story.js'
 
 const DT = 1 / 60
 const count = (events, type) => events.filter((e) => e.type === type).length
@@ -60,7 +60,7 @@ test('the sixth door opens with or without Guard, and only then does the bell st
   }
 })
 
-test('the bakehouse window speaks on the bridge stage, and the house talks again after the orders', () => {
+test('the bakehouse window speaks on the bridge stage, and post-chapter revisit leads to leaving the sword', () => {
   const b = new RoadGame('bridge')
   Object.assign(b.player, { x: bakehouse.x, y: bakehouse.y })
   assert.equal(roadAction(b).name, 'Answer the window')
@@ -69,9 +69,45 @@ test('the bakehouse window speaks on the bridge stage, and the house talks again
   const o = new RoadGame('orders')
   o.finished = true
   Object.assign(o.player, { x: bakehouse.x, y: bakehouse.y })
-  const script = roadAction(o)
-  assert.equal(script.action, undefined)
-  assert.ok(script.lines.length >= 2)
+  const first = roadAction(o)
+  assert.equal(first.name, 'Knock on the bakehouse door')
+  assert.equal(first.action, 'revisit')
+  assert.ok(first.lines.length >= 2)
+  o.takeAction(first.action)
+  assert.equal(o.bakehouseRevisited, true)
+  assert.equal(o.swordLeft, false)
+
+  const second = roadAction(o)
+  assert.equal(second.name, 'Leave the sword at the door')
+  assert.equal(second.action, 'leaveSword')
+  assert.deepEqual(second.lines, [
+    ['Kael', 'Your sister carried this to the west gate. It should come home.'],
+  ])
+  o.takeAction(second.action)
+  assert.equal(o.swordLeft, true)
+  assert.equal(roadAction(o), null)
+})
+
+test('courier dialogue plants the two swords and Mira after dialogue ends with the doors line', () => {
+  const c = new RoadGame('courier')
+  Object.assign(c.player, { x: courier.x, y: courier.y })
+  const accountLines = roadAction(c).lines
+  const linenIdx = accountLines.findIndex(
+    ([speaker, line]) => speaker === 'Kael' && line.includes('bakehouse linen'),
+  )
+  assert.ok(linenIdx >= 0)
+  assert.deepEqual(accountLines.slice(linenIdx + 1, linenIdx + 3), [
+    ['Courier', 'Two swords on one back. Expecting company?'],
+    ['Kael', 'One of them is going home.'],
+  ])
+  assert.equal(accountLines.length, 7)
+
+  const after = storyAt(scout, 3, true)
+  assert.equal(after.lines.length, 4)
+  assert.deepEqual(after.lines.at(-1), [
+    'Mira',
+    'Everyone in Emberfall knows which doors to knock on.',
+  ])
 })
 
 test('the well can be overheard without moving the road on', () => {

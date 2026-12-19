@@ -198,6 +198,96 @@ try {
   )
   await grave.close()
 
+  // Chapter 1 replants: finished Chapter 1 save at the bakehouse -> revisit knock -> leave the sword -> swordLeft persists.
+  let swordPage = await open({
+    x: -480,
+    y: 95,
+    road: 'orders',
+    woods: false,
+    woodsStage: 'complete',
+    finished: true,
+    cleared: true,
+  })
+  await swordPage.waitForFunction(() =>
+    document.querySelector('#interact').textContent.includes('Knock on the bakehouse door'),
+  )
+  await swordPage.keyboard.press('f')
+  await swordPage.waitForSelector('#story[open]')
+  for (let i = 0; i < 3; i++) await swordPage.locator('#next').click()
+  await swordPage.waitForFunction(() =>
+    document.querySelector('#interact').textContent.includes('Leave the sword at the door'),
+  )
+  // Reload between revisit knock and leaving sword to verify bakehouseRevisited survives reload too.
+  swordPage = await reloadAfterSave(swordPage)
+  await swordPage.waitForSelector('#hud')
+  await swordPage.waitForFunction(() =>
+    document.querySelector('#interact').textContent.includes('Leave the sword at the door'),
+  )
+  await swordPage.keyboard.press('f')
+  await swordPage.waitForSelector('#story[open]')
+  assert.equal(
+    await swordPage.locator('#story p').textContent(),
+    'Your sister carried this to the west gate. It should come home.',
+  )
+  await swordPage.locator('#next').click()
+  await swordPage.waitForFunction(() =>
+    document.querySelector('#notice').textContent.includes('The door stays shut.'),
+  )
+  swordPage = await reloadAfterSave(swordPage)
+  await swordPage.waitForSelector('#hud')
+  const swordSave = JSON.parse(await swordPage.evaluate(() => localStorage.getItem('ashen-v1')))
+  assert.equal(swordSave.bakehouseRevisited, true)
+  assert.equal(swordSave.swordLeft, true)
+  await swordPage.waitForTimeout(200)
+  assert.equal(await swordPage.locator('#interact').isVisible(), false)
+  await swordPage.close()
+
+  // Chapter 1 replants: Mira's post-orders dialogue ends with the doors line.
+  const miraAfter = await open({
+    x: -189,
+    y: 49,
+    road: 'orders',
+    woods: false,
+    woodsStage: 'complete',
+    finished: true,
+    cleared: true,
+  })
+  await miraAfter.waitForFunction(() =>
+    document.querySelector('#interact').textContent.includes('Talk to Mira'),
+  )
+  await miraAfter.keyboard.press('f')
+  await miraAfter.waitForSelector('#story[open]')
+  for (let i = 0; i < 3; i++) await miraAfter.locator('#next').click()
+  assert.equal(
+    await miraAfter.locator('#story p').textContent(),
+    'Everyone in Emberfall knows which doors to knock on.',
+  )
+  await miraAfter.locator('#next').click()
+  await miraAfter.close()
+
+  // Chapter 1 replants: courier dialogue includes the two-swords lines.
+  const courierPage = await open({
+    x: -350,
+    y: 103,
+    road: 'courier',
+    woods: false,
+    finished: false,
+    cleared: false,
+  })
+  await courierPage.waitForFunction(() =>
+    document.querySelector('#interact').textContent.includes('Help the courier'),
+  )
+  await courierPage.keyboard.press('f')
+  await courierPage.waitForSelector('#story[open]')
+  const courierLines = []
+  for (let i = 0; i < 7; i++) {
+    courierLines.push(await courierPage.locator('#story p').textContent())
+    await courierPage.locator('#next').click()
+  }
+  assert.ok(courierLines.includes('Two swords on one back. Expecting company?'))
+  assert.ok(courierLines.includes('One of them is going home.'))
+  await courierPage.close()
+
   // Chapter 3: old Chapter 2 complete save sees the coast road prompt on Eastwatch's north road.
   const coast = await open({
     x: 1080,

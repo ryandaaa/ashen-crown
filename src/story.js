@@ -19,6 +19,7 @@ const after = [
   ['Mira', 'You found the order. Will you burn it?'],
   ['Kael', 'I carried his banner for twelve years. I can carry the truth a little farther.'],
   ['Kael', 'I’m keeping it. The main road runs east to the gate, and that’s where I’m going.'],
+  ['Mira', 'Everyone in Emberfall knows which doors to knock on.'],
 ]
 export function storyAt(player, wave, done) {
   if (wave === 1 || wave === 2) return null
