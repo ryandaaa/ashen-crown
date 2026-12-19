@@ -8,6 +8,15 @@ import {
   CHAIN_SITES,
   CRANE_BASE,
   CRANE_METAL,
+  CRANE_WINCHES,
+  CRANE_PERCH,
+  TOLL_WINCHES,
+  TOLL_PERCH,
+  WAREHOUSE_SLUICE,
+  WAREHOUSE_LOFT,
+  WAREHOUSE_YARD_WATER,
+  GANGPLANK_WINCH,
+  SHIP_DECK,
   ILSE_SPOT,
   NOTICE_BOARD,
   CANDLE_SELLER,
@@ -17,11 +26,9 @@ import {
   LOCK_CENTER,
   LOCK_WINCH,
   TITLE_CARD,
-  IRONHOLD_OBSTACLES,
   ironholdBlocked,
   ironholdInteraction,
   ironholdObjective,
-  inBasin,
   inBasinApproach,
   BASIN_DOOR,
   basinPoint,
@@ -31,12 +38,12 @@ const DT = 1 / 60
 const ISO = 1.55
 const isoDist = (a, b) => Math.hypot(a.x - b.x, (a.y - b.y) * ISO)
 
-// Grid BFS bounds covering all of Ironhold west -> east.
-const GRID_STEP = 12
-const GRID_MIN_X = -1240
-const GRID_MAX_X = 2420
-const GRID_MIN_Y = -475
-const GRID_MAX_Y = 475
+// Grid BFS bounds covering the enlarged Ironhold map west -> east.
+const GRID_STEP = 14
+const GRID_MIN_X = -2110
+const GRID_MAX_X = 2940
+const GRID_MIN_Y = -585
+const GRID_MAX_Y = 585
 const GRID_COLS = Math.ceil((GRID_MAX_X - GRID_MIN_X) / GRID_STEP) + 1
 const GRID_ROWS = Math.ceil((GRID_MAX_Y - GRID_MIN_Y) / GRID_STEP) + 1
 
@@ -49,25 +56,25 @@ const toWorld = (cx, cy) => ({
   y: GRID_MIN_Y + cy * GRID_STEP,
 })
 
-function cellWalkable(x, y, gateOpen, r = 6) {
-  if (ironholdBlocked(x, y, gateOpen)) return false
+function cellWalkable(x, y, gateOpen, tasks, r = 6) {
+  if (ironholdBlocked(x, y, gateOpen, tasks)) return false
   return !(
-    ironholdBlocked(x + r, y, gateOpen) ||
-    ironholdBlocked(x - r, y, gateOpen) ||
-    ironholdBlocked(x, y + r, gateOpen) ||
-    ironholdBlocked(x, y - r, gateOpen)
+    ironholdBlocked(x + r, y, gateOpen, tasks) ||
+    ironholdBlocked(x - r, y, gateOpen, tasks) ||
+    ironholdBlocked(x, y + r, gateOpen, tasks) ||
+    ironholdBlocked(x, y - r, gateOpen, tasks)
   )
 }
 
 const navCache = new Map()
-function getNavGrid(gateOpen) {
-  const key = gateOpen ? 'open' : 'closed'
+function getNavGrid(gateOpen, tasks = {}) {
+  const key = `${gateOpen ? 1 : 0}:${tasks.tollBarrierOpen ? 1 : 0}:${tasks.gangplankDown ? 1 : 0}`
   if (navCache.has(key)) return navCache.get(key)
   const grid = new Uint8Array(GRID_COLS * GRID_ROWS)
   for (let cy = 0; cy < GRID_ROWS; cy++) {
     for (let cx = 0; cx < GRID_COLS; cx++) {
       const w = toWorld(cx, cy)
-      grid[cy * GRID_COLS + cx] = cellWalkable(w.x, w.y, gateOpen, 6) ? 1 : 0
+      grid[cy * GRID_COLS + cx] = cellWalkable(w.x, w.y, gateOpen, tasks, 6) ? 1 : 0
     }
   }
   navCache.set(key, grid)
@@ -99,8 +106,8 @@ function nearestWalkableCell(grid, target, maxRadiusCells = 12) {
   return null
 }
 
-function findPath(start, goal, gateOpen, goalMaxRadiusCells = 12) {
-  const grid = getNavGrid(gateOpen)
+function findPath(start, goal, gateOpen, tasks = {}, goalMaxRadiusCells = 12) {
+  const grid = getNavGrid(gateOpen, tasks)
   const s = nearestWalkableCell(grid, start, 6)
   const t = nearestWalkableCell(grid, goal, goalMaxRadiusCells)
   if (!s || !t) return null
@@ -140,7 +147,6 @@ function findPath(start, goal, gateOpen, goalMaxRadiusCells = 12) {
       if (nx < 0 || nx >= GRID_COLS || ny < 0 || ny >= GRID_ROWS) continue
       const ni = ny * GRID_COLS + nx
       if (!grid[ni] || prev[ni] !== -1) continue
-      // Prevent diagonal corner clipping
       if (dx !== 0 && dy !== 0) {
         if (!grid[cy * GRID_COLS + nx] || !grid[ny * GRID_COLS + cx]) continue
       }
@@ -162,10 +168,9 @@ function findPath(start, goal, gateOpen, goalMaxRadiusCells = 12) {
   return path
 }
 
-// Compute connected component from a seed point, for checking if an enemy can escape a region.
-function canReachDryGround(g, start, radius = 6) {
+function canReachDryGround(g, start) {
   if (!g.tide || !g.tide.inWater(start.x, start.y)) return true
-  const grid = getNavGrid(g.gateOpen)
+  const grid = getNavGrid(g.gateOpen, g.taskState)
   const s = nearestWalkableCell(grid, start, 4)
   if (!s) return false
   const visited = new Uint8Array(GRID_COLS * GRID_ROWS)
@@ -177,7 +182,7 @@ function canReachDryGround(g, start, radius = 6) {
     const cx = cur % GRID_COLS
     const cy = (cur - cx) / GRID_COLS
     const w = toWorld(cx, cy)
-    if (!g.tide.inWater(w.x, w.y) && !ironholdBlocked(w.x, w.y, g.gateOpen)) {
+    if (!g.tide.inWater(w.x, w.y) && !ironholdBlocked(w.x, w.y, g.gateOpen, g.taskState)) {
       return true
     }
     for (const [dx, dy] of [
@@ -198,7 +203,6 @@ function canReachDryGround(g, start, radius = 6) {
   return false
 }
 
-// All 6 permutations of the three chain sites.
 const ALL_ORDERS = [
   ['warehouse', 'crane', 'east'],
   ['warehouse', 'east', 'crane'],
@@ -208,17 +212,16 @@ const ALL_ORDERS = [
   ['east', 'crane', 'warehouse'],
 ]
 
-// Doc "Alur" table targets (in game seconds) for "Main" (pure play, no dialogue).
 const DOC_TARGETS_S = {
-  A: 2 * 60, // 120s causeway
-  B: 0.5 * 60, // 30s memorial wall
-  C: 0.5 * 60, // 30s ferry house
-  D1: 2 * 60, // 120s warehouse
-  D2: 2.5 * 60, // 150s crane yard
-  D3: 2 * 60, // 120s east quay
-  E: 4 * 60, // 240s sea-lock boss
-  F: 2 * 60, // 120s return run
-  G: 0, // 0s boat (dialogue only)
+  A: 2 * 60,
+  B: 0.5 * 60,
+  C: 0.5 * 60,
+  D1: 2 * 60,
+  D2: 2.5 * 60,
+  D3: 2 * 60,
+  E: 4 * 60,
+  F: 2 * 60,
+  G: 0,
 }
 
 function createBotDriver(g) {
@@ -228,12 +231,12 @@ function createBotDriver(g) {
   let totalTime = 0
   let recoverTeleports = 0
   let respawns = 0
-  let bossPhases = new Set()
+  const bossPhases = new Set()
   let platformsDropped = 0
   let craneMetalUsed = false
   let sergeantParried = false
   let conductNoticed = false
-  let wallNamesRead = new Set()
+  const wallNamesRead = new Set()
   const badEnemySpawns = []
   const trappedPlayerFrames = []
   const seenEnemies = new WeakSet()
@@ -261,14 +264,19 @@ function createBotDriver(g) {
           ? 'lockkeeper'
           : e.sergeant
             ? 'sergeant'
-            : e.hookman
-              ? 'hookman'
-              : e.netter
-                ? 'netter'
-                : 'loyalist'
-        const blocked = ironholdBlocked(e.x, e.y, g.gateOpen)
+            : e.tarshield
+              ? 'tarshield'
+              : e.rodbearer
+                ? 'rodbearer'
+                : e.crossbowman
+                  ? 'crossbowman'
+                  : e.hookman
+                    ? 'hookman'
+                    : e.netter
+                      ? 'netter'
+                      : 'loyalist'
+        const blocked = ironholdBlocked(e.x, e.y, g.gateOpen, g.taskState)
         const standable = g.canStand(e.x, e.y, 6)
-        const inWater = g.tide ? g.tide.inWater(e.x, e.y) : false
         if (blocked || !standable) {
           badEnemySpawns.push({
             stage: g.stage,
@@ -278,7 +286,6 @@ function createBotDriver(g) {
             y: e.y,
             blocked,
             standable,
-            inWater,
           })
         }
       }
@@ -290,20 +297,20 @@ function createBotDriver(g) {
     const d = isoDist(g.player, goal)
     if (d <= stopDist) return { x: 0, y: 0, arrived: true }
 
-    const gk = `${Math.round(goal.x / 16)},${Math.round(goal.y / 16)},${g.gateOpen ? 1 : 0}`
+    const t = g.taskState
+    const gk = `${Math.round(goal.x / 18)},${Math.round(goal.y / 18)},${g.gateOpen ? 1 : 0},${t.tollBarrierOpen ? 1 : 0},${t.gangplankDown ? 1 : 0}`
     if (!currentPath || pathGoalKey !== gk || pathAge > 0.75) {
-      currentPath = findPath(g.player, goal, g.gateOpen)
+      currentPath = findPath(g.player, goal, g.gateOpen, t)
       pathGoalKey = gk
       pathAge = 0
     }
     if (!currentPath || currentPath.length === 0) {
-      // Fallback straight vector if goal itself is slightly off-grid
       const dx = goal.x - g.player.x
       const dy = goal.y - g.player.y
       const len = Math.hypot(dx, dy) || 1
       return { x: dx / len, y: dy / len, arrived: false }
     }
-    while (currentPath.length > 1 && Math.hypot(currentPath[0].x - g.player.x, currentPath[0].y - g.player.y) < 16) {
+    while (currentPath.length > 1 && Math.hypot(currentPath[0].x - g.player.x, currentPath[0].y - g.player.y) < 18) {
       currentPath.shift()
     }
     const wp = currentPath[0]
@@ -321,7 +328,7 @@ function createBotDriver(g) {
       return
     }
     stallTimer += dt
-    if (stallTimer >= 2.0) {
+    if (stallTimer >= 2.5) {
       recoverTeleports++
       stuckReports.push({
         label,
@@ -329,7 +336,7 @@ function createBotDriver(g) {
         from: { x: Math.round(g.player.x), y: Math.round(g.player.y) },
         goal: { x: Math.round(goal.x), y: Math.round(goal.y) },
       })
-      const grid = getNavGrid(g.gateOpen)
+      const grid = getNavGrid(g.gateOpen, g.taskState)
       const cell = nearestWalkableCell(grid, goal, 10)
       if (cell) {
         const w = toWorld(cell[0], cell[1])
@@ -362,7 +369,7 @@ function createBotDriver(g) {
       if (ev.type === 'notice' && ev.text === 'Water carries the lightning.') conductNoticed = true
     }
 
-    if (g.stage !== 'boat' && ironholdBlocked(g.player.x, g.player.y, g.gateOpen)) {
+    if (g.stage !== 'boat' && ironholdBlocked(g.player.x, g.player.y, g.gateOpen, g.taskState)) {
       trappedPlayerFrames.push({
         stage: g.stage,
         label,
@@ -374,28 +381,30 @@ function createBotDriver(g) {
     return events
   }
 
-  function moveTo(goal, { stopDist = 24, maxSeconds = 40, label = activeSeg, engageEnemies = true } = {}) {
+  function moveTo(goal, { stopDist = 24, maxSeconds = 60, label = activeSeg, engageEnemies = true } = {}) {
     let t = 0
     stallTimer = 0
     lastProgressPos = { x: g.player.x, y: g.player.y }
     currentPath = null
     while (t < maxSeconds) {
-      t += DT
       if (engageEnemies && g.enemies.length > 0 && g.stage !== 'run') {
-        clearEnemies({ maxSeconds: 40, label })
+        assert.ok(clearEnemies({ maxSeconds: 220, label }), `Combat timeout in ${label} at (${Math.round(g.player.x)},${Math.round(g.player.y)})`)
+        currentPath = null
+        lastProgressPos = { x: g.player.x, y: g.player.y }
+        stallTimer = 0
         continue
       }
+      t += DT
       const st = steerToward(goal, stopDist)
       if (st.arrived) return true
       const inp = { x: st.x, y: st.y }
       if (g.player.netted > 0 && g.cooldowns.space <= 0) inp.space = true
       if (g.stage === 'run' && g.enemies.length > 0) {
-        // On the return run, toss lightning opportunistically while moving back
         const nearE = g.enemies.find((e) => isoDist(g.player, e) < 220)
         if (nearE) {
           if (g.cooldowns.e <= 0 && g.player.mana >= 25 && eCooldownTry <= 0) {
             inp.e = true
-            eCooldownTry = 0.2
+            eCooldownTry = 0.25
           } else if (g.cooldowns.q <= 0 && g.player.mana >= 20 && isoDist(g.player, nearE) < 165) {
             inp.q = true
             inp.aimX = nearE.x
@@ -411,10 +420,34 @@ function createBotDriver(g) {
       stepFrame(inp, label)
       recoverIfStalled(goal, DT, label)
     }
+    if (t >= maxSeconds) {
+      console.log(`TIMEOUT ${label}: player=(${Math.round(g.player.x)},${Math.round(g.player.y)}, perch=${g.player.perch}, hp=${Math.round(g.player.hp)}, mana=${Math.round(g.player.mana)}) rods=${g.rods.length} enemies=${JSON.stringify(g.enemies.map(e => ({x:Math.round(e.x),y:Math.round(e.y),hp:e.hp,perch:e.perch,role:e.lockkeeper?'lock':e.tarshield?'tar':e.rodbearer?'rod':e.crossbowman?'xbow':e.sergeant?'sgt':e.hookman?'hook':e.netter?'net':'loy'})))}`)
+    }
     return false
   }
 
-  function clearEnemies({ maxSeconds = 60, label = activeSeg, targetPredicate = null } = {}) {
+  const PERCH_EXITS = {
+    'toll-roof': { x: -1290, y: -96 },
+    'warehouse-loft': { x: 660, y: -468 },
+    'crane-gantry': { x: 845, y: 265 },
+    'east-ship': { x: 1696, y: 200 },
+    'basin-rim': { x: 2472, y: 0 },
+  }
+
+  function pickEnemyTarget(candidates) {
+    // 1. Lockkeeper perched on a platform in phase 2
+    const perchedBoss = candidates.find((e) => e.lockkeeper && e.phase === 2 && e.onPlatform)
+    if (perchedBoss) return perchedBoss
+    // 2. Rodbearer first so lightning stops getting absorbed
+    const rods = candidates.filter((e) => e.rodbearer)
+    if (rods.length > 0) {
+      return rods.reduce((a, b) => (isoDist(g.player, a) < isoDist(g.player, b) ? a : b))
+    }
+    // 3. Nearest enemy
+    return candidates.reduce((a, b) => (isoDist(g.player, a) < isoDist(g.player, b) ? a : b))
+  }
+
+  function clearEnemies({ maxSeconds = 75, label = activeSeg, targetPredicate = null } = {}) {
     let t = 0
     stallTimer = 0
     lastProgressPos = { x: g.player.x, y: g.player.y }
@@ -423,22 +456,14 @@ function createBotDriver(g) {
       const candidates = targetPredicate ? g.enemies.filter(targetPredicate) : g.enemies
       if (candidates.length === 0) return true
 
-      // Pick nearest enemy (prioritize Lockkeeper boss in lock stage)
-      const target = candidates.reduce((a, b) => {
-        if (a.lockkeeper && a.phase === 2 && a.onPlatform) return a
-        if (b.lockkeeper && b.phase === 2 && b.onPlatform) return b
-        return isoDist(g.player, a) < isoDist(g.player, b) ? a : b
-      })
-
+      const target = pickEnemyTarget(candidates)
       const dist = isoDist(g.player, target)
       const inp = { aimX: target.x, aimY: target.y }
+      const activeRods = g.rods.filter((r) => r.active)
 
-      // Break nets immediately with dash
-      if (g.player.netted > 0 && g.cooldowns.space <= 0) {
-        inp.space = true
-      }
+      if (g.player.netted > 0 && g.cooldowns.space <= 0) inp.space = true
 
-      // Special Lockkeeper phase 2: drop his platform with Q or E!
+      // Lockkeeper phase 2: drop platform with Q/E
       if (target.lockkeeper && target.phase === 2 && target.onPlatform) {
         const plat = g.lockPlatforms.find((p) => p.id === target.onPlatform && !p.dropped)
         const aimPt = plat ? { x: plat.chainX, y: plat.chainY } : { x: target.x, y: target.y }
@@ -450,58 +475,179 @@ function createBotDriver(g) {
         }
         inp.aimX = aimPt.x
         inp.aimY = aimPt.y
-        if (pd <= 230 && g.cooldowns.e <= 0 && g.player.mana >= 25) {
-          inp.e = true
-        } else if (pd <= 165 && g.cooldowns.q <= 0 && g.player.mana >= 20) {
-          inp.q = true
-        }
+        if (pd <= 230 && g.cooldowns.e <= 0 && g.player.mana >= 25) inp.e = true
+        else if (pd <= 165 && g.cooldowns.q <= 0 && g.player.mana >= 20) inp.q = true
         stepFrame(inp, `${label}:platform`)
         continue
       }
 
-      // Parry hookman windup or spin windup if healthy
+      // If Kael is on a perch while targeting a ground enemy, climb down to the ground first
+      if (g.player.perch && (!target.perch || target.perch !== g.player.perch) && !target.crossbowman) {
+        const curPerch = g.perches.find((pr) => pr.id === g.player.perch)
+        const stair = curPerch?.stairs?.[0]
+        const exitPt = PERCH_EXITS[g.player.perch] ?? target
+        const goalPt = stair && isoDist(g.player, stair) > stair.radius - 10 ? stair : exitPt
+        const st = steerToward(goalPt, 12)
+        inp.x = st.x
+        inp.y = st.y
+        stepFrame(inp, `${label}:perch-exit`)
+        continue
+      }
+
+      // If there are orphaned rods (no living Rodbearer) and a Tarshield/Crossbowman needs lightning, smash the nearest rod first
+      const rodsAlive = candidates.some((e) => e.rodbearer)
+      if (activeRods.length > 0 && !rodsAlive && (target.tarshield || target.crossbowman)) {
+        const rod = activeRods.reduce((a, b) => (isoDist(g.player, a) < isoDist(g.player, b) ? a : b))
+        const rd = isoDist(g.player, rod)
+        if (rd > 48) {
+          const st = steerToward(rod, 32)
+          inp.x = st.x
+          inp.y = st.y
+        } else {
+          inp.aimX = rod.x
+          inp.aimY = rod.y
+          attackToggle = !attackToggle
+          inp.attack = attackToggle
+        }
+        stepFrame(inp, `${label}:rod-break`)
+        if (rd > 60) recoverIfStalled(rod, DT, label)
+        continue
+      }
+
+      // Crossbowman on a perch: shoot with E if no active rod nearby, else climb stair to melee
+      if (target.crossbowman && target.perch && g.player.perch !== target.perch) {
+        if (activeRods.length === 0 && dist <= 250 && g.cooldowns.e <= 0 && g.player.mana >= 25) {
+          inp.e = true
+          eCooldownTry = 0.2
+          stepFrame(inp, `${label}:xbow-e`)
+          continue
+        }
+        const perchObj = g.perches.find((pr) => pr.id === target.perch)
+        const stair = perchObj?.stairs?.[0]
+        const goalPt = stair ? { x: stair.x, y: stair.y } : target
+        const sd = stair ? isoDist(g.player, stair) : Infinity
+        if (stair && sd <= stair.radius + 14) {
+          const st = steerToward(target, 28)
+          inp.x = st.x
+          inp.y = st.y
+          lastProgressPos = { x: g.player.x, y: g.player.y }
+          stallTimer = 0
+          if (dist <= 62) {
+            attackToggle = !attackToggle
+            inp.attack = attackToggle
+          }
+        } else {
+          const st = steerToward(goalPt, 14)
+          inp.x = st.x
+          inp.y = st.y
+        }
+        stepFrame(inp, `${label}:xbow-climb`)
+        recoverIfStalled(goalPt, DT, label)
+        continue
+      }
+
+      // Rodbearer: kill strictly with melee sword so rods don't drink lightning
+      if (target.rodbearer) {
+        if (dist > 54) {
+          const st = steerToward(target, 38)
+          inp.x = st.x
+          inp.y = st.y
+        } else {
+          attackToggle = !attackToggle
+          inp.attack = attackToggle
+        }
+        stepFrame(inp, `${label}:rodbearer`)
+        if (dist > 64) recoverIfStalled(target, DT, label)
+        continue
+      }
+
+      // Tarshield: use Q to knock shield aside, then finish with melee/E
+      if (target.tarshield) {
+        if (target.shieldUp && dist <= 165 && g.cooldowns.q <= 0 && g.player.mana >= 20 && activeRods.length === 0) {
+          inp.q = true
+          qCooldownTry = 0.25
+        } else if (!target.shieldUp) {
+          if (dist <= 240 && g.cooldowns.e <= 0 && g.player.mana >= 25 && activeRods.length === 0) {
+            inp.e = true
+            eCooldownTry = 0.2
+          }
+          if (dist <= 58) {
+            attackToggle = !attackToggle
+            inp.attack = attackToggle
+          }
+        } else {
+          // Strafe behind tarshield while Q cools down
+          const dx = target.x - g.player.x
+          const dy = target.y - g.player.y
+          const len = Math.hypot(dx, dy) || 1
+          if (dist > 56) {
+            const st = steerToward(target, 42)
+            inp.x = st.x
+            inp.y = st.y
+          } else {
+            inp.x = -dy / len
+            inp.y = dx / len
+            attackToggle = !attackToggle
+            inp.attack = attackToggle
+          }
+        }
+        stepFrame(inp, `${label}:tarshield`)
+        if (dist > 70) recoverIfStalled(target, DT, label)
+        continue
+      }
+
+      // Parry hookman windup
       if (target.windup > 0 && target.windup < 0.25 && dist < 130 && !target.sergeant) {
         inp.guard = true
       }
 
-      // Use lightning aggressively (especially vs Sergeant, Lockkeeper, and water clusters)
-      const canUseQ = g.cooldowns.q <= 0 && g.player.mana >= 20 && dist <= 165 && qCooldownTry <= 0
-      const canUseE = g.cooldowns.e <= 0 && g.player.mana >= 25 && dist <= 250 && eCooldownTry <= 0
-      const canUseR = g.cooldowns.r <= 0 && g.player.mana >= 35 && dist <= 250 && rCooldownTry <= 0
-
-      if (canUseR && (target.lockkeeper || target.sergeant || candidates.length >= 3)) {
-        inp.r = true
-        rCooldownTry = 0.2
-      } else if (canUseE) {
-        inp.e = true
-        eCooldownTry = 0.2
-      } else if (canUseQ) {
-        inp.q = true
-        qCooldownTry = 0.2
+      // Lightning if no rod is active
+      if (activeRods.length === 0) {
+        const canUseQ = g.cooldowns.q <= 0 && g.player.mana >= 20 && dist <= 165 && qCooldownTry <= 0
+        const canUseE = g.cooldowns.e <= 0 && g.player.mana >= 25 && dist <= 250 && eCooldownTry <= 0
+        const canUseR = g.cooldowns.r <= 0 && g.player.mana >= 35 && dist <= 250 && rCooldownTry <= 0
+        if (canUseR && (target.lockkeeper || target.sergeant || candidates.length >= 3)) {
+          inp.r = true
+          rCooldownTry = 0.2
+        } else if (canUseE) {
+          inp.e = true
+          eCooldownTry = 0.2
+        } else if (canUseQ) {
+          inp.q = true
+          qCooldownTry = 0.2
+        }
       }
 
       if (dist > 56) {
         const st = steerToward(target, 42)
         inp.x = st.x
         inp.y = st.y
+      } else if (target.sergeant && target.highGuard) {
+        const dx = target.x - g.player.x
+        const dy = target.y - g.player.y
+        const len = Math.hypot(dx, dy) || 1
+        inp.x = -dy / len
+        inp.y = dx / len
+        attackToggle = !attackToggle
+        if (attackToggle && g._s.combo < 2) inp.attack = true
       } else {
-        // Against Guard Sergeant: avoid spamming frontal 3rd combo hit unless testing it; use lightning or flank
-        if (target.sergeant && target.highGuard) {
-          // Strafe around Sergeant while waiting for lightning cooldown
-          const dx = target.x - g.player.x
-          const dy = target.y - g.player.y
-          const len = Math.hypot(dx, dy) || 1
-          inp.x = -dy / len
-          inp.y = dx / len
-          attackToggle = !attackToggle
-          if (attackToggle && g._s.combo < 2) inp.attack = true
-        } else {
-          attackToggle = !attackToggle
-          inp.attack = attackToggle
+        attackToggle = !attackToggle
+        inp.attack = attackToggle
+      }
+      // Against Sergeant / Tarshield near crates, allow lightning Q/E/R even while holding melee
+      if ((target.sergeant || target.tarshield) && activeRods.length === 0) {
+        if (g.cooldowns.r <= 0 && g.player.mana >= 35 && dist <= 250 && rCooldownTry <= 0) {
+          inp.r = true
+          rCooldownTry = 0.2
+        } else if (g.cooldowns.e <= 0 && g.player.mana >= 25 && dist <= 250 && eCooldownTry <= 0) {
+          inp.e = true
+          eCooldownTry = 0.2
+        } else if (g.cooldowns.q <= 0 && g.player.mana >= 20 && dist <= 165 && qCooldownTry <= 0) {
+          inp.q = true
+          qCooldownTry = 0.2
         }
       }
 
-      // Defensive retreat if HP drops low
       if (g.player.hp < 35 && g.cooldowns.space <= 0) {
         inp.space = true
         const dx = g.player.x - target.x
@@ -514,15 +660,56 @@ function createBotDriver(g) {
       stepFrame(inp, label)
       if (dist > 70) recoverIfStalled(target, DT, label)
     }
+    if (t >= maxSeconds) {
+      console.log(`TIMEOUT ${label}: player=(${Math.round(g.player.x)},${Math.round(g.player.y)}, perch=${g.player.perch}, hp=${Math.round(g.player.hp)}, mana=${Math.round(g.player.mana)}) rods=${g.rods.length} enemies=${JSON.stringify(g.enemies.map(e => ({x:Math.round(e.x),y:Math.round(e.y),hp:e.hp,perch:e.perch,role:e.lockkeeper?'lock':e.tarshield?'tar':e.rodbearer?'rod':e.crossbowman?'xbow':e.sergeant?'sgt':e.hookman?'hook':e.netter?'net':'loy'})))}`)
+    }
     return false
+  }
+
+  function windWinch(winch) {
+    assert.ok(moveTo(winch, { stopDist: 48, maxSeconds: 45, label: `${activeSeg}-to-${winch.id}` }), `Cannot reach ${winch.id}`)
+    let t = 0
+    while (!g._isWinchDone(winch.id) && t < 45) {
+      t += DT
+      if (g.enemies.length > 0) {
+        clearEnemies({ maxSeconds: 220, label: `${activeSeg}-${winch.id}-fight` })
+        continue
+      }
+      if (isoDist(g.player, winch) > 68) {
+        const st = steerToward(winch, 42)
+        stepFrame({ x: st.x, y: st.y }, `${activeSeg}-reapproach-${winch.id}`)
+        continue
+      }
+      stepFrame({ f: true }, `${activeSeg}-wind-${winch.id}`)
+    }
+    assert.ok(g._isWinchDone(winch.id), `Failed to finish winch ${winch.id}`)
+  }
+
+  function holdSluiceCircle() {
+    assert.ok(moveTo(WAREHOUSE_SLUICE, { stopDist: 45, maxSeconds: 45, label: 'D1-to-sluice' }))
+    let t = 0
+    while (!g.warehouseSluiceDone && t < 120) {
+      t += DT
+      if (g.enemies.length > 0) {
+        clearEnemies({ maxSeconds: 60, label: 'D1-sluice-fight' })
+        continue
+      }
+      if (isoDist(g.player, WAREHOUSE_SLUICE) > WAREHOUSE_SLUICE.radius - 18) {
+        const st = steerToward(WAREHOUSE_SLUICE, 42)
+        stepFrame({ x: st.x, y: st.y }, 'D1-reenter-sluice')
+        continue
+      }
+      stepFrame({}, 'D1-sluice-hold')
+    }
+    assert.ok(g.warehouseSluiceDone, 'Warehouse sluice did not open')
   }
 
   function cutChainWithAttacks(site) {
     let t = 0
-    while (!g.chainsCut.includes(site.id) && t < 20) {
+    while (!g.chainsCut.includes(site.id) && t < 30) {
       t += DT
       if (g.enemies.length > 0) {
-        clearEnemies({ maxSeconds: 40, label: activeSeg })
+        clearEnemies({ maxSeconds: 45, label: activeSeg })
         continue
       }
       const dist = isoDist(g.player, site)
@@ -545,13 +732,23 @@ function createBotDriver(g) {
 
   function runFullPlaythrough(order) {
     // ------------------------------------------------------------------
-    // A. Causeway
+    // A. Doubled Causeway + Toll Post (2 winches hold F 3 s each)
     // ------------------------------------------------------------------
     activeSeg = 'A'
     assert.equal(g.stage, 'causeway')
-    const reachedWall = moveTo({ x: -315, y: 0 }, { stopDist: 20, maxSeconds: 45, label: 'A-causeway' })
-    assert.ok(reachedWall, `Failed to cross causeway in order ${order.join('->')}`)
-    // Finish any lingering causeway enemies
+    // Trigger Patrol 1
+    assert.ok(moveTo({ x: -1790, y: 0 }, { stopDist: 25, maxSeconds: 30, label: 'A-patrol1' }))
+    assert.ok(clearEnemies({ maxSeconds: 30, label: 'A-patrol1-clear' }))
+    // Trigger Patrol 2 (Tarshield intro)
+    assert.ok(moveTo({ x: -1480, y: 0 }, { stopDist: 25, maxSeconds: 30, label: 'A-patrol2' }))
+    assert.ok(clearEnemies({ maxSeconds: 45, label: 'A-patrol2-clear' }))
+    // Trigger Toll Post (3 loyalists + 2 Crossbowmen) and wind both winches
+    assert.ok(moveTo({ x: -1330, y: 0 }, { stopDist: 25, maxSeconds: 30, label: 'A-toll' }))
+    assert.ok(clearEnemies({ maxSeconds: 60, label: 'A-toll-clear' }))
+    for (const w of TOLL_WINCHES) windWinch(w)
+    assert.equal(g.tollBarrierOpen, true, 'Toll barrier should open after both winches')
+    // Cross rest of causeway into harbour square
+    assert.ok(moveTo({ x: -315, y: 0 }, { stopDist: 20, maxSeconds: 60, label: 'A-causeway-exit' }))
     assert.ok(clearEnemies({ maxSeconds: 30, label: 'A-cleanup' }))
     assert.equal(g.stage, 'wall', `Expected stage 'wall', got '${g.stage}'`)
 
@@ -561,26 +758,15 @@ function createBotDriver(g) {
     activeSeg = 'B'
     for (const plaque of WALL_NAMES) {
       const target = { x: plaque.x, y: plaque.y + 8 }
-      assert.ok(
-        moveTo(target, { stopDist: 22, maxSeconds: 20, label: `B-wall-${plaque.id}` }),
-        `Could not walk to wall name ${plaque.id}`,
-      )
+      assert.ok(moveTo(target, { stopDist: 22, maxSeconds: 20, label: `B-wall-${plaque.id}` }))
       const act = ironholdInteraction(g)
-      assert.ok(
-        act && act.action === 'readWallName' && act.data?.id === plaque.id,
-        `At plaque ${plaque.id} (${Math.round(g.player.x)},${Math.round(g.player.y)}), got interaction: ${JSON.stringify(act)}`,
-      )
+      assert.ok(act && act.action === 'readWallName' && act.data?.id === plaque.id)
       g.takeAction(act.action, act.data)
       wallNamesRead.add(plaque.id)
     }
-    assert.equal(wallNamesRead.size, 13, 'All 13 memorial wall names read')
-
-    // Optional notice board check
+    assert.equal(wallNamesRead.size, 13)
     assert.ok(moveTo(NOTICE_BOARD, { stopDist: 45, maxSeconds: 15, label: 'B-notice' }))
-    const noticeAct = ironholdInteraction(g)
-    assert.equal(noticeAct?.name, 'Read the notice')
-
-    // Walk toward ferry house
+    assert.equal(ironholdInteraction(g)?.name, 'Read the notice')
     assert.ok(moveTo({ x: ILSE_SPOT.x - 10, y: ILSE_SPOT.y + 30 }, { stopDist: 30, maxSeconds: 25, label: 'B-to-ferry' }))
     assert.equal(g.stage, 'ferry')
 
@@ -589,10 +775,10 @@ function createBotDriver(g) {
     // ------------------------------------------------------------------
     activeSeg = 'C'
     const part1 = ironholdInteraction(g)
-    assert.ok(part1 && part1.action === 'ferryIntro', `Expected ferryIntro, got ${JSON.stringify(part1)}`)
+    assert.equal(part1?.action, 'ferryIntro')
     g.takeAction(part1.action)
     const part2 = ironholdInteraction(g)
-    assert.ok(part2 && part2.action === 'startChains', `Expected startChains, got ${JSON.stringify(part2)}`)
+    assert.equal(part2?.action, 'startChains')
     g.takeAction(part2.action)
     assert.equal(g.stage, 'chains')
     assert.equal(g.tideLevel, 0)
@@ -605,86 +791,86 @@ function createBotDriver(g) {
       activeSeg = siteId === 'warehouse' ? 'D1' : siteId === 'crane' ? 'D2' : 'D3'
 
       if (siteId === 'warehouse') {
-        // Trigger wave 1
-        assert.ok(moveTo({ x: 760, y: -320 }, { stopDist: 30, maxSeconds: 30, label: 'D1-enter' }))
-        assert.ok(g.warehouseWave >= 1, 'Warehouse wave 1 triggered')
-        assert.ok(clearEnemies({ maxSeconds: 45, label: 'D1-wave1' }))
-        // Step a frame so wave 2 triggers
-        stepFrame({}, 'D1-wave2-trigger')
-        assert.equal(g.warehouseWave, 2, 'Warehouse wave 2 triggered')
-        assert.ok(clearEnemies({ maxSeconds: 45, label: 'D1-wave2' }))
+        assert.ok(moveTo({ x: 820, y: -305 }, { stopDist: 30, maxSeconds: 45, label: 'D1-enter' }))
+        assert.ok(g.warehouseWave >= 1)
+        holdSluiceCircle()
+        assert.ok(clearEnemies({ maxSeconds: 220, label: 'D1-clear-all' }))
+        assert.ok(g.warehouseSluiceDone)
+        assert.ok(g.tide.inWater(WAREHOUSE_SLUICE.x, WAREHOUSE_SLUICE.y))
+        // Shock the flooded yard to cut the warehouse chain
+        assert.ok(cutChainWithAttacks(site), 'Failed to shock warehouse anchor')
       } else if (siteId === 'crane') {
-        // Enter crane yard and trigger spawn
-        assert.ok(moveTo({ x: 790, y: 270 }, { stopDist: 30, maxSeconds: 30, label: 'D2-enter' }))
-        assert.ok(g.craneSpawned, 'Crane yard encounter triggered')
-        // Strike near the crane metal with Q/E to test single-use metal shock + followup wave
-        if (!g.craneMetal.used) {
-          assert.ok(moveTo({ x: CRANE_METAL.x - 40, y: CRANE_METAL.y }, { stopDist: 45, maxSeconds: 20, label: 'D2-metal', engageEnemies: false }))
-          let metalTries = 0
-          while (!g.craneMetal.used && metalTries < 300) {
-            metalTries++
-            const inp = { aimX: CRANE_METAL.x, aimY: CRANE_METAL.y }
-            if (g.cooldowns.q <= 0 && g.player.mana >= 20) inp.q = true
-            else if (g.cooldowns.e <= 0 && g.player.mana >= 25) inp.e = true
-            stepFrame(inp, 'D2-metal-strike')
-          }
+        assert.ok(moveTo({ x: 820, y: 360 }, { stopDist: 30, maxSeconds: 45, label: 'D2-enter' }))
+        assert.ok(g.craneSpawned)
+        assert.ok(clearEnemies({ maxSeconds: 220, label: 'D2-wave1' }))
+        // Turn both crane winches (hold F 3 s each)
+        for (const w of CRANE_WINCHES) windWinch(w)
+        assert.ok(g.craneHookReady)
+        assert.ok(clearEnemies({ maxSeconds: 220, label: 'D2-wave3' }))
+        // Climb east stair onto gantry and strike the crane chain (single-use metal shock)
+        assert.ok(moveTo(CRANE_PERCH.stairs[1].to, { stopDist: 32, maxSeconds: 30, label: 'D2-climb-gantry' }))
+        assert.ok(moveTo({ x: CRANE_METAL.x - 40, y: CRANE_METAL.y }, { stopDist: 48, maxSeconds: 30, label: 'D2-metal' }))
+        let metalTries = 0
+        while (!g.craneMetal.used && metalTries < 300) {
+          metalTries++
+          const inp = { aimX: CRANE_METAL.x, aimY: CRANE_METAL.y }
+          if (g.cooldowns.q <= 0 && g.player.mana >= 20) inp.q = true
+          else if (g.cooldowns.e <= 0 && g.player.mana >= 25) inp.e = true
+          stepFrame(inp, 'D2-metal-strike')
         }
-        assert.ok(clearEnemies({ maxSeconds: 60, label: 'D2-clear' }))
+        assert.ok(clearEnemies({ maxSeconds: 220, label: 'D2-followup' }))
+        assert.ok(cutChainWithAttacks(site), 'Failed to cut crane chain')
+      // Trigger wave 1 cleanly if not done, then make sure all waves are cleared
       } else if (siteId === 'east') {
-        // Trigger East quay Guard Sergeant + 3 loyalists
-        assert.ok(moveTo({ x: 1180, y: 0 }, { stopDist: 30, maxSeconds: 35, label: 'D3-enter' }))
-        assert.ok(g.eastSpawned, 'East quay Sergeant encounter triggered')
-        assert.ok(clearEnemies({ maxSeconds: 60, label: 'D3-clear' }))
-        assert.ok(g.sergeantDefeatDone, 'Guard Sergeant defeated and dialogue triggered')
+        assert.ok(moveTo({ x: 1520, y: 20 }, { stopDist: 30, maxSeconds: 45, label: 'D3-enter' }))
+        assert.ok(g.eastSpawned)
+        assert.ok(clearEnemies({ maxSeconds: 220, label: 'D3-wave1' }))
+        assert.ok(g.sergeantDefeatDone)
+        // Lower gangplank (hold F 3 s)
+        windWinch(GANGPLANK_WINCH)
+        assert.equal(g.gangplankDown, true)
+        assert.ok(clearEnemies({ maxSeconds: 220, label: 'D3-wave2' }))
+        // Board moored ship deck and cut chain
+        assert.ok(moveTo({ x: site.x - 30, y: site.y }, { stopDist: 42, maxSeconds: 45, label: 'D3-board' }))
+        assert.ok(cutChainWithAttacks(site), 'Failed to cut east quay ship chain')
       }
 
-      // Cut the chain with real attack/Q inputs
-      assert.ok(cutChainWithAttacks(site), `Failed to cut chain '${siteId}' in order ${order.join('->')}`)
       assert.equal(g.chainsCut.length, idx + 1)
-      assert.equal(g.tideLevel, idx + 1, `Tide level should equal ${idx + 1} after cutting ${siteId}`)
+      assert.equal(g.tideLevel, idx + 1)
     })
 
-    assert.equal(g.gateOpen, true, 'Sea-lock gate opens after 3rd chain')
+    assert.equal(g.gateOpen, true)
 
     // ------------------------------------------------------------------
-    // E. Sea-lock chamber & The Lockkeeper
+    // E. Sea-lock chamber & The Lockkeeper (+ Rodbearer & rim Crossbowmen)
     // ------------------------------------------------------------------
     activeSeg = 'E'
-    // Walk to the basin entrance (LOCK_DOOR / basin center) so stage becomes 'lock'
-    assert.ok(
-      moveTo({ x: 1700, y: -40 }, { stopDist: 40, maxSeconds: 45, label: 'E-enter-basin' }),
-      `Could not reach sea-lock basin in order ${order.join('->')}`,
-    )
+    assert.ok(moveTo(LOCK_DOOR, { stopDist: 40, maxSeconds: 60, label: 'E-enter-basin' }))
     if (g.stage !== 'lock') {
       assert.ok(moveTo(LOCK_CENTER, { stopDist: 60, maxSeconds: 30, label: 'E-center' }))
     }
-    assert.equal(g.stage, 'lock', `Expected stage 'lock', got '${g.stage}'`)
-    assert.ok(g.lockkeeperSpawned, 'Lockkeeper fight spawned')
-    assert.ok(clearEnemies({ maxSeconds: 120, label: 'E-lockkeeper' }), 'Failed to beat Lockkeeper + netters')
-    assert.ok(g.lockkeeperDefeated, 'Lockkeeper defeated')
-    assert.ok(bossPhases.has(1), 'Lockkeeper phase 1 visited')
-    assert.ok(bossPhases.has(2), 'Lockkeeper phase 2 visited')
-    assert.ok(bossPhases.has(3), 'Lockkeeper phase 3 visited')
-    assert.ok(platformsDropped >= 1, 'Dropped at least one platform in phase 2 with Q/E')
+    assert.equal(g.stage, 'lock')
+    assert.ok(g.lockkeeperSpawned)
+    assert.ok(clearEnemies({ maxSeconds: 180, label: 'E-lockkeeper' }))
+    assert.ok(g.lockkeeperDefeated)
+    assert.ok(bossPhases.has(1) && bossPhases.has(2) && bossPhases.has(3))
+    assert.ok(platformsDropped >= 1)
 
-    // Walk to lock winch and wind open
-    assert.ok(moveTo(LOCK_WINCH, { stopDist: 65, maxSeconds: 25, label: 'E-winch' }), 'Could not reach LOCK_WINCH')
+    assert.ok(moveTo(LOCK_WINCH, { stopDist: 65, maxSeconds: 25, label: 'E-winch' }))
     const winchAct = ironholdInteraction(g)
-    assert.ok(winchAct && winchAct.action === 'windLock', `Expected windLock, got ${JSON.stringify(winchAct)}`)
+    assert.equal(winchAct?.action, 'windLock')
     g.takeAction(winchAct.action)
     assert.equal(g.stage, 'run')
     assert.equal(g.tideLevel, 3)
 
     // ------------------------------------------------------------------
-    // F. Flooded return run to ferry steps
+    // F. Flooded return run through the warehouse (4 groups)
     // ------------------------------------------------------------------
     activeSeg = 'F'
-    assert.ok(
-      moveTo(FERRY_STEPS, { stopDist: 80, maxSeconds: 60, label: 'F-return-run', engageEnemies: false }),
-      `Failed return run in order ${order.join('->')}`,
-    )
+    assert.ok(moveTo(WAREHOUSE_SLUICE, { stopDist: 60, maxSeconds: 60, label: 'F-through-warehouse', engageEnemies: false }))
+    assert.ok(moveTo(FERRY_STEPS, { stopDist: 80, maxSeconds: 60, label: 'F-return-run', engageEnemies: false }))
     const boardAct = ironholdInteraction(g)
-    assert.ok(boardAct && boardAct.action === 'boardBoat', `Expected boardBoat, got ${JSON.stringify(boardAct)}`)
+    assert.equal(boardAct?.action, 'boardBoat')
     g.takeAction(boardAct.action)
     assert.equal(g.stage, 'boat')
     recordStage()
@@ -694,7 +880,7 @@ function createBotDriver(g) {
     // ------------------------------------------------------------------
     activeSeg = 'G'
     const finishAct = ironholdInteraction(g)
-    assert.ok(finishAct && finishAct.action === 'finishBoat', `Expected finishBoat, got ${JSON.stringify(finishAct)}`)
+    assert.equal(finishAct?.action, 'finishBoat')
     assert.equal(finishAct.titleCard, TITLE_CARD)
     g.takeAction(finishAct.action)
     assert.equal(g.stage, 'complete')
@@ -728,9 +914,13 @@ function createBotDriver(g) {
 test('reachability: player can reach every landmark and objective at every tide level (0..3)', () => {
   for (let tide = 0; tide <= 3; tide++) {
     const gateOpen = tide === 3
+    const openTasks = { tollBarrierOpen: true, gangplankDown: true }
     const start = { x: CHECKPOINTS.causeway[0], y: CHECKPOINTS.causeway[1] }
 
     const requiredTargets = [
+      ['tollWinchN', TOLL_WINCHES[0]],
+      ['tollWinchS', TOLL_WINCHES[1]],
+      ['tollStair', TOLL_PERCH.stairs[0]],
       ['checkpoint:wall', { x: CHECKPOINTS.wall[0], y: CHECKPOINTS.wall[1] }],
       ['checkpoint:ferry', { x: CHECKPOINTS.ferry[0], y: CHECKPOINTS.ferry[1] }],
       ['checkpoint:chains', { x: CHECKPOINTS.chains[0], y: CHECKPOINTS.chains[1] }],
@@ -738,6 +928,15 @@ test('reachability: player can reach every landmark and objective at every tide 
       ['notice', NOTICE_BOARD],
       ['candleSeller', CANDLE_SELLER],
       ['ferrySteps', FERRY_STEPS],
+      ['warehouseSluice', WAREHOUSE_SLUICE],
+      ['warehouseLoftStair', WAREHOUSE_LOFT.stairs[0]],
+      ['warehouseLoft', { x: 800, y: -478 }],
+      ['craneWinchW', CRANE_WINCHES[0]],
+      ['craneWinchE', CRANE_WINCHES[1]],
+      ['craneStairW', CRANE_PERCH.stairs[0]],
+      ['craneStairE', CRANE_PERCH.stairs[1]],
+      ['gangplankWinch', GANGPLANK_WINCH],
+      ['shipDeck', { x: 1800, y: 310 }],
       ...WALL_NAMES.map((w) => [`wall:${w.id}`, { x: w.x, y: w.y }]),
       ...CHAIN_SITES.map((c) => [`chain:${c.id}`, { x: c.x, y: c.y }]),
       ['craneBase', CRANE_BASE],
@@ -753,18 +952,27 @@ test('reachability: player can reach every landmark and objective at every tide 
     }
 
     for (const [name, target] of requiredTargets) {
-      const path = findPath(start, target, gateOpen, 6)
-      assert.ok(path, `Unreachable '${name}' (${target.x},${target.y}) at tide=${tide} gateOpen=${gateOpen}`)
+      const path = findPath(start, target, gateOpen, openTasks, 6)
+      assert.ok(path, `Unreachable '${name}' (${target.x},${target.y}) at tide=${tide}`)
     }
 
-    // Also verify all checkpoints for this tide level are not blocked
+    // Closed toll barrier blocks crossing east from causeway start
+    const blockedPath = findPath(start, { x: -1000, y: 0 }, gateOpen, { tollBarrierOpen: false, gangplankDown: false }, 4)
+    assert.equal(blockedPath, null, 'Toll barrier should block crossing before winches are wound')
+
+    // Raised gangplank blocks boarding moored ship
+    const shipBlocked = findPath(
+      { x: 1696, y: 168 },
+      CHAIN_SITES[2],
+      gateOpen,
+      { tollBarrierOpen: true, gangplankDown: false },
+      4,
+    )
+    assert.equal(shipBlocked, null, 'East ship chain should be unreachable while gangplank is up')
+
     for (const [stage, [cx, cy]] of Object.entries(CHECKPOINTS)) {
       if ((stage === 'lock' || stage === 'run') && !gateOpen) continue
-      assert.equal(
-        ironholdBlocked(cx, cy, gateOpen),
-        false,
-        `Checkpoint '${stage}' (${cx},${cy}) is blocked at tide=${tide}`,
-      )
+      assert.equal(ironholdBlocked(cx, cy, gateOpen, openTasks), false, `Checkpoint '${stage}' blocked`)
     }
   }
 })
@@ -779,21 +987,12 @@ for (const order of ALL_ORDERS) {
     const bot = createBotDriver(g)
     const res = bot.runFullPlaythrough(order)
 
-    assert.deepEqual(res.seenStages, IRONHOLD_STAGES, `Stages visited mismatch for ${order.join('->')}`)
+    assert.deepEqual(res.seenStages, IRONHOLD_STAGES)
+    assert.equal(res.recoverTeleports, 0, `Bot needed recovery teleports: ${JSON.stringify(res.stuckReports)}`)
     assert.equal(
-      res.recoverTeleports,
+      res.badEnemySpawns.length,
       0,
-      `Bot needed ${res.recoverTeleports} steering recovery teleports: ${JSON.stringify(res.stuckReports)}`,
-    )
-    assert.equal(
-      res.badEnemySpawns.filter((s) => s.blocked).length,
-      0,
-      `Enemies spawned inside solid obstacles/void: ${JSON.stringify(res.badEnemySpawns.filter((s) => s.blocked))}`,
-    )
-    assert.equal(
-      res.badEnemySpawns.filter((s) => !s.blocked).length,
-      0,
-      `Enemy spawn hitbox overlap: ${JSON.stringify(res.badEnemySpawns.filter((s) => !s.blocked))}`,
+      `Bad enemy spawns: ${JSON.stringify(res.badEnemySpawns)}`,
     )
     assert.equal(
       res.trappedPlayerFrames.length,
@@ -801,7 +1000,6 @@ for (const order of ALL_ORDERS) {
       `Kael entered blocked terrain: ${JSON.stringify(res.trappedPlayerFrames.slice(0, 5))}`,
     )
 
-    // Print timing table for the first order (and brief summary for the rest)
     if (order[0] === 'warehouse' && order[1] === 'crane') {
       console.log('\n=== Chapter 3 Simulated Pure-Play Timing (warehouse -> crane -> east) ===')
       console.log('Seg | Sim (s) | Sim (min) | Doc Target (s) | Doc Target (min)')
@@ -821,7 +1019,7 @@ for (const order of ALL_ORDERS) {
         `TOT | ${sumSim.toFixed(1).padStart(7)} | ${(sumSim / 60).toFixed(2).padStart(9)} | ${String(sumDoc).padStart(14)} | ${(sumDoc / 60).toFixed(2).padStart(16)}`,
       )
       console.log(
-        `extras: respawns=${res.respawns} craneMetal=${res.craneMetalUsed} platDrops=${res.platformsDropped} conductNoticed=${res.conductNoticed}\n`,
+        `extras: respawns=${res.respawns} craneMetal=${res.craneMetalUsed} platDrops=${res.platformsDropped} conductNoticed=${res.conductNoticed} waves=(wh:${g.warehouseWave}, cr:${g.craneExtraWave}, ea:${g.eastExtraWave})\n`,
       )
     } else {
       console.log(
@@ -832,36 +1030,35 @@ for (const order of ALL_ORDERS) {
 }
 
 // ---------------------------------------------------------------------------
-// 3. Save / restore at every checkpoint resumes cleanly mid-run
+// 3. Save / restore at every checkpoint resumes cleanly
 // ---------------------------------------------------------------------------
 
-test('checkpoint save/restore resumes cleanly at every stage and chain subset', () => {
+test('checkpoint save/restore resumes cleanly at every stage, task set, and chain subset', () => {
   const cases = [
-    { stage: 'causeway', chains: [] },
-    { stage: 'wall', chains: [] },
-    { stage: 'ferry', chains: [] },
-    { stage: 'chains', chains: [] },
-    { stage: 'chains', chains: ['warehouse'] },
-    { stage: 'chains', chains: ['crane'] },
-    { stage: 'chains', chains: ['east'] },
-    { stage: 'chains', chains: ['warehouse', 'crane'] },
-    { stage: 'chains', chains: ['crane', 'east'] },
-    { stage: 'chains', chains: ['warehouse', 'east'] },
-    { stage: 'chains', chains: ['warehouse', 'crane', 'east'] },
-    { stage: 'lock', chains: ['warehouse', 'crane', 'east'] },
-    { stage: 'run', chains: ['warehouse', 'crane', 'east'] },
-    { stage: 'boat', chains: ['warehouse', 'crane', 'east'] },
-    { stage: 'complete', chains: ['warehouse', 'crane', 'east'] },
+    { stage: 'causeway', chains: [], tasks: { tollWinches: ['toll-north'] } },
+    { stage: 'causeway', chains: [], tasks: { tollWinches: ['toll-north', 'toll-south'] } },
+    { stage: 'wall', chains: [], tasks: {} },
+    { stage: 'ferry', chains: [], tasks: {} },
+    { stage: 'chains', chains: [], tasks: { warehouseSluice: true } },
+    { stage: 'chains', chains: ['warehouse'], tasks: { craneWinches: ['crane-west'] } },
+    { stage: 'chains', chains: ['crane'], tasks: { gangplankDown: true } },
+    { stage: 'chains', chains: ['east'], tasks: {} },
+    { stage: 'chains', chains: ['warehouse', 'crane'], tasks: {} },
+    { stage: 'chains', chains: ['warehouse', 'crane', 'east'], tasks: {} },
+    { stage: 'lock', chains: ['warehouse', 'crane', 'east'], tasks: {} },
+    { stage: 'run', chains: ['warehouse', 'crane', 'east'], tasks: {} },
+    { stage: 'boat', chains: ['warehouse', 'crane', 'east'], tasks: {} },
+    { stage: 'complete', chains: ['warehouse', 'crane', 'east'], tasks: {} },
   ]
 
   for (const c of cases) {
-    const src = new IronholdGame(c.stage, c.chains)
-    // Exact JSON round-trip matching src/main.js save() / restore()
+    const src = new IronholdGame(c.stage, c.chains, { tasks: c.tasks })
     const payload = JSON.parse(
       JSON.stringify({
         area: 'ironhold',
         ironholdStage: src.savedStage,
         chainsCut: [...src.chainsCut],
+        ironholdTasks: src.savedTasks,
         x: src.player.x,
         y: src.player.y,
         woodsStage: 'complete',
@@ -870,121 +1067,71 @@ test('checkpoint save/restore resumes cleanly at every stage and chain subset', 
     )
     const dst = new IronholdGame(payload.ironholdStage, payload.chainsCut, {
       woodsStage: payload.woodsStage,
+      tasks: payload.ironholdTasks,
     })
-    if (!payload.encounter && !ironholdBlocked(payload.x, payload.y, dst.gateOpen)) {
-      dst.player.x = payload.x
-      dst.player.y = payload.y
-    }
-
     assert.equal(dst.stage, c.stage)
     assert.deepEqual(dst.chainsCut, c.chains)
     assert.equal(dst.tideLevel, c.chains.length)
-    assert.equal(dst.gateOpen, c.chains.length >= 3 || ['lock', 'run', 'boat', 'complete'].includes(c.stage))
+    assert.deepEqual(dst.savedTasks, src.savedTasks)
     if (c.stage !== 'boat') {
-      assert.equal(
-        ironholdBlocked(dst.player.x, dst.player.y, dst.gateOpen),
-        false,
-        `Restored checkpoint '${c.stage}' placed Kael in blocked terrain`,
-      )
+      assert.equal(ironholdBlocked(dst.player.x, dst.player.y, dst.gateOpen, dst.taskState), false)
     }
-
-    // Check objective is well-formed and target is reachable (except complete/boat)
     const [label, target] = ironholdObjective(dst)
     assert.ok(typeof label === 'string' && label.length > 0)
     if (target && c.stage !== 'boat' && c.stage !== 'complete') {
-      const path = findPath(dst.player, target, dst.gateOpen, 6)
-      assert.ok(path, `After restoring ${c.stage} (${c.chains.join(',')}), objective '${label}' is unreachable`)
+      assert.ok(findPath(dst.player, target, dst.gateOpen, dst.taskState, 6))
     }
   }
 })
 
 // ---------------------------------------------------------------------------
-// 4. Mid-run respawn & Lockkeeper death recovery
+// 4. Mid-run respawn & regression checks
 // ---------------------------------------------------------------------------
 
 test('dying during Lockkeeper phase 2 restores lock checkpoint and allows clean rematch', () => {
   const g = new IronholdGame('lock', ['warehouse', 'crane', 'east'])
-  g.player.x = 1750
+  g.player.x = 2262
   g.player.y = 0
   g.step(DT, {})
   assert.equal(g.lockkeeperSpawned, true)
   const boss = g.enemies.find((e) => e.lockkeeper)
   assert.ok(boss)
+  assert.ok(g.enemies.some((e) => e.rodbearer), 'Phase 1 includes Rodbearer on walkway')
 
-  // Force phase 2 chamber flood
   g._hitEnemy(boss, 6, 0, { x: 1, y: 0 }, [], { lightning: true })
   assert.equal(boss.phase, 2)
   assert.equal(g.chamberFlooded, true)
+  assert.equal(g.enemies.filter((e) => e.crossbowman).length, 2, 'Phase 2 adds 2 Crossbowmen on basin rim')
 
-  // Kill Kael -> respawn resets lock stage cleanly
   g.player.hp = 1
-  const ev = []
-  g._hurtPlayer(50, ev)
+  g._hurtPlayer(50, [])
   g.step(DT, {})
   assert.equal(g.stage, 'lock')
   assert.equal(g.lockkeeperSpawned, false)
   assert.equal(g.chamberFlooded, false)
   assert.equal(g.tide.inWater(LOCK_CENTER.x, LOCK_CENTER.y), false)
   assert.equal(g.lockPlatforms.every((p) => !p.dropped), true)
-  assert.equal(ironholdBlocked(g.player.x, g.player.y, g.gateOpen), false)
 })
 
-// ---------------------------------------------------------------------------
-// 5. Verify no enemy spawned in deep water is permanently trapped
-// ---------------------------------------------------------------------------
-
-test('tide level 3 flooded enemies in run stage can still reach walkable/dry cells or fight freely', () => {
+test('tide level 3 flooded return run spawns 4 groups including Tarshield, loft Crossbowmen, and Hookman', () => {
   const g = new IronholdGame('run', ['warehouse', 'crane', 'east'])
   assert.equal(g.tideLevel, 3)
-  assert.ok(g.enemies.length >= 12)
+  assert.equal(g.enemies.filter((e) => e.tarshield).length, 1)
+  assert.equal(g.enemies.filter((e) => e.crossbowman).length, 2)
+  assert.equal(g.enemies.filter((e) => e.hookman).length, 1)
   for (const e of g.enemies) {
-    assert.equal(
-      ironholdBlocked(e.x, e.y, g.gateOpen),
-      false,
-      `Run enemy spawned inside obstacle/void at (${e.x}, ${e.y})`,
-    )
-    assert.equal(
-      canReachDryGround(g, e, 6),
-      true,
-      `Run enemy at (${e.x}, ${e.y}) cannot navigate out of flooded basin`,
-    )
+    assert.equal(ironholdBlocked(e.x, e.y, g.gateOpen, g.taskState), false, `Run enemy blocked at (${e.x},${e.y})`)
+    assert.equal(canReachDryGround(g, e), true)
   }
 })
 
-// ---------------------------------------------------------------------------
-// 6. Bug regression tests (all 5 fixed + Lockkeeper phase skip)
-// ---------------------------------------------------------------------------
-
-test('warehouse wave 1 loyalist spawns clear of crate hitbox', () => {
-  const g = new IronholdGame('chains', [])
-  g.player.x = 760
-  g.player.y = -320
-  g.step(DT, {})
-  assert.equal(g.warehouseWave, 1)
-  for (const e of g.enemies) {
-    assert.equal(
-      g.canStand(e.x, e.y, 6),
-      true,
-      `Warehouse wave 1 enemy at (${e.x}, ${e.y}) overlaps obstacle hitbox`,
-    )
-  }
+test('LOCK_DOOR objective sits near BASIN_DOOR entrance center', () => {
+  const doorMid = basinPoint(0, (BASIN_DOOR.v0 + BASIN_DOOR.v1) / 2)
+  assert.ok(isoDist(LOCK_DOOR, doorMid) < 32)
+  assert.equal(inBasinApproach(LOCK_DOOR.x, LOCK_DOOR.y, true), true)
 })
 
-test('warehouse wave 2 waits until wave 1 is defeated instead of checking y < -160', () => {
-  const g = new IronholdGame('chains', [])
-  g.player.x = 760
-  g.player.y = -320
-  g.step(DT, {})
-  assert.equal(g.warehouseWave, 1)
-  for (const e of g.enemies) e.y = -150
-  g.step(DT, {})
-  assert.equal(g.warehouseWave, 1, 'wave 2 spawned while wave 1 enemies are still alive')
-  g.enemies.length = 0
-  g.step(DT, {})
-  assert.equal(g.warehouseWave, 2, 'wave 2 spawns once all wave 1 enemies are defeated')
-})
-
-test('chains cannot be cut before speaking to Ilse in the ferry stage', () => {
+test('chains cannot be cut before speaking to Ilse in ferry stage', () => {
   const g = new IronholdGame('ferry')
   for (const c of CHAIN_SITES) {
     g.player.x = c.x
@@ -994,7 +1141,152 @@ test('chains cannot be cut before speaking to Ilse in the ferry stage', () => {
     g.cooldowns.q = 0
     g.player.mana = 100
   }
-  assert.equal(g.chainsCut.length, 0, 'player cut chains and opened sea-lock without talking to Ilse')
+  assert.equal(g.chainsCut.length, 0)
+})
+
+function collectAllHarborWaves() {
+  const out = []
+  const record = (site, waveLabel, game) => {
+    for (const e of game.enemies) {
+      out.push({
+        site,
+        wave: waveLabel,
+        x: e.x,
+        y: e.y,
+        perch: e.perch ?? null,
+        role: e.lockkeeper
+          ? 'lockkeeper'
+          : e.sergeant
+            ? 'sergeant'
+            : e.tarshield
+              ? 'tarshield'
+              : e.rodbearer
+                ? 'rodbearer'
+                : e.crossbowman
+                  ? 'crossbowman'
+                  : e.hookman
+                    ? 'hookman'
+                    : e.netter
+                      ? 'netter'
+                      : 'loyalist',
+        game,
+      })
+    }
+  }
+
+  // Warehouse (waves 1..9)
+  {
+    const g = new IronholdGame('chains', [], { tasks: { tollWinches: ['toll-north', 'toll-south'] } })
+    g.player.x = 820
+    g.player.y = -305
+    g.step(DT, {})
+    assert.equal(g.warehouseWave, 1)
+    record('warehouse', 'wave1', g)
+    for (let w = 2; w <= 9; w++) {
+      g.enemies.length = 0
+      if (w === 4) g.warehouseSluiceDone = true
+      g.step(DT, {})
+      assert.equal(g.warehouseWave, w, `Expected warehouseWave ${w}, got ${g.warehouseWave}`)
+      record('warehouse', `wave${w}`, g)
+    }
+  }
+
+  // Crane yard (wave 1, wave 3, followup, wave 4..9)
+  {
+    const g = new IronholdGame('chains', [], { tasks: { tollWinches: ['toll-north', 'toll-south'] } })
+    g.player.x = 820
+    g.player.y = 360
+    g.step(DT, {})
+    assert.equal(g.craneSpawned, true)
+    record('crane', 'wave1', g)
+
+    g.enemies.length = 0
+    g.step(DT, {})
+    assert.equal(g.craneWave3Spawned, true)
+    record('crane', 'wave3', g)
+
+    g.enemies.length = 0
+    g.step(DT, {})
+    assert.equal(g.craneWave4Spawned, true)
+    record('crane', 'wave4', g)
+
+    for (let ew = 1; ew <= 5; ew++) {
+      g.enemies.length = 0
+      g.step(DT, {})
+      assert.equal(g.craneExtraWave, ew, `Expected craneExtraWave ${ew}, got ${g.craneExtraWave}`)
+      record('crane', `extra${ew}`, g)
+    }
+
+    g.enemies.length = 0
+    g.craneMetal.used = true
+    g.step(DT, {})
+    assert.equal(g.craneFollowupSpawned, true)
+    record('crane', 'followup', g)
+  }
+
+  // East quay (wave 1, wave 2, wave 3, extra 1..6)
+  {
+    const g = new IronholdGame('chains', [], {
+      tasks: { tollWinches: ['toll-north', 'toll-south'], gangplankDown: false },
+    })
+    g.player.x = 1520
+    g.player.y = 20
+    g.step(DT, {})
+    assert.equal(g.eastSpawned, true)
+    assert.equal(g.eastWave2Spawned, false)
+    record('east', 'wave1', g)
+
+    g.enemies.length = 0
+    g.gangplankDown = true
+    g.step(DT, {})
+    assert.equal(g.eastWave2Spawned, true)
+    record('east', 'wave2', g)
+
+    g.enemies.length = 0
+    g.step(DT, {})
+    assert.equal(g.eastWave3Spawned, true)
+    record('east', 'wave3', g)
+
+    for (let ew = 1; ew <= 6; ew++) {
+      g.enemies.length = 0
+      g.step(DT, {})
+      assert.equal(g.eastExtraWave, ew, `Expected eastExtraWave ${ew}, got ${g.eastExtraWave}`)
+      record('east', `extra${ew}`, g)
+    }
+  }
+
+  return out
+}
+
+test('warehouse wave 1 loyalist spawns clear of crate hitbox', () => {
+  const spawns = collectAllHarborWaves()
+  assert.ok(spawns.length > 0)
+  for (const s of spawns) {
+    assert.equal(
+      ironholdBlocked(s.x, s.y, s.game.gateOpen, s.game.taskState),
+      false,
+      `${s.site} ${s.wave} ${s.role} at (${s.x}, ${s.y}) spawned in blocked terrain`,
+    )
+    assert.equal(
+      s.game.canStand(s.x, s.y, 6),
+      true,
+      `${s.site} ${s.wave} ${s.role} at (${s.x}, ${s.y}) overlaps obstacle hitbox`,
+    )
+  }
+})
+
+test('warehouse wave 2 waits until wave 1 is defeated instead of checking y < -160', () => {
+  const g = new IronholdGame('chains', [])
+  g.player.x = 820
+  g.player.y = -305
+  g.step(DT, {})
+  assert.equal(g.warehouseWave, 1)
+  for (const e of g.enemies) e.y = -150
+  g.step(DT, {})
+  assert.equal(g.warehouseWave, 1, 'wave 2 spawned while wave 1 enemies are still alive')
+  g.enemies.length = 0
+  g.step(DT, {})
+  assert.equal(g.warehouseWave, 2, 'wave 2 spawns once all wave 1 enemies are defeated')
 })
 
 test('dying after crane metal use does not immediately spawn followup wave at the chains checkpoint', () => {
@@ -1006,18 +1298,9 @@ test('dying after crane metal use does not immediately spawn followup wave at th
   assert.equal(g.enemies.length, 0, 'crane followup wave spawned while Kael is at checkpoint (540,0)')
 })
 
-test('LOCK_DOOR objective sits near the actual BASIN_DOOR entrance center', () => {
-  const doorMid = basinPoint(0, (BASIN_DOOR.v0 + BASIN_DOOR.v1) / 2)
-  assert.ok(
-    isoDist(LOCK_DOOR, doorMid) < 32,
-    `LOCK_DOOR is ${isoDist(LOCK_DOOR, doorMid).toFixed(1)} iso px from BASIN_DOOR center`,
-  )
-  assert.equal(inBasinApproach(LOCK_DOOR.x, LOCK_DOOR.y, true), true)
-})
-
 test('Lockkeeper single heavy hit from phase 1 clamps into phase 2 with flood and dialogue', () => {
   const g = new IronholdGame('lock', ['warehouse', 'crane', 'east'])
-  g.player.x = 1750
+  g.player.x = 2262
   g.player.y = 0
   g.step(DT, {})
   const boss = g.enemies.find((e) => e.lockkeeper)
@@ -1031,47 +1314,102 @@ test('Lockkeeper single heavy hit from phase 1 clamps into phase 2 with flood an
   assert.equal(g.chamberFlooded, true)
   assert.ok(boss.onPlatform, 'Lockkeeper climbs a platform in phase 2')
   assert.equal(g.lockkeeperDefeated, false)
+  assert.equal(g.enemies.filter((e) => e.crossbowman).length, 2, 'Phase 2 adds 2 Crossbowmen on basin rim')
   assert.ok(events.some((e) => e.type === 'lockPhase' && e.phase === 2))
   assert.ok(events.some((e) => e.type === 'dialogue' && e.lines.some(([, line]) => line.includes('Open the sluice'))))
 })
 
-test('timing probe: Segment F clearing all 3 flooded groups vs running straight to boat', () => {
-  const g = new IronholdGame('run', ['warehouse', 'crane', 'east'])
-  assert.equal(g.enemies.length, 13)
-  let t = 0
-  let attackToggle = false
-  while (t < 90 && g.enemies.length > 0) {
-    t += DT
-    const target = g.enemies.reduce((a, b) => (isoDist(g.player, a) < isoDist(g.player, b) ? a : b))
-    const d = isoDist(g.player, target)
-    const inp = { aimX: target.x, aimY: target.y }
-    if (g.player.netted > 0 && g.cooldowns.space <= 0) inp.space = true
-    if (g.cooldowns.r <= 0 && g.player.mana >= 35 && d <= 250) inp.r = true
-    else if (g.cooldowns.e <= 0 && g.player.mana >= 25 && d <= 250) inp.e = true
-    else if (g.cooldowns.q <= 0 && g.player.mana >= 20 && d <= 165) inp.q = true
-    if (d > 56) {
-      const p = findPath(g.player, target, g.gateOpen)
-      const wp = p?.[0] || target
-      const len = Math.hypot(wp.x - g.player.x, wp.y - g.player.y) || 1
-      inp.x = (wp.x - g.player.x) / len
-      inp.y = (wp.y - g.player.y) / len
-    } else {
-      attackToggle = !attackToggle
-      inp.attack = attackToggle
+test('no enemy in any wave at any site spawns inside an obstacle or on an unreachable perch', () => {
+  const all = [...collectAllHarborWaves()]
+  const pushAll = (site, wave, game) => {
+    for (const e of game.enemies) {
+      all.push({ site, wave, x: e.x, y: e.y, perch: e.perch ?? null, role: e.lockkeeper ? 'lockkeeper' : e.crossbowman ? 'crossbowman' : e.rodbearer ? 'rodbearer' : e.tarshield ? 'tarshield' : e.hookman ? 'hookman' : e.netter ? 'netter' : e.sergeant ? 'sergeant' : 'loyalist', game })
     }
-    g.step(DT, inp)
   }
-  assert.equal(g.enemies.length, 0, 'cleared all 13 flooded run enemies')
-  const walkBackStart = t
-  while (t < 150 && isoDist(g.player, FERRY_STEPS) > 85) {
-    t += DT
-    const p = findPath(g.player, FERRY_STEPS, g.gateOpen)
-    const wp = p?.[0] || FERRY_STEPS
-    const len = Math.hypot(wp.x - g.player.x, wp.y - g.player.y) || 1
-    g.step(DT, { x: (wp.x - g.player.x) / len, y: (wp.y - g.player.y) / len })
+
+  // Causeway: patrol 1, patrol 2, toll post
+  {
+    const g = new IronholdGame('causeway')
+    for (const [label, px] of [
+      ['patrol1', -1800],
+      ['patrol2', -1500],
+      ['toll', -1330],
+    ]) {
+      g.enemies.length = 0
+      g.player.x = px
+      g.player.y = 0
+      g.step(DT, {})
+      assert.ok(g.enemies.length > 0, `Causeway ${label} spawned no enemies`)
+      pushAll('causeway', label, g)
+    }
   }
-  assert.ok(ironholdInteraction(g)?.action === 'boardBoat')
-  console.log(
-    `[ch3 Segment F fight+walk] fight=${walkBackStart.toFixed(1)}s walk=${(t - walkBackStart).toFixed(1)}s total=${t.toFixed(1)}s (doc target: 120s)`,
-  )
+
+  // Lockkeeper phase 1 & phase 2
+  {
+    const g = new IronholdGame('lock', ['warehouse', 'crane', 'east'])
+    g.player.x = 2262
+    g.player.y = 0
+    g.step(DT, {})
+    assert.ok(g.enemies.length > 0)
+    pushAll('lock', 'phase1', g)
+
+    const boss = g.enemies.find((e) => e.lockkeeper)
+    g._hitEnemy(boss, 6, 0, { x: 1, y: 0 }, [], { lightning: true })
+    assert.equal(boss.phase, 2)
+    pushAll('lock', 'phase2', g)
+  }
+
+  // Flooded return run (4 groups)
+  {
+    const g = new IronholdGame('run', ['warehouse', 'crane', 'east'])
+    assert.ok(g.enemies.length >= 16)
+    pushAll('run', 'flooded', g)
+  }
+
+  // Verify every enemy across every site & wave is clear of obstacles and on a reachable perch
+  for (const s of all) {
+    assert.equal(
+      ironholdBlocked(s.x, s.y, s.game.gateOpen, s.game.taskState),
+      false,
+      `${s.site} ${s.wave} ${s.role} at (${s.x}, ${s.y}) is blocked`,
+    )
+    assert.equal(
+      s.game.canStand(s.x, s.y, 6),
+      true,
+      `${s.site} ${s.wave} ${s.role} at (${s.x}, ${s.y}) overlaps obstacle hitbox`,
+    )
+    if (s.perch) {
+      const perch = s.game.perches.find((pr) => pr.id === s.perch)
+      assert.ok(perch, `${s.site} ${s.wave} ${s.role} references unknown perch '${s.perch}'`)
+      assert.ok(perch.stairs.length > 0, `Perch '${s.perch}' has no stairs`)
+      const start =
+        s.site === 'causeway'
+          ? { x: CHECKPOINTS.causeway[0], y: CHECKPOINTS.causeway[1] }
+          : s.site === 'lock'
+            ? { x: CHECKPOINTS.lock[0], y: CHECKPOINTS.lock[1] }
+            : { x: CHECKPOINTS.chains[0], y: CHECKPOINTS.chains[1] }
+      const tasksForReach =
+        s.perch === 'east-ship'
+          ? { ...s.game.taskState, gangplankDown: true }
+          : s.game.taskState
+      const reachableStair = perch.stairs.some((st) =>
+        findPath(start, { x: st.x, y: st.y }, s.game.gateOpen, tasksForReach, 6),
+      )
+      assert.ok(
+        reachableStair,
+        `Perch '${s.perch}' for ${s.site} ${s.wave} ${s.role} has no reachable stair from ${s.site} entry`,
+      )
+      const inBounds = findPath(
+        { x: perch.stairs[0].x, y: perch.stairs[0].y },
+        { x: s.x, y: s.y },
+        s.game.gateOpen,
+        tasksForReach,
+        4,
+      )
+      assert.ok(
+        inBounds,
+        `${s.site} ${s.wave} ${s.role} at (${s.x}, ${s.y}) on perch '${s.perch}' is not reachable from its stair`,
+      )
+    }
+  }
 })

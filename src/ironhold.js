@@ -1,10 +1,19 @@
 // Chapter III: Ironhold — "The Ferryman's Price" (segments A to G).
-// Map geometry, tide polygons, chains, platforms, enemies, stages, objectives,
-// interactions and verbatim English dialogue from docs/CHAPTER_3.md.
+// Map geometry, tide polygons, chains, perches, winches, sluice, platforms, enemies,
+// stages, objectives, interactions and verbatim English dialogue from docs/CHAPTER_3.md.
 
 import { Game } from './engine.js'
 import { Tide, pointInPolygon } from './tide.js'
-import { createNetter, createHookman, createSergeant } from './harbor.js'
+import {
+  createNetter,
+  createHookman,
+  createSergeant,
+  createTarshield,
+  createRodbearer,
+  createCrossbowman,
+  createPerch,
+  updatePlayerPerch,
+} from './harbor.js'
 import {
   createLockkeeper,
   lockkeeperHit,
@@ -20,7 +29,7 @@ const ISO = 1.55
 const near = (a, b, r = 96) => Math.hypot(a.x - b.x, (a.y - b.y) * ISO) < r
 
 export const COAST_ROAD = { x: 1080, y: -390 }
-export const IRONHOLD_ENTRY = { x: -1150, y: 0 }
+export const IRONHOLD_ENTRY = { x: -2018, y: 0 }
 
 export const IRONHOLD_STAGES = [
   'causeway',
@@ -34,13 +43,14 @@ export const IRONHOLD_STAGES = [
 ]
 
 // ---------------------------------------------------------------------------
-// Landmarks & Layout
+// Landmarks & Layout (scaled up per docs/CHAPTER_3.md "Skala naik")
+// Causeway is 2x longer with the toll post in the middle.
+// Harbour square & ferry house (x: -360..520) keep original coords.
+// Lower harbour is ~1.5x wider (x: 520..2037) so D1/D2/D3 feel distinct.
+// Sea-lock basin shifts +512 east to stay on the 256x128 iso lattice period.
 // ---------------------------------------------------------------------------
 
 export const WALL_TITLE = "THE KING'S MARTYRS · THEY HELD THE WEST GATE"
-// The memorial wall is one long face on the iso diagonal (art/ironhold.md, ironhold_wall).
-// It runs up and to the left from its near end. The thirteen names stand in a single row,
-// 28 px apart along the wall, so each one has its own spot on the ground in front of it.
 export const MEMORIAL_WALL = { x: 190, y: -30, length: 380, pitch: 28 }
 export const CHALKED_DOOR = { x: -333, y: -166 }
 export const NOTICE_BOARD = { x: 80, y: 100 }
@@ -50,23 +60,84 @@ export const ILSE_SPOT = { x: 345, y: -68 }
 export const FERRY_STEPS = { x: 360, y: 192 }
 export const BOAT_SPOT = { x: 360, y: 268 }
 export const KING_SHIP = { x: 155, y: 410 }
-export const CRANE_BASE = { x: 860, y: 250 }
-// The deck of the crane gantry (a parallelogram on the iso grid), for reference.
-export const CRANE_GANTRY = Object.freeze([
-  { x: 798, y: 163 },
-  { x: 628, y: 78 },
-  { x: 656, y: 64 },
-  { x: 826, y: 149 },
-])
-export const LOCK_DOOR = Object.freeze({ x: 1642, y: -65 })
-export const LOCK_CENTER = { x: 1960, y: 0 }
-export const LOCK_TOWER = { x: 2384, y: -52 }
-export const LOCK_WINCH = { x: 2340, y: 0 }
-export const LOCK_GATE_X = 1525
 
-// The sea-lock basin is a diamond on the iso grid. BASIN.x, BASIN.y is its top vertex, size is the
-// length of both floor edges. u runs down and to the right, v down and to the left.
-export const BASIN = Object.freeze({ x: 1960, y: -224, size: 448, wall: 44 })
+// Toll post in the middle of the doubled causeway
+export const TOLL_POST = Object.freeze({ x: -1230, y: 0, barrierX: -1230 })
+export const TOLL_WINCHES = Object.freeze([
+  { id: 'toll-north', kind: 'toll', x: -1290, y: -56, hold: 3, label: 'Hold to wind the barrier' },
+  { id: 'toll-south', kind: 'toll', x: -1290, y: 56, hold: 3, label: 'Hold to wind the barrier' },
+])
+export const TOLL_PERCH = createPerch({
+  id: 'toll-roof',
+  bounds: { x0: -1260, y0: -164, x1: -1178, y1: -112 },
+  elevation: 54,
+  stairs: [{ id: 'toll-stair', x: -1288, y: -116, radius: 44, to: { x: -1242, y: -138 } }],
+})
+
+// D1: Warehouse sluice, loft & west stair
+export const WAREHOUSE_SLUICE = Object.freeze({ x: 880, y: -305, radius: 125, chargeTime: 20 })
+export const WAREHOUSE_LOFT = createPerch({
+  id: 'warehouse-loft',
+  bounds: { x0: 710, y0: -522, x1: 985, y1: -435 },
+  elevation: 62,
+  stairs: [{ id: 'warehouse-west-stair', x: 688, y: -472, radius: 44, to: { x: 735, y: -478 } }],
+})
+
+// D2: Crane yard, gantry with two stairs & two winches
+export const CRANE_BASE = { x: 1120, y: 380 }
+export const CRANE_GANTRY = Object.freeze([
+  { x: 1058, y: 293 },
+  { x: 888, y: 208 },
+  { x: 916, y: 194 },
+  { x: 1086, y: 279 },
+])
+export const CRANE_PERCH = createPerch({
+  id: 'crane-gantry',
+  points: [
+    { x: 868, y: 208 },
+    { x: 924, y: 180 },
+    { x: 1110, y: 274 },
+    { x: 1056, y: 308 },
+  ],
+  elevation: 84,
+  stairs: [
+    { id: 'crane-stair-west', x: 878, y: 230, radius: 46, to: { x: 918, y: 212 } },
+    { id: 'crane-stair-east', x: 1104, y: 292, radius: 46, to: { x: 1056, y: 274 } },
+  ],
+})
+export const CRANE_WINCHES = Object.freeze([
+  { id: 'crane-west', kind: 'crane', x: 760, y: 410, hold: 3, label: 'Hold to turn the winch' },
+  { id: 'crane-east', kind: 'crane', x: 1365, y: 445, hold: 3, label: 'Hold to turn the winch' },
+])
+
+// D3: East quay moored ship & gangplank
+export const SHIP_BERTH = Object.freeze({ x0: 1550, y0: 232, x1: 1995, y1: 576 })
+export const GANGPLANK_RECT = Object.freeze({ x0: 1656, y0: 198, x1: 1736, y1: 272 })
+export const GANGPLANK_WINCH = Object.freeze({
+  id: 'gangplank',
+  kind: 'gangplank',
+  x: 1696,
+  y: 168,
+  hold: 3,
+  label: 'Hold to lower the gangplank',
+})
+export const SHIP_DECK = createPerch({
+  id: 'east-ship',
+  bounds: { x0: 1595, y0: 266, x1: 1945, y1: 378 },
+  elevation: 26,
+  stairs: [{ id: 'ship-gangplank', x: 1696, y: 268, radius: 52, to: { x: 1696, y: 210 } }],
+})
+
+export const ALL_WINCHES = Object.freeze([...TOLL_WINCHES, ...CRANE_WINCHES, GANGPLANK_WINCH])
+
+// Sea-lock basin (shifted +512 east)
+export const LOCK_DOOR = Object.freeze({ x: 2154, y: -65 })
+export const LOCK_CENTER = { x: 2472, y: 0 }
+export const LOCK_TOWER = { x: 2896, y: -52 }
+export const LOCK_WINCH = { x: 2852, y: 0 }
+export const LOCK_GATE_X = 2037
+
+export const BASIN = Object.freeze({ x: 2472, y: -224, size: 448, wall: 44 })
 export function basinUV(x, y) {
   const X = x - BASIN.x
   const Y2 = 2 * (y - BASIN.y)
@@ -77,8 +148,6 @@ export function inBasin(x, y, margin = 14) {
   const hi = BASIN.size - margin
   return u >= margin && u <= hi && v >= margin && v <= hi
 }
-// The entrance gate is a doorway in the NW wall (u = 0), 80 wide, centred 130 from the left vertex.
-// A ramp leads to it from the lower harbour.
 export const BASIN_DOOR = Object.freeze({ v0: BASIN.size - 130 - 40, v1: BASIN.size - 130 + 40 })
 export function inBasinApproach(x, y, open = false) {
   const [u, v] = basinUV(x, y)
@@ -86,15 +155,32 @@ export function inBasinApproach(x, y, open = false) {
 }
 export const basinPoint = (u, v) => ({ x: BASIN.x + u - v, y: BASIN.y + (u + v) / 2 })
 
-// Houses and sheds. The foot is the front corner of the footprint, the same point as the sprite
-// anchor. a and b are the lengths of the left and right faces. cell is the index in
-// ironhold_buildings.png.
+export const BASIN_RIM_PERCH = createPerch({
+  id: 'basin-rim',
+  points: [
+    basinPoint(14, 14),
+    basinPoint(220, 14),
+    basinPoint(220, 56),
+    basinPoint(56, 56),
+    basinPoint(56, 220),
+    basinPoint(14, 220),
+  ],
+  elevation: 32,
+  stairs: [
+    { id: 'rim-stair-nw', x: basinPoint(28, 196).x, y: basinPoint(28, 196).y, radius: 34 },
+    { id: 'rim-stair-ne', x: basinPoint(196, 28).x, y: basinPoint(196, 28).y, radius: 34 },
+  ],
+})
+
+export const IRONHOLD_PERCHES = Object.freeze([TOLL_PERCH, WAREHOUSE_LOFT, CRANE_PERCH, SHIP_DECK, BASIN_RIM_PERCH])
+
+// Houses and sheds.
 export const BUILDINGS = Object.freeze([
   { id: 'chalked', cell: 3, x: -300, y: -150, a: 66, b: 58 },
   { id: 'office', cell: 0, x: 120, y: 212, a: 104, b: 76 },
   { id: 'ferry', cell: 2, x: 352, y: -134, a: 80, b: 66 },
-  { id: 'warehouse', cell: 1, x: 1150, y: -420, a: 124, b: 62 },
-  { id: 'harbourhouse', cell: 3, x: 1440, y: -330, a: 66, b: 58 },
+  { id: 'warehouse', cell: 1, x: 1120, y: -475, a: 124, b: 62 },
+  { id: 'harbourhouse', cell: 3, x: 1620, y: -410, a: 66, b: 58 },
 ])
 const footprint = (b) => ({
   name: 'building',
@@ -105,30 +191,24 @@ const footprint = (b) => ({
 })
 
 export const CHAIN_SITES = Object.freeze([
-  { id: 'warehouse', label: 'Warehouse', x: 930, y: -335 },
-  { id: 'crane', label: 'Crane yard', x: 1055, y: 315 },
-  { id: 'east', label: 'East quay', x: 1435, y: -10 },
+  { id: 'warehouse', label: 'Warehouse', x: 1060, y: -310 },
+  { id: 'crane', label: 'Crane yard', x: 1295, y: 365 },
+  { id: 'east', label: 'East quay', x: 1875, y: 318 },
 ])
 
 export const CRANE_METAL = Object.freeze({
   id: 'crane-chain',
-  x: 860,
-  y: 255,
-  radius: 300,
+  x: 1120,
+  y: 385,
+  radius: 340,
   damage: 2,
   singleUse: true,
 })
 
-// Walkable polygons / zones forming Ironhold west -> east.
-const rect = (x0, y0, x1, y1) => [
-  { x: x0, y: y0 },
-  { x: x1, y: y0 },
-  { x: x1, y: y1 },
-  { x: x0, y: y1 },
-]
+// ---------------------------------------------------------------------------
+// 2:1 Iso Lattice Water Helpers
+// ---------------------------------------------------------------------------
 
-// Water bodies are made of whole lattice cells (see isoCells): rough blobs for puddles and the
-// flooded harbour as a chamfered rectangle that is stepped along the 2:1 lines.
 const chamfer = (x0, y0, x1, y1, cy) => [
   { x: x0 + 2 * cy, y: y0 },
   { x: x1 - 2 * cy, y: y0 },
@@ -140,9 +220,6 @@ const chamfer = (x0, y0, x1, y1, cy) => [
   { x: x0, y: y0 + cy },
 ]
 
-// The ground is a lattice of 64 x 32 diamonds. Cell (a, b), with a + b even, has its centre at
-// (32a + 32, 16b + 16). Water and paving are made of whole cells, so their edges run along the
-// 2:1 lines of the lattice and never cut a diamond.
 const cellHash = (a, b, seed) => {
   let h = 2166136261
   for (const v of [a, b, seed]) {
@@ -162,7 +239,6 @@ export function isoCells(x0, y0, x1, y1, keep = () => true) {
   }
   return cells
 }
-// Whole cells that fit inside a polygon.
 export function isoCellsInside(poly) {
   const xs = poly.map((q) => q.x)
   const ys = poly.map((q) => q.y)
@@ -176,14 +252,12 @@ export function isoCellsInside(poly) {
     ].every(([x, y]) => pointInPolygon(x, y, poly)),
   )
 }
-// A rough 2:1 blob of whole cells, for puddles.
 export function isoBlobCells(cx, cy, rx, ry, seed) {
   return isoCells(cx - rx - 32, cy - ry - 16, cx + rx + 32, cy + ry + 16, (x, y, a, b) => {
     const k = ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2
     return k < 1 + (cellHash(a, b, seed) - 0.5) * 0.7
   })
 }
-// The outline of a set of cells, clockwise on screen, with straight runs merged.
 export function isoOutline(cells) {
   const has = new Set(cells.map(([a, b]) => a * 8192 + b))
   const edges = new Map()
@@ -225,28 +299,34 @@ export function isoOutline(cells) {
 const snap = (poly) => isoOutline(isoCellsInside(poly))
 const puddle = (cx, cy, rx, ry, seed) => isoOutline(isoBlobCells(cx, cy, rx, ry, seed))
 
+// Tide polygons snapped to whole 64x32 lattice cells at every level.
+export const WAREHOUSE_YARD_WATER = {
+  id: 'warehouse-yard',
+  level: 0,
+  points: puddle(940, -310, 175, 92, 11),
+}
+
 export const TIDE_LEVELS = Object.freeze({
-  // Level 0: two separate puddles on the causeway so conduction stays inside one puddle.
+  // Level 0: separate puddles on the doubled causeway so conduction never crosses between them.
   0: [
-    { id: 'causeway-west', level: 0, points: puddle(-772, 0, 133, 66, 3) },
-    { id: 'causeway-east', level: 0, points: puddle(-465, 0, 95, 48, 5) },
+    { id: 'causeway-west', level: 0, points: puddle(-1730, 0, 118, 56, 3) },
+    { id: 'causeway-mid', level: 0, points: puddle(-1390, 0, 92, 46, 5) },
+    { id: 'causeway-east', level: 0, points: puddle(-760, 0, 118, 56, 7) },
   ],
-  // Level 1 (1st chain cut): lowest channel & edges of warehouse/crane yard.
-  1: [{ id: 'harbor-low', level: 1, points: snap(chamfer(555, -108, 1495, 108, 54)) }],
+  // Level 1 (1st chain cut): low channel running across the enlarged lower harbour.
+  1: [{ id: 'harbor-low', level: 1, points: snap(chamfer(555, -108, 2005, 108, 54)) }],
   // Level 2 (2nd chain cut): spreads across most of the lower harbour floor.
-  2: [{ id: 'harbor-mid', level: 2, points: snap(chamfer(530, -375, 1515, 375, 100)) }],
+  2: [{ id: 'harbor-mid', level: 2, points: snap(chamfer(530, -455, 2025, 455, 110)) }],
   // Level 3 (3rd chain cut): floods virtually the entire lower harbour basin.
-  3: [{ id: 'harbor-high', level: 3, points: snap(chamfer(515, -470, 1525, 470, 130)) }],
+  3: [{ id: 'harbor-high', level: 3, points: snap(chamfer(515, -576, 2037, 576, 140)) }],
 })
 
-// The floor of the sea-lock basin, floods in phase 2.
 export const LOCK_CHAMBER_WATER = {
   id: 'lock-chamber',
   level: 0,
   points: [basinPoint(8, 8), basinPoint(440, 8), basinPoint(440, 440), basinPoint(8, 440)],
 }
 
-// The memorial wall as a chain of small blocks along its base line (a diagonal).
 const wallBlocks = []
 for (let d = 0; d <= MEMORIAL_WALL.length + 12; d += 12) {
   wallBlocks.push({
@@ -258,28 +338,29 @@ for (let d = 0; d <= MEMORIAL_WALL.length + 12; d += 12) {
   })
 }
 
-// Solid obstacles: crates, barrels, buildings, the memorial wall and the crane trestles.
 export const IRONHOLD_OBSTACLES = [
   ...BUILDINGS.map(footprint),
   ...wallBlocks,
-  // Warehouse narrow crate corridors
-  { name: 'crate', x: 675, y: -395, rx: 32, ry: 22 },
-  { name: 'crate', x: 675, y: -265, rx: 32, ry: 22 },
-  { name: 'crate', x: 805, y: -395, rx: 32, ry: 22 },
-  { name: 'crate', x: 805, y: -265, rx: 32, ry: 22 },
-  { name: 'crate', x: 1030, y: -330, rx: 34, ry: 24 },
+  // Warehouse yard crate corridors (south of loft west-stair corridor)
+  { name: 'crate', x: 660, y: -355, rx: 32, ry: 22 },
+  { name: 'crate', x: 660, y: -225, rx: 32, ry: 22 },
+  { name: 'crate', x: 1170, y: -355, rx: 34, ry: 24 },
+  { name: 'crate', x: 1170, y: -225, rx: 32, ry: 22 },
+  // Loft south & east rails (players enter only via the west stair)
+  { name: 'loft_rail', x: 862, y: -430, rx: 120, ry: 5 },
+  { name: 'loft_rail', x: 990, y: -478, rx: 5, ry: 44 },
   // Crane yard props
-  { name: 'crate', x: 640, y: 375, rx: 32, ry: 22 },
-  { name: 'barrel', x: 700, y: 390, rx: 18, ry: 14 },
-  // The two trestles of the crane gantry (the deck is high enough to walk under)
-  { name: 'crane_post', x: 784, y: 252, rx: 22, ry: 14 },
-  { name: 'crane_post', x: 640, y: 186, rx: 22, ry: 14 },
+  { name: 'crate', x: 700, y: 495, rx: 32, ry: 22 },
+  { name: 'barrel', x: 760, y: 510, rx: 18, ry: 14 },
+  // The two trestles of the crane gantry (deck is high enough to walk under)
+  { name: 'crane_post', x: 1044, y: 382, rx: 22, ry: 14 },
+  { name: 'crane_post', x: 900, y: 316, rx: 22, ry: 14 },
   // East quay crates
-  { name: 'crate', x: 1210, y: -120, rx: 30, ry: 20 },
-  { name: 'crate', x: 1285, y: 120, rx: 30, ry: 20 },
+  { name: 'crate', x: 1560, y: -150, rx: 30, ry: 20 },
+  { name: 'crate', x: 1470, y: 130, rx: 30, ry: 20 },
 ]
 
-// 13 memorial plaques. x, y is where Kael stands to read each name: the ground in front of the name.
+// 13 memorial plaques.
 export const WALL_NAMES = Object.freeze([
   {
     id: 'odile',
@@ -491,24 +572,50 @@ export const TITLE_CARD = 'Chapter IV · The One Ship'
 // Walkability & Bounds
 // ---------------------------------------------------------------------------
 
-export function inIronholdWalkable(x, y, gateOpen = false) {
-  // Causeway
-  if (x >= -1230 && x <= -360 && y >= -112 && y <= 112) return true
+function inRect(x, y, r) {
+  return x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1
+}
+
+export function inIronholdWalkable(x, y, gateOpen = false, tasks = {}) {
+  const tollOpen = !!tasks.tollBarrierOpen
+  const gangplankDown = !!tasks.gangplankDown
+
+  // Toll post north parapet & west stair (reachable even when barrier is down,
+  // with a gap east of x=-1252 so nobody can bypass the toll barrier over the roof)
+  if (x >= -1308 && x <= -1178 && y >= -164 && y <= -120) return true
+  if (x >= -1308 && x <= -1252 && y >= -122 && y <= -110) return true
+
+  // Doubled causeway
+  if (x >= -2098 && x <= -360 && y >= -112 && y <= 112) {
+    if (!tollOpen && x > TOLL_POST.barrierX - 10 && x < TOLL_POST.barrierX + 12) return false
+    return true
+  }
+
   // Harbour square
   if (x >= -360 && x <= 220 && y >= -235 && y <= 235) return true
   // Ferry terrace + steps
   if (x >= 220 && x <= 520 && y >= -220 && y <= 225) return true
-  // Lower harbour (warehouse, crane yard, east quay)
-  if (x >= 520 && x <= LOCK_GATE_X && y >= -465 && y <= 465) return true
-  // The ramp to the entrance gate of the sea-lock basin (the gate is shut until the chains are cut)
+
+  // Enlarged lower harbour (warehouse, crane yard, east quay)
+  if (x >= 520 && x <= LOCK_GATE_X && y >= -576 && y <= 576) {
+    // East quay water berth holding the moored ship
+    if (inRect(x, y, SHIP_BERTH)) {
+      if (inRect(x, y, SHIP_DECK.bounds)) return true
+      if (gangplankDown && inRect(x, y, GANGPLANK_RECT)) return true
+      return false
+    }
+    return true
+  }
+
+  // Ramp to sea-lock basin entrance
   if (inBasinApproach(x, y, gateOpen)) return true
-  // The basin itself
+  // Sea-lock basin itself
   if (gateOpen && inBasin(x, y)) return true
   return false
 }
 
-export function ironholdBlocked(x, y, gateOpen = false) {
-  if (!inIronholdWalkable(x, y, gateOpen)) return true
+export function ironholdBlocked(x, y, gateOpen = false, tasks = {}) {
+  if (!inIronholdWalkable(x, y, gateOpen, tasks)) return true
   for (const o of IRONHOLD_OBSTACLES) {
     if (Math.abs(x - o.x) < o.rx + 4 && Math.abs(y - o.y) < o.ry + 4) return true
   }
@@ -516,12 +623,12 @@ export function ironholdBlocked(x, y, gateOpen = false) {
 }
 
 export const CHECKPOINTS = Object.freeze({
-  causeway: [-1120, 0],
+  causeway: [-1988, 0],
   wall: [-160, -70],
   ferry: [280, -30],
   chains: [540, 0],
-  lock: [1585, 0],
-  run: [2330, 0],
+  lock: [2097, 0],
+  run: [2842, 0],
   boat: [360, 175],
   complete: [360, 175],
 })
@@ -530,22 +637,37 @@ export const CHECKPOINTS = Object.freeze({
 // IronholdGame
 // ---------------------------------------------------------------------------
 
+function makeInitialLevels() {
+  return {
+    0: TIDE_LEVELS[0].map((b) => ({ ...b })),
+    1: TIDE_LEVELS[1].map((b) => ({ ...b })),
+    2: TIDE_LEVELS[2].map((b) => ({ ...b })),
+    3: TIDE_LEVELS[3].map((b) => ({ ...b })),
+  }
+}
+
 export class IronholdGame extends Game {
   constructor(stage = 'causeway', chainsCut = [], opts = {}) {
     const validStage = IRONHOLD_STAGES.includes(stage) ? stage : 'causeway'
     const validIds = new Set(CHAIN_SITES.map((c) => c.id))
-    const initialChains = [...new Set((Array.isArray(chainsCut) ? chainsCut : []).filter((id) => validIds.has(id)))]
+    const initialChains = [
+      ...new Set((Array.isArray(chainsCut) ? chainsCut : []).filter((id) => validIds.has(id))),
+    ]
 
     const tide = new Tide({
-      levels: TIDE_LEVELS,
+      levels: makeInitialLevels(),
       metals: [CRANE_METAL],
       chainsCut: initialChains.length,
     })
 
-    super((x, y) => ironholdBlocked(x, y, this.gateOpen), () => true, {
-      sky: 'baseline',
-      tide,
-    })
+    super(
+      (x, y) => ironholdBlocked(x, y, this.gateOpen, this.taskState),
+      () => true,
+      {
+        sky: 'baseline',
+        tide,
+      },
+    )
 
     this.ironhold = true
     this.finished = true
@@ -553,11 +675,48 @@ export class IronholdGame extends Game {
     this.woodsStage = opts.woodsStage ?? 'complete'
     this.stage = validStage
     this.chainsCut = initialChains
-    this.chainHp = Object.fromEntries(CHAIN_SITES.map((c) => [c.id, initialChains.includes(c.id) ? 0 : 3]))
+    this.chainHp = Object.fromEntries(
+      CHAIN_SITES.map((c) => [c.id, initialChains.includes(c.id) ? 0 : 3]),
+    )
+
+    // Backward-compatible optional task progress (never resets on death/reload)
+    const rawTasks = opts.tasks ?? opts
+    const validToll = new Set(TOLL_WINCHES.map((w) => w.id))
+    const validCrane = new Set(CRANE_WINCHES.map((w) => w.id))
+    const savedToll = Array.isArray(rawTasks?.tollWinches) ? rawTasks.tollWinches : []
+    const savedCrane = Array.isArray(rawTasks?.craneWinches) ? rawTasks.craneWinches : []
+
+    this.tollWinchesDone =
+      validStage !== 'causeway'
+        ? TOLL_WINCHES.map((w) => w.id)
+        : [...new Set(savedToll.filter((id) => validToll.has(id)))]
+    this.warehouseSluiceDone =
+      initialChains.includes('warehouse') ||
+      rawTasks?.warehouseSluice === true ||
+      ['lock', 'run', 'boat', 'complete'].includes(validStage)
+    this.warehouseSluiceCharge = this.warehouseSluiceDone ? WAREHOUSE_SLUICE.chargeTime : 0
+    this.craneWinchesDone =
+      initialChains.includes('crane') || ['lock', 'run', 'boat', 'complete'].includes(validStage)
+        ? CRANE_WINCHES.map((w) => w.id)
+        : [...new Set(savedCrane.filter((id) => validCrane.has(id)))]
+    this.gangplankDown =
+      initialChains.includes('east') ||
+      rawTasks?.gangplankDown === true ||
+      ['lock', 'run', 'boat', 'complete'].includes(validStage)
+
+    this.winchProgress = Object.fromEntries(ALL_WINCHES.map((w) => [w.id, 0]))
+    for (const id of [...this.tollWinchesDone, ...this.craneWinchesDone]) {
+      const w = ALL_WINCHES.find((item) => item.id === id)
+      if (w) this.winchProgress[id] = w.hold
+    }
+    if (this.gangplankDown) this.winchProgress[GANGPLANK_WINCH.id] = GANGPLANK_WINCH.hold
+
+    if (this.warehouseSluiceDone) this._addWarehouseWater()
 
     // Progression & one-shot story flags
     this.causewayPatrol1 = false
     this.causewayPatrol2 = false
+    this.tollSpawned = false
     this.causewayHaltDone = validStage !== 'causeway'
     this.conductNoticed = false
     this.wallRead = new Set()
@@ -569,8 +728,14 @@ export class IronholdGame extends Game {
     // Lower harbour encounters
     this.warehouseWave = 0
     this.craneSpawned = false
+    this.craneWave3Spawned = false
+    this.craneWave4Spawned = false
+    this.craneExtraWave = 0
     this.craneFollowupSpawned = false
     this.eastSpawned = false
+    this.eastWave2Spawned = false
+    this.eastWave3Spawned = false
+    this.eastExtraWave = 0
     this.sergeantIntroDone = false
     this.sergeantDefeatDone = false
     this.barkCooldown = 0
@@ -580,6 +745,7 @@ export class IronholdGame extends Game {
     this.chamberFlooded = false
     this.lockPlatforms = this._makePlatforms()
     this.lockkeeperSpawned = false
+    this.lockkeeperPhase2Added = false
     this.lockkeeperDefeated = ['run', 'boat', 'complete'].includes(validStage)
     this.lockkeeperBody = null
     this.lockkeeperIntroDone = false
@@ -587,22 +753,47 @@ export class IronholdGame extends Game {
     this.lockkeeperDropDone = false
     this.lockOpen = ['run', 'boat', 'complete'].includes(validStage)
 
-    // Run back across the flooded harbour
+    // Run back through flooded warehouse
     this.runSpawned = false
+    this.runVisitedWarehouse = false
     this.runShoutDone = false
     this.runKaelDone = false
     this.boatReady = validStage === 'boat'
 
-    // Expose crane metal reference so we can trigger the follow-up wave when spent
     this.craneMetal = this.tide.metals.find((m) => m.id === CRANE_METAL.id) || null
+    this.perches = IRONHOLD_PERCHES
 
     this.checkpoint()
   }
 
+  get tollBarrierOpen() {
+    return this.tollWinchesDone.length >= TOLL_WINCHES.length
+  }
+
+  get craneHookReady() {
+    return this.craneWinchesDone.length >= CRANE_WINCHES.length
+  }
+
+  get taskState() {
+    return {
+      tollBarrierOpen: this.tollBarrierOpen,
+      gangplankDown: this.gangplankDown,
+    }
+  }
+
+  get savedTasks() {
+    return {
+      tollWinches: [...this.tollWinchesDone],
+      warehouseSluice: this.warehouseSluiceDone,
+      craneWinches: [...this.craneWinchesDone],
+      gangplankDown: this.gangplankDown,
+    }
+  }
+
   _makePlatforms() {
     return [
-      { id: 'platform-north', x: 1960, y: -115, chainX: 1960, chainY: -158, dropped: false },
-      { id: 'platform-south', x: 1960, y: 115, chainX: 1960, chainY: 158, dropped: false },
+      { id: 'platform-north', x: 2472, y: -115, chainX: 2472, chainY: -158, dropped: false },
+      { id: 'platform-south', x: 2472, y: 115, chainX: 2472, chainY: 158, dropped: false },
     ]
   }
 
@@ -618,6 +809,12 @@ export class IronholdGame extends Game {
     return this.tide.level
   }
 
+  _addWarehouseWater() {
+    if (!this.tide.levels[0].some((b) => b.id === WAREHOUSE_YARD_WATER.id)) {
+      this.tide.levels[0].push({ ...WAREHOUSE_YARD_WATER })
+    }
+  }
+
   checkpoint() {
     const [x, y] = CHECKPOINTS[this.stage] ?? CHECKPOINTS.causeway
     this.player.x = x
@@ -625,22 +822,34 @@ export class IronholdGame extends Game {
     this.player.hp = 100
     this.player.mana = 100
     this.player.netted = 0
+    this.player.perch = null
+    this.rods.length = 0
     this.tide.setChainsCut(this.chainsCut.length)
+
+    if (this.warehouseSluiceDone) this._addWarehouseWater()
 
     if (this.stage === 'causeway') {
       this.causewayPatrol1 = false
       this.causewayPatrol2 = false
+      this.tollSpawned = false
     }
     if (this.stage === 'chains') {
       this.warehouseWave = 0
       this.craneSpawned = false
+      this.craneWave3Spawned = false
+      this.craneWave4Spawned = false
+      this.craneExtraWave = 0
       this.craneFollowupSpawned = !!this.craneMetal?.used
       this.eastSpawned = false
+      this.eastWave2Spawned = false
+      this.eastWave3Spawned = false
+      this.eastExtraWave = 0
     }
     if (this.stage === 'lock') {
       this.chamberFlooded = false
       this.lockPlatforms = this._makePlatforms()
       this.lockkeeperSpawned = false
+      this.lockkeeperPhase2Added = false
       this.lockkeeperDefeated = false
       this.lockkeeperBody = null
       this.lockkeeperIntroDone = false
@@ -652,6 +861,7 @@ export class IronholdGame extends Game {
       this.tide.setChainsCut(3)
       this.lockOpen = true
       this.runSpawned = false
+      this.runVisitedWarehouse = false
       this.runShoutDone = false
       this.runKaelDone = false
       this._spawnRunGroups()
@@ -667,7 +877,9 @@ export class IronholdGame extends Game {
   _addChamberWater() {
     if (this.chamberFlooded) return
     this.chamberFlooded = true
-    this.tide.levels[0].push(LOCK_CHAMBER_WATER)
+    if (!this.tide.levels[0].some((b) => b.id === LOCK_CHAMBER_WATER.id)) {
+      this.tide.levels[0].push(LOCK_CHAMBER_WATER)
+    }
   }
 
   _removeChamberWater() {
@@ -675,11 +887,67 @@ export class IronholdGame extends Game {
     this.tide.levels[0] = this.tide.levels[0].filter((b) => b.id !== LOCK_CHAMBER_WATER.id)
   }
 
+  _isWinchDone(id) {
+    return (
+      this.tollWinchesDone.includes(id) ||
+      this.craneWinchesDone.includes(id) ||
+      (id === GANGPLANK_WINCH.id && this.gangplankDown)
+    )
+  }
+
+  _completeWinch(winch, events = []) {
+    if (this._isWinchDone(winch.id)) return false
+    this.winchProgress[winch.id] = winch.hold
+    events.push({ type: 'winchDone', id: winch.id, kind: winch.kind, x: winch.x, y: winch.y })
+
+    if (winch.kind === 'toll') {
+      this.tollWinchesDone.push(winch.id)
+      if (this.tollBarrierOpen) {
+        events.push({ type: 'notice', text: 'The toll barrier is up.' })
+      } else {
+        events.push({ type: 'notice', text: 'One winch locked.' })
+      }
+    } else if (winch.kind === 'crane') {
+      this.craneWinchesDone.push(winch.id)
+      if (this.craneHookReady) {
+        events.push({ type: 'notice', text: 'The hook is over the chain.' })
+      } else {
+        events.push({ type: 'notice', text: 'Crane halfway swung.' })
+      }
+    } else if (winch.kind === 'gangplank') {
+      this.gangplankDown = true
+      events.push({ type: 'notice', text: 'The gangplank is down.' })
+    }
+    return true
+  }
+
+  _siteTaskReady(id) {
+    if (id === 'warehouse') {
+      return this.warehouseSluiceDone && (this.warehouseWave >= 9 || this.warehouseWave === 0) && !this.enemies.some((e) => e.warehouseWave)
+    }
+    if (id === 'crane') {
+      return this.craneHookReady && (this.craneExtraWave >= 5 || !this.craneSpawned) && !this.enemies.some((e) => e.craneWave)
+    }
+    if (id === 'east') {
+      return this.gangplankDown && (this.eastExtraWave >= 6 || !this.eastSpawned) && !this.enemies.some((e) => e.eastWave)
+    }
+    return false
+  }
+
   cutChain(id, events = []) {
     if (!CHAIN_SITES.some((c) => c.id === id)) return false
     if (this.chainsCut.includes(id)) return false
     this.chainsCut.push(id)
     this.chainHp[id] = 0
+    if (id === 'warehouse') {
+      this.warehouseSluiceDone = true
+      this.warehouseSluiceCharge = WAREHOUSE_SLUICE.chargeTime
+      this._addWarehouseWater()
+    } else if (id === 'crane') {
+      this.craneWinchesDone = CRANE_WINCHES.map((w) => w.id)
+    } else if (id === 'east') {
+      this.gangplankDown = true
+    }
     const count = this.chainsCut.length
     this.tide.setChainsCut(count)
 
@@ -702,27 +970,81 @@ export class IronholdGame extends Game {
   }
 
   _checkChainTargets(events) {
-    // Check player melee / thunder / bolt / storm events against intact lock chains and platform chains.
+    const whSite = CHAIN_SITES.find((c) => c.id === 'warehouse')
     for (const ev of [...events]) {
       if (ev.type === 'slash' || ev.type === 'thunder' || ev.type === 'bolt' || ev.type === 'storm') {
+        // An iron rod absorbed this strike: nothing reaches the chains or platforms.
+        if (ev.rod) continue
         const isLightning = ev.type !== 'slash'
         const tx = ev.tx ?? ev.x
         const ty = ev.ty ?? ev.y
-        const reach = ev.type === 'storm' ? this.weather.stormRadius : ev.type === 'thunder' ? 175 : ev.type === 'bolt' ? 180 : 88
+        const reach =
+          ev.type === 'storm'
+            ? this.weather.stormRadius
+            : ev.type === 'thunder'
+              ? 175
+              : ev.type === 'bolt'
+                ? 180
+                : 88
 
-        // Lock chains in lower harbour (only cuttable after Ilse starts the chains stage)
+        // Lock chains in lower harbour (only after Ilse starts chains stage & site task is complete)
         if (this.stage === 'chains') {
           for (const site of CHAIN_SITES) {
             if (this.chainsCut.includes(site.id)) continue
+            if (!this._siteTaskReady(site.id)) continue
+
             const d = Math.min(
               Math.hypot(site.x - ev.x, (site.y - ev.y) * ISO),
               Math.hypot(site.x - tx, (site.y - ty) * ISO),
             )
+            // Warehouse chain: striking anywhere in the flooded yard conducts to the anchor
+            if (site.id === 'warehouse' && isLightning) {
+              const hitBody = this.tide.bodyAt(tx, ty)
+              const playerBody = this.tide.bodyAt(ev.x, ev.y)
+              const inYard =
+                Math.hypot(tx - whSite.x, (ty - whSite.y) * ISO) <= 260 ||
+                Math.hypot(ev.x - whSite.x, (ev.y - whSite.y) * ISO) <= 260
+              if (
+                hitBody?.id === WAREHOUSE_YARD_WATER.id ||
+                (ev.type === 'thunder' && playerBody?.id === WAREHOUSE_YARD_WATER.id) ||
+                ((hitBody || playerBody) && inYard) ||
+                d <= reach
+              ) {
+                events.push({
+                  type: 'conduct',
+                  x: tx,
+                  y: ty,
+                  tx: whSite.x,
+                  ty: whSite.y,
+                  body: WAREHOUSE_YARD_WATER.id,
+                  amount: 0,
+                })
+                this.hitChain(site.id, 3, true, events)
+                continue
+              }
+            }
+            // Crane chain: striking the crane hook/metal or chain cuts it once hook is swung
+            if (site.id === 'crane' && isLightning) {
+              const dm = Math.min(
+                Math.hypot(CRANE_METAL.x - ev.x, (CRANE_METAL.y - ev.y) * ISO),
+                Math.hypot(CRANE_METAL.x - tx, (CRANE_METAL.y - ty) * ISO),
+              )
+              if (dm <= reach || d <= reach) {
+                this.hitChain(site.id, 3, true, events)
+                continue
+              }
+            }
+            // East quay ship chain: Kael must be on the moored ship deck to cut it
+            if (site.id === 'east') {
+              if (this.player.perch !== SHIP_DECK.id) continue
+              if (d <= reach) this.hitChain(site.id, isLightning ? 3 : 1, isLightning, events)
+              continue
+            }
             if (d <= reach) this.hitChain(site.id, isLightning ? 3 : 1, isLightning, events)
           }
         }
 
-        // Phase 2 platform chains inside sea-lock chamber (Q or E, and also R)
+        // Phase 2 platform chains inside sea-lock chamber
         if (isLightning && this.stage === 'lock') {
           const boss = this.enemies.find((e) => e.lockkeeper)
           if (boss && boss.phase === 2) {
@@ -764,6 +1086,18 @@ export class IronholdGame extends Game {
     super._updateEnemy(e, m, h, events)
   }
 
+  _spawnLockkeeperPhase2Rim() {
+    if (this.lockkeeperPhase2Added) return
+    this.lockkeeperPhase2Added = true
+    const p1 = basinPoint(30, 128)
+    const p2 = basinPoint(128, 30)
+    const c1 = createCrossbowman(p1.x, p1.y, BASIN_RIM_PERCH.id)
+    const c2 = createCrossbowman(p2.x, p2.y, BASIN_RIM_PERCH.id)
+    this.enemies.push(c1, c2)
+    this._meta(c1)
+    this._meta(c2)
+  }
+
   _hitEnemy(e, damage, knock, dir, events, meta) {
     const m = this._meta(e)
     if (m.dead) return
@@ -772,7 +1106,6 @@ export class IronholdGame extends Game {
       if (!passed) return
       damage = passed
       knock = 0
-      // Prevent a single heavy hit from skipping phase 2 (flood + platform + dialogue).
       if ((e.phase ?? 1) === 1 && e.hp - damage <= PHASE3_HP) {
         if (e.hp > PHASE2_HP) damage = e.hp - PHASE2_HP
         else if (e.hp > PHASE3_HP + 1) damage = e.hp - (PHASE3_HP + 1)
@@ -798,6 +1131,7 @@ export class IronholdGame extends Game {
         const after = syncLockkeeperPhase(this, e, events)
         if (before < 2 && after >= 2) {
           this._addChamberWater()
+          this._spawnLockkeeperPhase2Rim()
           if (!this.lockkeeperPhase2Done) {
             this.lockkeeperPhase2Done = true
             events.push({ type: 'dialogue', lines: DIALOGUE.lockkeeperPhase2 })
@@ -817,71 +1151,135 @@ export class IronholdGame extends Game {
     return spawned
   }
 
+  _addEnemy(enemy, tag = null) {
+    if (tag) Object.assign(enemy, tag)
+    this.enemies.push(enemy)
+    this._meta(enemy)
+    return enemy
+  }
+
   _spawnRunGroups() {
     if (this.runSpawned) return
     this.runSpawned = true
-    // Three groups of 4 loyalists; one group brings 1 Hookman.
+    // Four groups on the flooded warehouse return path:
+    // 1. East quay approach: 4 loyalists
     this._spawnPatrol([
-      [1260, -70],
-      [1310, 10],
-      [1250, 75],
-      [1350, -30],
+      [1760, -90],
+      [1815, -35],
+      [1745, 25],
+      [1845, -105],
     ])
+    // 2. North-east warehouse approach: 4 loyalists + 1 Tarshield
     this._spawnPatrol([
-      [920, -65],
-      [980, 15],
-      [940, 80],
-      [1015, -25],
+      [1390, -280],
+      [1445, -220],
+      [1375, -175],
+      [1465, -310],
     ])
-    const h = createHookman(960, 0)
-    this.enemies.push(h)
-    this._meta(h)
+    this._addEnemy(createTarshield(1350, -235))
+    // 3. Flooded warehouse yard: 2 Crossbowmen on the loft + 2 loyalists in water
+    this._addEnemy(createCrossbowman(790, -478, WAREHOUSE_LOFT.id))
+    this._addEnemy(createCrossbowman(910, -478, WAREHOUSE_LOFT.id))
     this._spawnPatrol([
-      [660, -55],
-      [710, 20],
-      [670, 75],
-      [740, -25],
+      [910, -320],
+      [990, -265],
     ])
+    // 4. West harbour return: 4 loyalists + 1 Hookman
+    this._spawnPatrol([
+      [650, -90],
+      [705, -25],
+      [645, 45],
+      [730, -55],
+    ])
+    this._addEnemy(createHookman(690, -10))
   }
 
   _spawnLockkeeperFight() {
     if (this.lockkeeperSpawned) return
     this.lockkeeperSpawned = true
-    const boss = createLockkeeper(1960, 0, this.lockPlatforms)
-    this.enemies.push(boss)
-    this._meta(boss)
-    // Two Netters on the walkways
-    const n1 = createNetter(1800, -100)
-    const n2 = createNetter(1800, 100)
-    this.enemies.push(n1, n2)
-    this._meta(n1)
-    this._meta(n2)
+    this._addEnemy(createLockkeeper(2472, 0, this.lockPlatforms))
+    // Two Netters + 1 Rodbearer on the walkway (phase 1 addition)
+    this._addEnemy(createNetter(2312, -100))
+    this._addEnemy(createNetter(2312, 100))
+    this._addEnemy(createRodbearer(2370, -48))
+  }
+
+  _updateHoldTasks(dt, input, events) {
+    const p = this.player
+
+    // Hold F at any active winch (toll post, crane yard, east quay gangplank)
+    if (input?.f) {
+      for (const w of ALL_WINCHES) {
+        if (w.kind === 'toll' && this.stage !== 'causeway') continue
+        if ((w.kind === 'crane' || w.kind === 'gangplank') && this.stage !== 'chains') continue
+        if (this._isWinchDone(w.id)) continue
+        if (!near(p, w, 84)) continue
+        this.winchProgress[w.id] = Math.min(w.hold, (this.winchProgress[w.id] ?? 0) + dt)
+        if (this.winchProgress[w.id] >= w.hold) {
+          this._completeWinch(w, events)
+        }
+        break
+      }
+    }
+
+    // Warehouse sluice circle (hold 20 s like the Chapter 1 bell)
+    if (
+      this.stage === 'chains' &&
+      !this.warehouseSluiceDone &&
+      this.warehouseWave >= 1 &&
+      near(p, WAREHOUSE_SLUICE, WAREHOUSE_SLUICE.radius)
+    ) {
+      const prev = this.warehouseSluiceCharge
+      this.warehouseSluiceCharge = Math.min(
+        WAREHOUSE_SLUICE.chargeTime,
+        this.warehouseSluiceCharge + dt,
+      )
+      if (prev < WAREHOUSE_SLUICE.chargeTime && this.warehouseSluiceCharge >= WAREHOUSE_SLUICE.chargeTime) {
+        this.warehouseSluiceDone = true
+        this._addWarehouseWater()
+        events.push({ type: 'sluiceOpen', x: WAREHOUSE_SLUICE.x, y: WAREHOUSE_SLUICE.y })
+        events.push({ type: 'notice', text: 'The yard is flooding.' })
+      }
+    }
   }
 
   _updateTriggers(events) {
     const p = this.player
 
-    // Causeway (A)
+    // Causeway (A) — 2x longer with toll post in the middle
     if (this.stage === 'causeway') {
-      if (!this.causewayPatrol1 && p.x > -960) {
+      // Patrol 1: 3 loyalists in west puddle
+      if (!this.causewayPatrol1 && p.x > -1880) {
         this.causewayPatrol1 = true
         this._spawnPatrol([
-          [-760, -28],
-          [-720, 28],
-          [-680, -8],
+          [-1760, -28],
+          [-1720, 28],
+          [-1680, -8],
         ])
         if (!this.causewayHaltDone) {
           this.causewayHaltDone = true
           events.push({ type: 'dialogue', lines: DIALOGUE.causewayHalt })
         }
       }
-      if (!this.causewayPatrol2 && p.x > -620) {
+      // Patrol 2: 2 loyalists + 1 Tarshield (intro)
+      if (!this.causewayPatrol2 && p.x > -1590) {
         this.causewayPatrol2 = true
         this._spawnPatrol([
-          [-510, -22],
-          [-470, 32],
-          [-430, -8],
+          [-1445, -24],
+          [-1405, 30],
         ])
+        this._addEnemy(createTarshield(-1375, -2))
+      }
+      // Toll post: 2 Crossbowmen on parapet + 3 loyalists
+      if (!this.tollSpawned && p.x > -1360) {
+        this.tollSpawned = true
+        this._spawnPatrol([
+          [-1280, -18],
+          [-1265, 24],
+          [-1315, 2],
+        ])
+        this._addEnemy(createCrossbowman(-1235, -138, TOLL_PERCH.id))
+        this._addEnemy(createCrossbowman(-1198, -138, TOLL_PERCH.id))
       }
       if (p.x > -340) {
         this.stage = 'wall'
@@ -904,73 +1302,192 @@ export class IronholdGame extends Game {
     // Lower harbour encounters (D1, D2, D3)
     if (this.stage === 'chains') {
       // D1: Warehouse (north)
-      if (this.warehouseWave === 0 && p.x > 580 && p.y < -165) {
+      if (this.warehouseWave === 0 && p.x > 600 && p.y < -175) {
         this.warehouseWave = 1
         const w1 = this._spawnPatrol([
-          [735, -340],
-          [795, -330],
-          [855, -335],
+          [775, -335],
+          [840, -245],
+          [965, -345],
         ])
         for (const e of w1) e.warehouseWave = 1
-        const n = createNetter(895, -285)
-        n.warehouseWave = 1
-        this.enemies.push(n)
-        this._meta(n)
+        this._addEnemy(createNetter(995, -265), { warehouseWave: 1 })
       } else if (
         this.warehouseWave === 1 &&
-        !this.enemies.some((e) => e.warehouseWave === 1 && !this._meta(e).dead)
+        (!this.enemies.some((e) => e.warehouseWave === 1 && !this._meta(e).dead) ||
+          this.warehouseSluiceCharge >= 6)
       ) {
         this.warehouseWave = 2
+        this._addEnemy(createTarshield(810, -310), { warehouseWave: 2 })
+        this._addEnemy(createTarshield(955, -265), { warehouseWave: 2 })
+        this._addEnemy(createNetter(995, -350), { warehouseWave: 2 })
+        this._addEnemy(createRodbearer(745, -265), { warehouseWave: 2 })
+      } else if (
+        this.warehouseWave === 2 &&
+        (!this.enemies.some((e) => e.warehouseWave === 2 && !this._meta(e).dead) ||
+          this.warehouseSluiceCharge >= 13)
+      ) {
+        this.warehouseWave = 3
+        this._addEnemy(createCrossbowman(790, -478, WAREHOUSE_LOFT.id), { warehouseWave: 3 })
+        this._addEnemy(createCrossbowman(910, -478, WAREHOUSE_LOFT.id), { warehouseWave: 3 })
+      } else if (
+        this.warehouseWave === 3 &&
+        (!this.enemies.some((e) => e.warehouseWave === 3 && !this._meta(e).dead) ||
+          this.warehouseSluiceDone)
+      ) {
+        // Extra D1 reinforcement waves (per scale-up rule: waves, never HP)
+        this.warehouseWave = 4
         this._spawnPatrol([
-          [870, -345],
-          [905, -295],
+          [750, -340],
+          [855, -240],
+          [980, -320],
         ])
-        const n = createNetter(960, -305)
-        this.enemies.push(n)
-        this._meta(n)
+        this._addEnemy(createTarshield(830, -335), { warehouseWave: 4 })
+        this._addEnemy(createHookman(940, -255), { warehouseWave: 4 })
+      } else if (
+        !this.chainsCut.includes('warehouse') &&
+        this.warehouseWave >= 4 &&
+        this.warehouseWave < 9 &&
+        !this.enemies.some((e) => e.warehouseWave === this.warehouseWave && !this._meta(e).dead)
+      ) {
+        const next = this.warehouseWave + 1
+        this.warehouseWave = next
+        const tag = { warehouseWave: next }
+        this._addEnemy(createRodbearer(760, -255), tag)
+        this._addEnemy(createRodbearer(985, -340), tag)
+        this._addEnemy(createTarshield(840, -335), tag)
+        this._addEnemy(createTarshield(955, -265), tag)
+        this._addEnemy(createHookman(810, -245), tag)
+        this._addEnemy(createCrossbowman(790, -478, WAREHOUSE_LOFT.id), tag)
+        this._addEnemy(createCrossbowman(910, -478, WAREHOUSE_LOFT.id), tag)
       }
 
       // D2: Crane yard (south)
-      if (!this.craneSpawned && p.x > 580 && p.y > 105) {
+      if (!this.craneSpawned && p.x > 600 && p.y > 140) {
         this.craneSpawned = true
-        this._spawnPatrol([
-          [755, 290],
-          [815, 340],
-          [925, 315],
-          [975, 265],
+        const w1 = this._spawnPatrol([
+          [880, 415],
+          [960, 455],
+          [1205, 425],
+          [1265, 365],
         ])
-        const h1 = createHookman(895, 215)
-        const h2 = createHookman(975, 355)
-        this.enemies.push(h1, h2)
-        this._meta(h1)
-        this._meta(h2)
+        for (const e of w1) e.craneWave = 1
+        this._addEnemy(createHookman(1160, 325), { craneWave: 1 })
+        this._addEnemy(createHookman(1250, 470), { craneWave: 1 })
       }
-      // Follow-up wave when crane chain metal is spent
-      if (this.craneMetal?.used && !this.craneFollowupSpawned && p.x > 580 && p.y > 105) {
+      if (
+        this.craneSpawned &&
+        !this.craneWave3Spawned &&
+        (!this.enemies.some((e) => e.craneWave === 1 && !this._meta(e).dead) ||
+          this.craneWinchesDone.length >= 1)
+      ) {
+        this.craneWave3Spawned = true
+        this._addEnemy(createRodbearer(830, 375), { craneWave: 3 })
+        this._addEnemy(createRodbearer(1290, 415), { craneWave: 3 })
+        this._addEnemy(createCrossbowman(945, 228, CRANE_PERCH.id), { craneWave: 3 })
+        this._addEnemy(createCrossbowman(1040, 268, CRANE_PERCH.id), { craneWave: 3 })
+      }
+      // Follow-up wave when crane chain metal is spent (only while in crane yard)
+      if (this.craneMetal?.used && !this.craneFollowupSpawned && p.x > 600 && p.y > 140) {
         this.craneFollowupSpawned = true
         this._spawnPatrol([
-          [735, 235],
-          [810, 380],
-          [1010, 290],
+          [870, 355],
+          [965, 495],
+          [1290, 395],
         ])
+        this._addEnemy(createTarshield(1160, 415))
         events.push({ type: 'wave', amount: 1, x: CRANE_BASE.x, y: CRANE_BASE.y })
+      }
+      // Extra D2 reinforcement waves once wave 3 is cleared (per scale-up rule: waves, never HP)
+      if (
+        this.craneWave3Spawned &&
+        !this.craneWave4Spawned &&
+        !this.enemies.some((e) => e.craneWave === 3 && !this._meta(e).dead)
+      ) {
+        this.craneWave4Spawned = true
+        const p4 = this._spawnPatrol([
+          [785, 435],
+          [1095, 455],
+          [1265, 420],
+        ])
+        for (const e of p4) e.craneWave = 4
+        this._addEnemy(createRodbearer(1195, 365), { craneWave: 4 })
+        this._addEnemy(createNetter(925, 420), { craneWave: 4 })
+        events.push({ type: 'wave', amount: 1, x: CRANE_BASE.x, y: CRANE_BASE.y })
+      }
+      if (
+        !this.chainsCut.includes('crane') &&
+        this.craneWave4Spawned &&
+        this.craneExtraWave < 5 &&
+        !this.enemies.some((e) => e.craneWave === 4 + this.craneExtraWave && !this._meta(e).dead)
+      ) {
+        this.craneExtraWave += 1
+        const tag = { craneWave: 4 + this.craneExtraWave }
+        this._addEnemy(createRodbearer(810, 380), tag)
+        this._addEnemy(createRodbearer(1290, 440), tag)
+        this._addEnemy(createTarshield(970, 445), tag)
+        this._addEnemy(createTarshield(1180, 430), tag)
+        this._addEnemy(createHookman(1275, 365), tag)
+        this._addEnemy(createCrossbowman(945, 228, CRANE_PERCH.id), tag)
+        this._addEnemy(createCrossbowman(1040, 268, CRANE_PERCH.id), tag)
       }
 
       // D3: East quay
-      if (!this.eastSpawned && p.x > 1105 && Math.abs(p.y) < 175) {
+      if (!this.eastSpawned && p.x > 1470 && Math.abs(p.y) < 220) {
         this.eastSpawned = true
-        const sgt = createSergeant(1360, 0)
-        this.enemies.push(sgt)
-        this._meta(sgt)
-        this._spawnPatrol([
-          [1300, -55],
-          [1300, 55],
-          [1395, 45],
+        this._addEnemy(createSergeant(1690, 50), { eastWave: 1 })
+        this._addEnemy(createTarshield(1620, -25), { eastWave: 1 })
+        this._addEnemy(createTarshield(1620, 115), { eastWave: 1 })
+        const w1 = this._spawnPatrol([
+          [1560, 20],
+          [1740, 10],
         ])
+        for (const e of w1) e.eastWave = 1
         if (!this.sergeantIntroDone) {
           this.sergeantIntroDone = true
           events.push({ type: 'dialogue', lines: DIALOGUE.sergeantIntro })
         }
+      }
+      if (
+        this.eastSpawned &&
+        !this.eastWave2Spawned &&
+        this.gangplankDown
+      ) {
+        this.eastWave2Spawned = true
+        this._addEnemy(createCrossbowman(1795, 290, SHIP_DECK.id), { eastWave: 2 })
+        this._addEnemy(createCrossbowman(1905, 345, SHIP_DECK.id), { eastWave: 2 })
+        this._addEnemy(createRodbearer(1590, 145), { eastWave: 2 })
+      }
+      // Extra D3 reinforcement waves once wave 2 is engaged/cleared (per scale-up rule: waves, never HP)
+      if (
+        this.eastWave2Spawned &&
+        !this.eastWave3Spawned &&
+        !this.enemies.some((e) => e.eastWave === 2 && !this._meta(e).dead)
+      ) {
+        this.eastWave3Spawned = true
+        const p3 = this._spawnPatrol([
+          [1580, 75],
+          [1735, 110],
+        ])
+        for (const e of p3) e.eastWave = 3
+        this._addEnemy(createTarshield(1660, 120), { eastWave: 3 })
+        this._addEnemy(createTarshield(1760, 65), { eastWave: 3 })
+        this._addEnemy(createHookman(1625, 15), { eastWave: 3 })
+      }
+      if (
+        !this.chainsCut.includes('east') &&
+        this.eastWave3Spawned &&
+        this.eastExtraWave < 6 &&
+        !this.enemies.some((e) => e.eastWave === 3 + this.eastExtraWave && !this._meta(e).dead)
+      ) {
+        this.eastExtraWave += 1
+        const tag = { eastWave: 3 + this.eastExtraWave }
+        this._addEnemy(createRodbearer(1570, 95), tag)
+        this._addEnemy(createRodbearer(1745, 25), tag)
+        this._addEnemy(createTarshield(1665, 45), tag)
+        this._addEnemy(createTarshield(1765, 115), tag)
+        this._addEnemy(createNetter(1610, -25), tag)
+        this._addEnemy(createCrossbowman(1795, 290, SHIP_DECK.id), tag)
+        this._addEnemy(createCrossbowman(1905, 345, SHIP_DECK.id), tag)
       }
 
       // Enter sea-lock chamber once all three chains are cut
@@ -981,7 +1498,7 @@ export class IronholdGame extends Game {
     }
 
     // Sea-lock chamber (E)
-    if (this.stage === 'lock' && !this.lockkeeperDefeated && !this.lockkeeperSpawned && p.x > 1650) {
+    if (this.stage === 'lock' && !this.lockkeeperDefeated && !this.lockkeeperSpawned && p.x > 2162) {
       this._spawnLockkeeperFight()
       if (!this.lockkeeperIntroDone) {
         this.lockkeeperIntroDone = true
@@ -989,12 +1506,15 @@ export class IronholdGame extends Game {
       }
     }
 
-    // Return run (F) — trigger only while moving back through the flooded lower harbour
-    if (this.stage === 'run' && p.x > 520 && p.x < 1490) {
+    // Return run (F) through the flooded warehouse
+    if (this.stage === 'run' && p.x > 520 && p.x < 1980) {
+      if (!this.runVisitedWarehouse && ((p.x < 1160 && p.y < -200) || p.x < 560)) {
+        this.runVisitedWarehouse = true
+      }
       if (!this.runShoutDone) {
         this.runShoutDone = true
         events.push({ type: 'dialogue', lines: DIALOGUE.runLoyalist })
-      } else if (!this.runKaelDone && p.x < 1390) {
+      } else if (!this.runKaelDone && p.x < 1650) {
         this.runKaelDone = true
         events.push({ type: 'dialogue', lines: DIALOGUE.runKael })
       }
@@ -1004,6 +1524,9 @@ export class IronholdGame extends Game {
   step(dt, input) {
     const events = super.step(dt, input)
     if (events.some((e) => e.type === 'respawn')) return events
+
+    updatePlayerPerch(this, this.perches)
+    this._updateHoldTasks(Math.max(0, Math.min(0.1, Number.isFinite(dt) ? dt : 0)), input, events)
 
     // First water conduction notice (segment A)
     if (!this.conductNoticed && events.some((e) => e.type === 'conduct')) {
@@ -1071,6 +1594,9 @@ export class IronholdGame extends Game {
         this.player.x = FERRY_STEPS.x
         this.player.y = FERRY_STEPS.y
         break
+      case 'holdWinch':
+        // Handled continuously by holding F in step().
+        break
     }
   }
 }
@@ -1103,9 +1629,19 @@ export function ironholdInteraction(g) {
     return { name: 'Return to Eastwatch', action: 'fromIronhold' }
   }
 
+  // Hold-F winches remain interactable even while enemies are active
+  for (const w of ALL_WINCHES) {
+    if (w.kind === 'toll' && g.stage !== 'causeway') continue
+    if ((w.kind === 'crane' || w.kind === 'gangplank') && g.stage !== 'chains') continue
+    if (g._isWinchDone(w.id)) continue
+    if (near(p, w, 84)) {
+      return { name: w.label, action: 'holdWinch', data: { id: w.id }, hold: true }
+    }
+  }
+
   if (g.enemies.length) return null
 
-  // Memorial wall: 13 individual name plaques, each gets `F · Read the name`.
+  // Memorial wall: 13 individual name plaques
   if (p.x > -320 && p.x < 240 && p.y < 40) {
     let best = null
     let bestD = Infinity
@@ -1144,10 +1680,10 @@ export function ironholdInteraction(g) {
     return { name: 'Look at her hands', action: 'startChains', lines: DIALOGUE.ferryPart2 }
   }
 
-  // Lower harbour chain interact fallback (in addition to Q/E/R or 3 melee hits)
+  // Lower harbour chain interact fallback once that site's task is done
   if (g.stage === 'chains') {
     for (const site of CHAIN_SITES) {
-      if (!g.chainsCut.includes(site.id) && near(p, site, 72)) {
+      if (!g.chainsCut.includes(site.id) && g._siteTaskReady(site.id) && near(p, site, 72)) {
         return { name: 'Cut the chain', action: 'cutChain', data: { id: site.id } }
       }
     }
@@ -1161,10 +1697,46 @@ export function ironholdInteraction(g) {
   return null
 }
 
+function siteTaskGoal(g, site) {
+  if (site.id === 'warehouse') {
+    if (!g.warehouseSluiceDone) {
+      if (g.warehouseWave >= 1 && g.warehouseSluiceCharge > 0) {
+        const rem = Math.ceil(WAREHOUSE_SLUICE.chargeTime - g.warehouseSluiceCharge)
+        const outside = !near(g.player, WAREHOUSE_SLUICE, WAREHOUSE_SLUICE.radius)
+        return [
+          (outside ? 'Return to the sluice' : 'Hold the sluice') + ` · ${rem}s`,
+          outside ? WAREHOUSE_SLUICE : null,
+        ]
+      }
+      return ['Open the warehouse sluice', WAREHOUSE_SLUICE]
+    }
+    return ['Shock the flooded yard', site]
+  }
+  if (site.id === 'crane') {
+    if (!g.craneHookReady) {
+      const done = g.craneWinchesDone.length
+      const next = CRANE_WINCHES.find((w) => !g.craneWinchesDone.includes(w.id)) || site
+      return [`Turn the crane winches · ${done}/2`, next]
+    }
+    return ['Climb and strike the crane chain', { x: CRANE_METAL.x, y: CRANE_METAL.y }]
+  }
+  if (site.id === 'east') {
+    if (!g.gangplankDown) return ['Lower the gangplank', GANGPLANK_WINCH]
+    return ['Cut the chain on deck', site]
+  }
+  return [`Cut the three chains on the sea-lock · ${g.chainsCut.length}/3`, site]
+}
+
 export function ironholdObjective(g) {
+  const p = g.player
   switch (g.stage) {
-    case 'causeway':
+    case 'causeway': {
+      if (!g.tollBarrierOpen) {
+        const next = TOLL_WINCHES.find((w) => !g.tollWinchesDone.includes(w.id))
+        if (next) return ['Raise the toll barrier', next]
+      }
       return ['Cross the causeway to Ironhold', { x: -340, y: 0 }]
+    }
     case 'wall':
       return ['Find the ferryman', ILSE_SPOT]
     case 'ferry':
@@ -1176,17 +1748,29 @@ export function ironholdObjective(g) {
       }
       const remaining = CHAIN_SITES.filter((c) => !g.chainsCut.includes(c.id))
       const nearest = remaining.reduce((a, b) =>
-        Math.hypot(g.player.x - a.x, (g.player.y - a.y) * ISO) <
-        Math.hypot(g.player.x - b.x, (g.player.y - b.y) * ISO)
+        Math.hypot(p.x - a.x, (p.y - a.y) * ISO) < Math.hypot(p.x - b.x, (p.y - b.y) * ISO)
           ? a
           : b,
       )
-      return [`Cut the three chains on the sea-lock · ${count}/3`, nearest]
+      // When standing inside a specific site's zone, guide straight to its active task step.
+      const activeSite =
+        p.x > 580 && p.y < -150 && !g.chainsCut.includes('warehouse')
+          ? CHAIN_SITES[0]
+          : p.x > 580 && p.y > 130 && p.x < 1490 && !g.chainsCut.includes('crane')
+            ? CHAIN_SITES[1]
+            : p.x > 1380 && !g.chainsCut.includes('east')
+              ? CHAIN_SITES[2]
+              : null
+      if (activeSite) return siteTaskGoal(g, activeSite)
+      return siteTaskGoal(g, nearest)
     }
     case 'lock':
       if (g.lockkeeperDefeated) return ['Wind the lock open', LOCK_WINCH]
       return ['Defeat the Lockkeeper', g.enemies.find((e) => e.lockkeeper) || LOCK_CENTER]
     case 'run':
+      if (!g.runVisitedWarehouse && p.x > 560) {
+        return ['Get back to the ferry steps', WAREHOUSE_SLUICE]
+      }
       return ['Get back to the ferry steps', FERRY_STEPS]
     case 'boat':
       return ["Ilse's boat", BOAT_SPOT]
@@ -1204,6 +1788,6 @@ export function ironholdLocation(g) {
   if (x < 220) return 'Harbour Square'
   if (x < 520) return 'Ferry House'
   if (x < LOCK_GATE_X) return 'Lower Harbour'
-  if (x < 2300) return 'Sea-Lock Chamber'
+  if (x < 2812) return 'Sea-Lock Chamber'
   return 'Lock Tower'
 }

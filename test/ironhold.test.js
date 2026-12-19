@@ -65,6 +65,8 @@ test('travel registry supports portal and road transitions', () => {
 
 test('stages and objectives match docs/CHAPTER_3.md', () => {
   const g1 = new IronholdGame('causeway')
+  assert.equal(ironholdObjective(g1)[0], 'Raise the toll barrier')
+  g1.tollWinchesDone = ['toll-north', 'toll-south']
   assert.equal(ironholdObjective(g1)[0], 'Cross the causeway to Ironhold')
 
   const g2 = new IronholdGame('wall')
@@ -74,7 +76,7 @@ test('stages and objectives match docs/CHAPTER_3.md', () => {
   assert.equal(ironholdObjective(g3)[0], 'Find the ferryman')
 
   const g4 = new IronholdGame('chains', ['warehouse'])
-  assert.equal(ironholdObjective(g4)[0], 'Cut the three chains on the sea-lock · 1/3')
+  assert.equal(ironholdObjective(g4)[0], 'Turn the crane winches · 0/2')
 
   const g5 = new IronholdGame('lock', ['warehouse', 'crane', 'east'])
   assert.equal(ironholdObjective(g5)[0], 'Defeat the Lockkeeper')
@@ -108,31 +110,32 @@ test('tide level equals chains cut in any order, with notices 1/3..3/3', () => {
 test('causeway puddles at level 0 are separate so conduction never crosses', () => {
   const g = new IronholdGame('causeway')
   assert.equal(g.tideLevel, 0)
-  const west = g.tide.bodyAt(-760, 0)
-  const east = g.tide.bodyAt(-480, 0)
-  assert.ok(west && east)
+  const west = g.tide.bodyAt(-1730, 0)
+  const mid = g.tide.bodyAt(-1390, 0)
+  const east = g.tide.bodyAt(-760, 0)
+  assert.ok(west && mid && east)
+  assert.notEqual(west.id, mid.id)
+  assert.notEqual(mid.id, east.id)
   assert.notEqual(west.id, east.id)
-  assert.equal(TIDE_LEVELS[0].length, 2)
+  assert.equal(TIDE_LEVELS[0].length, 3)
 })
 
 test('crane chain single-use metal shocks crane yard once and triggers followup wave', () => {
   const g = new IronholdGame('chains', [])
   assert.equal(g.craneMetal.singleUse, true)
   assert.equal(g.craneMetal.radius, CRANE_METAL.radius)
-  g.player.x = 820
-  g.player.y = 250
-  // Spawn a crane enemy and trigger E on the metal
-  g._spawnEnemy(920, 260)
+  g.player.x = CRANE_METAL.x - 60
+  g.player.y = CRANE_METAL.y
+  g._spawnEnemy(CRANE_METAL.x + 80, CRANE_METAL.y)
   const first = g.tide.strikeMetal(g.craneMetal, g.enemies, [])
   assert.equal(first.length, 1)
   assert.equal(g.craneMetal.used, true)
   const second = g.tide.strikeMetal(g.craneMetal, g.enemies, [])
   assert.equal(second.length, 0)
 
-  // Follow-up wave spawns in _updateTriggers
   g.step(DT, {})
   assert.equal(g.craneFollowupSpawned, true)
-  assert.ok(g.enemies.length >= 3)
+  assert.ok(g.enemies.length >= 4)
 })
 
 test('all 13 memorial wall names offer Read the name and Varric followup fires once', () => {
@@ -174,10 +177,10 @@ test('ferrywoman dialogue splits on Look at her hands and switches speaker to Il
 
 test('Lockkeeper uses warden shield, phases at HP 9 and 4, drops platforms, and current pushes east', () => {
   const g = new IronholdGame('lock', ['warehouse', 'crane', 'east'])
-  const boss = createLockkeeper(1960, 0, g.lockPlatforms)
+  const boss = createLockkeeper(2472, 0, g.lockPlatforms)
   boss.fx = -1
   g.enemies.push(boss)
-  g.player.x = 1900
+  g.player.x = 2410
   g.player.y = 0
   assert.equal(boss.hp, LOCKKEEPER_HP)
 
@@ -196,7 +199,7 @@ test('Lockkeeper uses warden shield, phases at HP 9 and 4, drops platforms, and 
   assert.equal(boss.phase, 2)
   assert.ok(boss.onPlatform)
   assert.equal(g.chamberFlooded, true)
-  assert.ok(g.tide.inWater(1960, 0))
+  assert.ok(g.tide.inWater(2472, 0))
 
   // Dropping platform shocks enemies in chamber water and grounds Lockkeeper
   const plat = g.lockPlatforms.find((p) => p.id === boss.onPlatform)
@@ -226,7 +229,7 @@ test('Lockkeeper uses warden shield, phases at HP 9 and 4, drops platforms, and 
   g.takeAction('windLock')
   assert.equal(g.stage, 'run')
   assert.equal(g.tideLevel, 3)
-  assert.ok(g.enemies.length >= 12)
+  assert.ok(g.enemies.length >= 16)
 })
 
 test('ferry steps board boat and finish with title card', () => {
@@ -249,4 +252,37 @@ test('save restoration accepts chainsCut and preserves all chain IDs', () => {
   assert.equal(g.chainHp.east, 0)
   assert.equal(g.chainHp.warehouse, 3)
   assert.equal(CHAIN_SITES.length, 3)
+})
+
+test('tasks persist across checkpoint death and backward-compatible save/reload', () => {
+  // Old save without ironholdTasks still loads cleanly
+  const legacy = new IronholdGame('chains', ['warehouse'])
+  assert.equal(legacy.warehouseSluiceDone, true)
+  assert.deepEqual(legacy.craneWinchesDone, [])
+  assert.equal(legacy.gangplankDown, false)
+
+  // Finished tasks stay finished after death & reload
+  const g = new IronholdGame('chains', [], {
+    tasks: {
+      tollWinches: ['toll-north', 'toll-south'],
+      warehouseSluice: true,
+      craneWinches: ['crane-west'],
+      gangplankDown: true,
+    },
+  })
+  assert.equal(g.warehouseSluiceDone, true)
+  assert.deepEqual(g.craneWinchesDone, ['crane-west'])
+  assert.equal(g.gangplankDown, true)
+  g.player.hp = 1
+  g._hurtPlayer(50, [])
+  g.step(DT, {})
+  assert.equal(g.warehouseSluiceDone, true)
+  assert.deepEqual(g.craneWinchesDone, ['crane-west'])
+  assert.equal(g.gangplankDown, true)
+
+  const roundTrip = JSON.parse(JSON.stringify(g.savedTasks))
+  const reloaded = new IronholdGame('chains', [], { tasks: roundTrip })
+  assert.equal(reloaded.warehouseSluiceDone, true)
+  assert.deepEqual(reloaded.craneWinchesDone, ['crane-west'])
+  assert.equal(reloaded.gangplankDown, true)
 })

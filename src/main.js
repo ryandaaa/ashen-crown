@@ -29,7 +29,7 @@ const isEast = (x, y) => x > river(y)
 let passage = null
 // Kael's grave marker lives in the woods but outlasts area changes and reloads.
 let woodsMarker = false
-let ironholdMeta = { stage: null, chainsCut: [] }
+let ironholdMeta = { stage: null, chainsCut: [], tasks: {} }
 let interludes = []
 let interludePending = false
 let interludeTimer = 0
@@ -129,6 +129,7 @@ function save(force = false) {
     ironholdMeta = {
       stage: game.savedStage,
       chainsCut: [...game.chainsCut],
+      tasks: game.savedTasks,
     }
   }
   const payload = {
@@ -147,9 +148,13 @@ function save(force = false) {
     payload.area = 'ironhold'
     payload.ironholdStage = game.savedStage
     payload.chainsCut = [...game.chainsCut]
+    payload.ironholdTasks = game.savedTasks
   } else if (ironholdMeta.stage) {
     payload.ironholdStage = ironholdMeta.stage
     payload.chainsCut = [...ironholdMeta.chainsCut]
+    if (ironholdMeta.tasks && Object.keys(ironholdMeta.tasks).length) {
+      payload.ironholdTasks = ironholdMeta.tasks
+    }
   }
   if (interludes.length) payload.interludes = [...interludes]
   if (interludePending && !interludes.includes(INTERLUDE_ID)) payload.interludePending = true
@@ -163,22 +168,25 @@ function restore() {
     const validStage = ['trail', 'shrine', 'awakened', 'fallen', 'complete'].includes(data?.woodsStage)
     const validIronStage = IRONHOLD_STAGES.includes(data?.ironholdStage)
     const savedChains = Array.isArray(data?.chainsCut) ? data.chainsCut : []
+    const savedTasks =
+      data?.ironholdTasks && typeof data.ironholdTasks === 'object' ? data.ironholdTasks : {}
     woodsMarker = data?.markerPulled === true
     interludes = Array.isArray(data?.interludes)
       ? data.interludes.filter((v) => typeof v === 'string')
       : []
     interludePending = data?.interludePending === true && !interludes.includes(INTERLUDE_ID)
     if (validIronStage) {
-      ironholdMeta = { stage: data.ironholdStage, chainsCut: savedChains }
+      ironholdMeta = { stage: data.ironholdStage, chainsCut: savedChains, tasks: savedTasks }
     }
     if (data?.area === 'ironhold' && validIronStage) {
       game = new IronholdGame(data.ironholdStage, savedChains, {
         woodsStage: validStage ? data.woodsStage : 'complete',
+        tasks: savedTasks,
       })
       if (
         !data.encounter &&
         Number.isFinite(data.x + data.y) &&
-        !ironholdBlocked(data.x, data.y, game.gateOpen)
+        !ironholdBlocked(data.x, data.y, game.gateOpen, game.taskState)
       ) {
         Object.assign(game.player, { x: data.x, y: data.y })
       }
@@ -357,8 +365,11 @@ function execute(action, data) {
     case 'toIronhold': {
       const stage = ironholdMeta.stage ?? 'causeway'
       const chains = ironholdMeta.chainsCut ?? []
-      const iron = new IronholdGame(stage, chains, { woodsStage: game.woodsStage ?? 'complete' })
-      if (stage === 'causeway') iron.player.x = -1120
+      const iron = new IronholdGame(stage, chains, {
+        woodsStage: game.woodsStage ?? 'complete',
+        tasks: ironholdMeta.tasks ?? {},
+      })
+      if (stage === 'causeway') iron.player.x = -1988
       beginPassage(iron, 'road')
       break
     }
@@ -527,6 +538,7 @@ function interact() {
   }
   const script = interaction(game)
   if (!script || !playing || passage) return
+  if (script.hold) return
   if (!script.lines) {
     execute(script.action, script.data)
     return
@@ -563,7 +575,7 @@ function interact() {
 function controls() {
   $('#interact').onclick = interact
   $('#interact').onpointerdown = () => {
-    if (activeInterlude) keys.add('f')
+    if (activeInterlude || game.ironhold) keys.add('f')
   }
   $('#interact').onpointerup = () => keys.delete('f')
   $('#interact').onpointercancel = () => keys.delete('f')
@@ -634,7 +646,10 @@ function controls() {
       const replay =
         game.stage === 'complete'
           ? new IronholdGame('causeway', [], { woodsStage: game.woodsStage })
-          : new IronholdGame(game.savedStage, [...game.chainsCut], { woodsStage: game.woodsStage })
+          : new IronholdGame(game.savedStage, [...game.chainsCut], {
+              woodsStage: game.woodsStage,
+              tasks: game.savedTasks,
+            })
       changeArea(replay)
     } else if (game.woods)
       changeArea(
@@ -762,6 +777,7 @@ function step() {
     q: down('q'),
     e: down('e'),
     r: down('r'),
+    f: keys.has('f'),
   })
   if (down('e') && !events.some((e) => e.type === 'bolt') && !game.cooldowns.e && taps.has('e'))
     notify(p.mana < 25 ? 'Not enough mana' : 'No enemies in range')
@@ -832,7 +848,7 @@ function step() {
     if (e.type === 'dialogue' && e.lines?.length) {
       dialogueQueue.push({ lines: e.lines })
     }
-    if (e.type === 'chainCut' || e.type === 'checkpoint') {
+    if (e.type === 'chainCut' || e.type === 'checkpoint' || e.type === 'winchDone' || e.type === 'sluiceOpen') {
       audio.play('quest')
       save()
     }
