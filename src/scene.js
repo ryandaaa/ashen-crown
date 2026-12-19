@@ -52,6 +52,9 @@ const chalked = [
   [939, -301],
   [-48, 525],
 ]
+// Centre of the door leaf at chest height, in sprite pixels from the top left of each
+// building image (cottage 230x275, tavern 301x384).
+const doorMark = { cottage: [69, 225], tavern: [79, 323] }
 async function loadSprite(n) {
   const im = new Image()
   im.src = spriteURL(n)
@@ -713,7 +716,12 @@ export function makeScene(canvas) {
         for (const layer of houseOverlays(game))
           if (imgs[layer]) c.drawImage(imgs[layer], -ax, -ay, w, h)
       }
-      if (o.chalk && imgs.narrative_chalk) c.drawImage(imgs.narrative_chalk, -8, -26, 16, 18)
+      if (o.chalk && imgs.narrative_chalk && doorMark[name]) {
+        // Already inside the flip transform, so the mark follows a mirrored door.
+        const [mx, my] = doorMark[name],
+          k = o.scale
+        c.drawImage(imgs.narrative_chalk, mx * k - ax - 8 * k, my * k - ay - 9 * k, 16 * k, 18 * k)
+      }
       c.restore()
       if (name === 'gate' && game.finished && (!forest || x < 0)) {
         drawPortal(c, x, y, time, travel?.power ?? 0, reduce, o.scale)
