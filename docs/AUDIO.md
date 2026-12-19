@@ -36,29 +36,31 @@ Identitas musik Ashen Crown: orkestra fantasi abad pertengahan, melankolis, hero
 
 ## Efek suara (SFX)
 
-Suno lebih cocok untuk musik daripada suara pendek. Tetap boleh dicoba: tulis prompt di bawah, lalu potong bagian terbaiknya sampai durasi yang tertulis. Kalau hasilnya jelek, lewati saja, karena suara bawaan game tetap jalan.
+Efek suara dibuat dengan **ElevenLabs Sound Effects**, bukan Suno. Isi kolom durasi ElevenLabs sesuai tabel. Kalau hasilnya jelek, lewati saja, karena suara bawaan game tetap jalan.
 
-| Berkas | Kapan bunyi | Durasi | Prompt |
+Izin: di paket gratis ElevenLabs, hasilnya hanya boleh untuk non-komersial dan **wajib mencantumkan ElevenLabs** saat dipublikasikan. Game ini menaruhnya di layar kredit dan di halaman rilis: `Sound effects made with ElevenLabs (elevenlabs.io)`.
+
+| Berkas | Kapan bunyi | Durasi | Prompt ElevenLabs |
 | --- | --- | --- | --- |
-| `sfx_slash.mp3` | Ayunan pedang | 0,3 dtk | `single heavy greatsword swing whoosh, sound effect` |
-| `sfx_hit.mp3` | Pedang mengenai musuh | 0,3 dtk | `sword hitting armor, metallic clang, sound effect` |
-| `sfx_hurt.mp3` | Kael terkena serangan | 0,4 dtk | `armored knight grunt of pain with chainmail rattle, sound effect` |
-| `sfx_dash.mp3` | Dash | 0,4 dtk | `fast wind dash with cloth flutter, sound effect` |
-| `sfx_parry.mp3` | Parry berhasil | 0,5 dtk | `sharp sword parry ring, bright metal clash with spark, sound effect` |
-| `sfx_thunder.mp3` | Q, Thunder Strike | 1 dtk | `close lightning strike crack with electric buzz, sound effect` |
-| `sfx_bolt.mp3` | E, Chain Lightning | 0,8 dtk | `chain lightning zapping between targets, crackling arcs, sound effect` |
-| `sfx_storm.mp3` | R, Storm | 2 dtk | `huge thunderstorm burst, rolling thunder and rain swell, sound effect` |
-| `sfx_death.mp3` | Kael tumbang | 1,5 dtk | `knight falling in armor, heavy thud, low ominous drone, sound effect` |
-| `sfx_respawn.mp3` | Kembali ke checkpoint | 1,5 dtk | `soft magical rise, shimmering choir swell, sound effect` |
-| `sfx_wave.mp3` | Gelombang musuh datang | 1,5 dtk | `distant war horn call, sound effect` |
-| `sfx_clear.mp3` | Gelombang atau bab selesai | 2 dtk | `short triumphant brass fanfare, medieval, sound effect` |
-| `sfx_quest.mp3` | Objektif baru | 1 dtk | `soft harp flourish with chime, quest update, sound effect` |
-| `sfx_click.mp3` | Klik tombol dan membaca nama di dinding | 0,2 dtk | `soft wooden UI click, sound effect` |
-| `sfx_bell.mp3` | Lonceng badai Bab 1 dan alarm Ironhold | 3 dtk | `large bronze church bell single toll, long decay, sound effect` |
-| `sfx_oath.mp3` | Sumpah di kuil Bab 2 | 2 dtk | `sacred chime with choir breath, holy and quiet, sound effect` |
-| `sfx_chain.mp3` | Rantai pintu air putus | 1 dtk | `heavy iron chain snapping under strain, sound effect` |
-| `sfx_splash.mp3` | Platform jatuh ke air, air naik | 1,5 dtk | `large wooden platform crashing into water, big splash, sound effect` |
-| `sfx_net.mp3` | Jaring Netter mengenai Kael | 0,5 dtk | `rope net thrown and wrapping, sound effect` |
-| `sfx_crossbow.mp3` | Crossbowman menembak | 0,4 dtk | `crossbow release twang and bolt whoosh, sound effect` |
-| `sfx_rod.mp3` | Batang besi menyerap petir | 0,8 dtk | `lightning absorbed into an iron rod, electric hum and metal ring, sound effect` |
-| `sfx_winch.mp3` | Memutar engkol | 1,5 dtk | `old wooden winch cranking with ratchet clicks, sound effect` |
+| `sfx_slash.mp3` | Ayunan pedang | 0,3 dtk | `single heavy greatsword swing whoosh` |
+| `sfx_hit.mp3` | Pedang mengenai musuh | 0,3 dtk | `sword hitting armor, metallic clang` |
+| `sfx_hurt.mp3` | Kael terkena serangan | 0,4 dtk | `armored knight grunt of pain with chainmail rattle` |
+| `sfx_dash.mp3` | Dash | 0,4 dtk | `fast wind dash with cloth flutter` |
+| `sfx_parry.mp3` | Parry berhasil | 0,5 dtk | `sharp sword parry ring, bright metal clash with spark` |
+| `sfx_thunder.mp3` | Q, Thunder Strike | 1 dtk | `close lightning strike crack with electric buzz` |
+| `sfx_bolt.mp3` | E, Chain Lightning | 0,8 dtk | `chain lightning zapping between targets, crackling arcs` |
+| `sfx_storm.mp3` | R, Storm | 2 dtk | `huge thunderstorm burst, rolling thunder and rain swell` |
+| `sfx_death.mp3` | Kael tumbang | 1,5 dtk | `knight falling in armor, heavy thud, low ominous drone` |
+| `sfx_respawn.mp3` | Kembali ke checkpoint | 1,5 dtk | `soft magical rise, shimmering choir swell` |
+| `sfx_wave.mp3` | Gelombang musuh datang | 1,5 dtk | `distant war horn call` |
+| `sfx_clear.mp3` | Gelombang atau bab selesai | 2 dtk | `short triumphant brass fanfare, medieval` |
+| `sfx_quest.mp3` | Objektif baru | 1 dtk | `soft harp flourish with chime, quest update` |
+| `sfx_click.mp3` | Klik tombol dan membaca nama di dinding | 0,2 dtk | `soft wooden UI click` |
+| `sfx_bell.mp3` | Lonceng badai Bab 1 dan alarm Ironhold | 3 dtk | `large bronze church bell single toll, long decay` |
+| `sfx_oath.mp3` | Sumpah di kuil Bab 2 | 2 dtk | `sacred chime with choir breath, holy and quiet` |
+| `sfx_chain.mp3` | Rantai pintu air putus | 1 dtk | `heavy iron chain snapping under strain` |
+| `sfx_splash.mp3` | Platform jatuh ke air, air naik | 1,5 dtk | `large wooden platform crashing into water, big splash` |
+| `sfx_net.mp3` | Jaring Netter mengenai Kael | 0,5 dtk | `rope net thrown and wrapping` |
+| `sfx_crossbow.mp3` | Crossbowman menembak | 0,4 dtk | `crossbow release twang and bolt whoosh` |
+| `sfx_rod.mp3` | Batang besi menyerap petir | 0,8 dtk | `lightning absorbed into an iron rod, electric hum and metal ring` |
+| `sfx_winch.mp3` | Memutar engkol | 1,5 dtk | `old wooden winch cranking with ratchet clicks` |
