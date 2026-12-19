@@ -1577,7 +1577,7 @@ def make_street_b():
     for x_, y_ in ((330, 10), (355, 12), (705, 11)):
         paste_prop(im, x_, BASE_Y + y_, grade_prop("barrel", 0, 3))
     paste_prop(im, 760, BASE_Y + 9, grade_prop("crate", 0, 3))
-    for cx_, cy_, rx_, ry_, st in ((193, BASE_Y + 12, 38, 12, 0.22), (470, BASE_Y + 20, 40, 14, 0.2)):
+    for cx_, cy_, rx_, ry_, st in ((193, BASE_Y + 12, 38, 12, 0.22), (508, BASE_Y + 20, 38, 14, 0.2)):  # the window pool, kept right of alcove 2 (x 365 to 461)
         light(im, cx_, cy_, rx_, ry_, "ed803e", strength=st, steps=3)
     veil(im, (0, 0, 1020, 140), "0a0710", 0.97, steps=6, direction="up")
     fade_alpha(im, (0, 0, 1020, 320), "t", 16, steps=6)
@@ -1806,7 +1806,8 @@ def make_street_c():
     street_lamp(958, False)
     paste_prop(im, 340, BASE_Y + 10, grade_prop("crate", 0, 3))
     paste_prop(im, 760, BASE_Y + 12, grade_prop("barrel", 0, 3))
-    for cx_, cy_, rx_, ry_, st in ((600, BASE_Y + 20, 34, 12, 0.18),):
+    # the embers' glow on the lane leaks out beside the house, right of alcove 3 (x 585 to 681)
+    for cx_, cy_, rx_, ry_, st in ((725, BASE_Y + 20, 30, 12, 0.18),):
         light(im, cx_, cy_, rx_, ry_, "ed803e", strength=st, steps=3)
     veil(im, (0, 0, 1020, 140), "0a0710", 0.97, steps=6, direction="up")
     fade_alpha(im, (0, 0, 1020, 320), "t", 16, steps=6)
