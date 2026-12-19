@@ -1,6 +1,14 @@
 import './style.css'
 import { WoodsGame, interaction, objective } from './chapter.js'
 import { woodBlocked } from './woods.js'
+import {
+  IronholdGame,
+  IRONHOLD_STAGES,
+  DIALOGUE,
+  TITLE_CARD,
+  ironholdLocation,
+  ironholdBlocked,
+} from './ironhold.js'
 import { scout } from './story.js'
 import { RoadGame, courier, bell } from './road.js'
 import { crossing } from './travel.js'
@@ -20,6 +28,8 @@ const isEast = (x, y) => x > river(y)
 let passage = null
 // Kael's grave marker lives in the woods but outlasts area changes and reloads.
 let woodsMarker = false
+let ironholdMeta = { stage: null, chainsCut: [] }
+const dialogueQueue = []
 let game = new RoadGame(),
   camera,
   scene,
@@ -74,13 +84,17 @@ function pause() {
   playing = false
   resetInput()
   audio.mute(true)
-  $('#restart').textContent = game.woods
-    ? ['fallen', 'complete'].includes(game.stage)
-      ? 'Replay duel'
+  $('#restart').textContent = game.ironhold
+    ? game.stage === 'complete'
+      ? "Replay The Ferryman's Price"
       : 'Restart from checkpoint'
-    : game.finished
-      ? 'Replay The King’s Road'
-      : 'Restart encounter'
+    : game.woods
+      ? ['fallen', 'complete'].includes(game.stage)
+        ? 'Replay duel'
+        : 'Restart from checkpoint'
+      : game.finished
+        ? 'Replay The King’s Road'
+        : 'Restart encounter'
   if (game.road && !game.finished) $('#restart').textContent = 'Restart from checkpoint'
   menu.showModal()
 }
@@ -94,33 +108,63 @@ function notify(msg) {
   $('#notice').textContent = msg
   messageUntil = elapsed + 2.1
 }
-function save() {
+function save(force = false) {
+  if (passage && !force) return
   const { player: p, wave } = game
   const woodsStage = game.woods ? game.savedStage : game.woodsStage
+  if (game.ironhold) {
+    ironholdMeta = {
+      stage: game.savedStage,
+      chainsCut: [...game.chainsCut],
+    }
+  }
+  const payload = {
+    x: p.x,
+    y: p.y,
+    cleared: wave === 3,
+    road: game.savedRoad,
+    finished: game.finished,
+    woodsStage,
+    varric: game.stage === 'fallen' ? game.varric : undefined,
+    markerPulled: woodsMarker,
+    woods: game.woods,
+    encounter: !!game.enemies.length || game.road === 'defend',
+  }
+  if (game.ironhold) {
+    payload.area = 'ironhold'
+    payload.ironholdStage = game.savedStage
+    payload.chainsCut = [...game.chainsCut]
+  } else if (ironholdMeta.stage) {
+    payload.ironholdStage = ironholdMeta.stage
+    payload.chainsCut = [...ironholdMeta.chainsCut]
+  }
   try {
-    localStorage.setItem(
-      'ashen-v1',
-      JSON.stringify({
-        x: p.x,
-        y: p.y,
-        cleared: wave === 3,
-        road: game.savedRoad,
-        finished: game.finished,
-        woodsStage,
-        varric: game.stage === 'fallen' ? game.varric : undefined,
-        markerPulled: woodsMarker,
-        woods: game.woods,
-        encounter: !!game.enemies.length || game.road === 'defend',
-      }),
-    )
+    localStorage.setItem('ashen-v1', JSON.stringify(payload))
   } catch {}
 }
 function restore() {
   try {
     const data = JSON.parse(localStorage.getItem('ashen-v1'))
     const validStage = ['trail', 'shrine', 'awakened', 'fallen', 'complete'].includes(data?.woodsStage)
+    const validIronStage = IRONHOLD_STAGES.includes(data?.ironholdStage)
+    const savedChains = Array.isArray(data?.chainsCut) ? data.chainsCut : []
     woodsMarker = data?.markerPulled === true
-    if (data?.woods && validStage) {
+    if (validIronStage) {
+      ironholdMeta = { stage: data.ironholdStage, chainsCut: savedChains }
+    }
+    if (data?.area === 'ironhold' && validIronStage) {
+      game = new IronholdGame(data.ironholdStage, savedChains, {
+        woodsStage: validStage ? data.woodsStage : 'complete',
+      })
+      if (
+        !data.encounter &&
+        Number.isFinite(data.x + data.y) &&
+        !ironholdBlocked(data.x, data.y, game.gateOpen)
+      ) {
+        Object.assign(game.player, { x: data.x, y: data.y })
+      }
+      audio.woods = true
+    } else if (data?.woods && validStage) {
       game = new WoodsGame(data.woodsStage, woodsMarker)
       if (
         data.woodsStage === 'fallen' &&
@@ -156,29 +200,50 @@ function resize() {
 function changeArea(next) {
   game = next
   hitstop = 0
-  audio.woods = !!game.woods
+  dialogueQueue.length = 0
+  audio.woods = !!game.woods || !!game.ironhold
   audio.battle(false)
   resetInput()
   scene.reset()
   camera = scene.draw(game, 0, true)
   hud()
-  save()
+  save(true)
 }
-function beginPassage(next) {
+function beginPassage(next, mode) {
   resetInput()
-  passage = crossing(game, next, matchMedia('(prefers-reduced-motion: reduce)').matches)
+  passage = crossing(game, next, matchMedia('(prefers-reduced-motion: reduce)').matches, { mode })
   $('#hud').hidden = true
-  audio.play('oath')
-  audio.play('dash')
+  audio.play(mode === 'road' ? 'dash' : 'oath')
+  if (mode !== 'road') audio.play('dash')
 }
-function execute(action) {
+function showTitleCard(text, onDone) {
+  resetInput()
+  playing = false
+  const card = $('#titlecard')
+  $('#titlecardText').textContent = text
+  card.showModal()
+  const close = () => {
+    card.close()
+    if (onDone) onDone()
+    hud()
+    last = performance.now()
+    playing = true
+  }
+  $('#titlecardClose').onclick = close
+  card.oncancel = (e) => {
+    e.preventDefault()
+    close()
+  }
+}
+function execute(action, data) {
   switch (action) {
-    case 'enter':
+    case 'enter': {
       const woods = new WoodsGame(game.woodsStage, woodsMarker)
       // Re-enter through the gate even after unlocking later checkpoints.
       woods.player.x = -560
-      beginPassage(woods)
+      beginPassage(woods, 'portal')
       break
+    }
     case 'leave': {
       const east = new RoadGame('orders')
       east.finished = true
@@ -186,9 +251,67 @@ function execute(action) {
       east.woodsStage = game.savedStage
       east.player.x = 1185
       east.player.y = 0
-      beginPassage(east)
+      beginPassage(east, 'portal')
       break
     }
+    case 'toIronhold': {
+      const stage = ironholdMeta.stage ?? 'causeway'
+      const chains = ironholdMeta.chainsCut ?? []
+      const iron = new IronholdGame(stage, chains, { woodsStage: game.woodsStage ?? 'complete' })
+      if (stage === 'causeway') iron.player.x = -1120
+      beginPassage(iron, 'road')
+      break
+    }
+    case 'fromIronhold': {
+      save()
+      const east = new RoadGame('orders')
+      east.finished = true
+      east.wave = 3
+      east.woodsStage = 'complete'
+      east.player.x = 1080
+      east.player.y = -340
+      beginPassage(east, 'road')
+      break
+    }
+    case 'readWallName':
+    case 'ferryIntro':
+    case 'startChains':
+    case 'cutChain':
+      game.takeAction(action, data)
+      if (action === 'startChains') {
+        audio.play('quest')
+        notify('Cut the three chains on the sea-lock')
+      } else if (action === 'readWallName') {
+        audio.play('click')
+      }
+      break
+    case 'windLock':
+      game.takeAction('windLock')
+      audio.play('bell')
+      audio.battle(true)
+      notify("Ironhold's alarm is ringing.")
+      break
+    case 'boardBoat':
+      dialogueQueue.length = 0
+      game.takeAction('boardBoat')
+      audio.battle(false)
+      camera = scene.draw(game, 0, true)
+      hud()
+      save()
+      showDialogue(DIALOGUE.boat, {
+        finalLabel: 'Continue',
+        allowCancel: false,
+        onFinish: () => {
+          notify('The storm answers.')
+          showTitleCard(TITLE_CARD, () => {
+            game.takeAction('finishBoat')
+            save()
+            camera = scene.draw(game, 0, true)
+            notify("The Ferryman's Price complete")
+          })
+        },
+      })
+      return
     case 'rescue':
     case 'bandage':
     case 'knock':
@@ -223,52 +346,51 @@ function execute(action) {
   }
   save()
 }
-function interact() {
-  const script = interaction(game)
-  if (!script || !playing || passage) return
-  if (!script.lines) {
-    execute(script.action)
+function showDialogue(lines, opts = {}) {
+  if (!lines?.length) {
+    if (opts.onFinish) opts.onFinish()
     return
   }
   resetInput()
   playing = false
-  if (script.effect) scene.emit([script.effect])
   const dialog = $('#story')
   const art = $('#speakerArt')
-  const sheets = { Kael: 'kael', Mira: 'mira', 'Lord Varric': 'varric' }
+  const sheets = {
+    Kael: 'kael',
+    Mira: 'mira',
+    'Lord Varric': 'varric',
+    Ferrywoman: 'ilse',
+    Ilse: 'ilse',
+    'The Lockkeeper': 'lockkeeper',
+    'Guard Sergeant': 'guard_sergeant',
+    Loyalist: 'guard',
+  }
   let i = 0
   function next() {
-    if (i === script.lines.length) {
+    if (i === lines.length) {
       dialog.close()
-      if (script.action) execute(script.action)
-      if (script.finish && !game.finished) {
-        game.finished = true
-        save()
-        audio.play('clear')
-        notify('The King’s Road complete')
+      if (opts.onFinish) opts.onFinish()
+      else if (dialogueQueue.length) {
+        const queued = dialogueQueue.shift()
+        showDialogue(queued.lines, queued.opts)
+        return
       }
       hud()
-      last = performance.now()
-      playing = true
+      if (!$('#titlecard').open) {
+        last = performance.now()
+        playing = true
+      }
       return
     }
-    const [speaker, line, picture] = script.lines[i++]
+    const [speaker, line, picture] = lines[i++]
     $('#speaker').textContent = speaker
     if (picture) art.hidden = !scene.inset(art, picture)
     else {
-      art.hidden = !sheets[speaker]
-      if (!art.hidden) scene.portrait(art, sheets[speaker])
+      const sheet = sheets[speaker]
+      art.hidden = !sheet || !scene.portrait(art, sheet)
     }
     $('#story p').textContent = line
-    const labels = {
-      enter: 'Enter the woods',
-      bandage: 'Bind his wounds',
-      knock: 'Step inside',
-      duel: 'Draw sword',
-      awaken: 'Renew the oath',
-      reveal: 'Take the signet',
-    }
-    $('#next').textContent = i === script.lines.length ? labels[script.action] || 'Close' : 'Continue'
+    $('#next').textContent = i === lines.length ? opts.finalLabel || 'Close' : 'Continue'
     audio.play('click')
   }
   next()
@@ -280,10 +402,46 @@ function interact() {
       next()
     }
   }
-  dialog.oncancel = () => {
+  dialog.oncancel = (e) => {
+    if (opts.allowCancel === false) {
+      e.preventDefault()
+      return
+    }
     last = performance.now()
     playing = true
   }
+}
+function interact() {
+  const script = interaction(game)
+  if (!script || !playing || passage) return
+  if (!script.lines) {
+    execute(script.action, script.data)
+    return
+  }
+  if (script.effect) scene.emit([script.effect])
+  const labels = {
+    enter: 'Enter the woods',
+    bandage: 'Bind his wounds',
+    knock: 'Step inside',
+    duel: 'Draw sword',
+    awaken: 'Renew the oath',
+    reveal: 'Take the signet',
+    ferryIntro: 'Continue',
+    startChains: 'Close',
+    readWallName: 'Close',
+  }
+  showDialogue(script.lines, {
+    finalLabel: labels[script.action] || 'Close',
+    onFinish: () => {
+      if (script.action) execute(script.action, script.data)
+      if (script.finish && !game.finished) {
+        game.finished = true
+        save()
+        audio.play('clear')
+        notify('The King’s Road complete')
+      }
+    },
+  })
 }
 function controls() {
   $('#interact').onclick = interact
@@ -338,7 +496,13 @@ function controls() {
   $('#restart').onclick = () => {
     passage = null
     $('#hud').hidden = false
-    if (game.woods)
+    if (game.ironhold) {
+      const replay =
+        game.stage === 'complete'
+          ? new IronholdGame('causeway', [], { woodsStage: game.woodsStage })
+          : new IronholdGame(game.savedStage, [...game.chainsCut], { woodsStage: game.woodsStage })
+      changeArea(replay)
+    } else if (game.woods)
       changeArea(
         new WoodsGame(
           game.stage === 'complete' || game.stage === 'fallen' ? 'awakened' : game.savedStage,
@@ -351,7 +515,7 @@ function controls() {
       changeArea(replay)
     }
     resume()
-    notify(game.woods ? 'Whispering Woods' : 'Emberfall')
+    notify(game.ironhold ? 'Ironhold' : game.woods ? 'Whispering Woods' : 'Emberfall')
   }
   menu.oncancel = (e) => {
     e.preventDefault()
@@ -442,6 +606,7 @@ function step() {
   // Assist horizontal crossings of the diagonal bridge without overriding manual steering.
   if (
     !game.woods &&
+    !game.ironhold &&
     x &&
     Math.abs(y) < 0.22 &&
     Math.abs(p.x - 460) < 169 &&
@@ -528,9 +693,28 @@ function step() {
             : 'Checkpoint restored',
       )
     }
-    if (e.type === 'parry') notify('Perfect parry')
+    if (e.type === 'notice' || e.type === 'bark') notify(e.text)
+    if (e.type === 'dialogue' && e.lines?.length) {
+      dialogueQueue.push({ lines: e.lines })
+    }
+    if (e.type === 'chainCut' || e.type === 'checkpoint') {
+      audio.play('quest')
+      save()
+    }
+    if (e.type === 'stage' && e.stage === 'ferry') save()
+    if (e.type === 'platformDrop') audio.play('thunder')
+    if (e.type === 'metal' || e.type === 'conduct') audio.play('bolt')
+    if (e.type === 'lockkeeperDown') {
+      audio.battle(false)
+      audio.play('clear')
+    }
+    if (e.type === 'parry' || e.type === 'sergeantParry') notify('Perfect parry')
   }
   scene.emit(events)
+  if (!$('#story').open && !$('#titlecard').open && dialogueQueue.length) {
+    const queued = dialogueQueue.shift()
+    showDialogue(queued.lines, queued.opts)
+  }
 }
 function setText(node, text) {
   if (node.textContent !== text) node.textContent = text
@@ -549,28 +733,37 @@ function hud() {
   }
   setText(
     $('#location span'),
-    game.woods
-      ? p.x > 605
-        ? 'Oathkeeper’s Court'
-        : 'Whispering Woods'
-      : Math.abs(p.x - 460) < 142 && Math.abs(p.y - span(p.x)) < 63
-        ? 'Ember Bridge'
-        : isEast(p.x, p.y)
-          ? 'Eastwatch'
-          : 'Emberfall',
+    game.ironhold
+      ? ironholdLocation(game)
+      : game.woods
+        ? p.x > 605
+          ? 'Oathkeeper’s Court'
+          : 'Whispering Woods'
+        : Math.abs(p.x - 460) < 142 && Math.abs(p.y - span(p.x)) < 63
+          ? 'Ember Bridge'
+          : isEast(p.x, p.y)
+            ? 'Eastwatch'
+            : 'Emberfall',
   )
   const [mission, target] = objective(game)
-  setText($('#mission strong'), game.woods ? 'The Broken Oath' : 'The King’s Road')
+  setText(
+    $('#mission strong'),
+    game.ironhold ? "The Ferryman's Price" : game.woods ? 'The Broken Oath' : 'The King’s Road',
+  )
   setText($('#mission span'), mission)
-  const boss = game.enemies.find((e) => e.boss || e.warden)
+  const boss = game.enemies.find((e) => e.boss || e.warden || e.lockkeeper)
   $('#boss').hidden = !boss
   if (boss) {
-    const title = boss.warden ? 'Captain of the Watch' : 'Lord Varric'
+    const title = boss.lockkeeper
+      ? 'The Lockkeeper'
+      : boss.warden
+        ? 'Captain of the Watch'
+        : 'Lord Varric'
     setText($('#boss strong'), title)
     $('#boss').setAttribute('aria-label', title)
     $('#boss').setAttribute('aria-valuemax', boss.maxHp)
     $('#boss i').style.transform = 'scaleX(' + boss.hp / boss.maxHp + ')'
-    $('#boss').classList.toggle('enraged', boss.hp <= boss.maxHp / 2)
+    $('#boss').classList.toggle('enraged', boss.lockkeeper ? boss.phase >= 3 : boss.hp <= boss.maxHp / 2)
     $('#boss').setAttribute('aria-valuenow', boss.hp)
   }
   const script = interaction(game)
@@ -610,15 +803,22 @@ function frame(now) {
     if (transition.done) {
       passage = null
       resetInput()
+      save()
       $('#hud').hidden = false
-      notify(game.woods ? 'The Broken Oath' : 'Back across the pass')
+      notify(
+        game.ironhold
+          ? "The Ferryman's Price"
+          : game.woods
+            ? 'The Broken Oath'
+            : 'Back across the pass',
+      )
       hud()
     }
     return
   }
   accumulator += dt
   while (accumulator >= 1 / 60) {
-    step()
+    if (!(game.ironhold && game.stage === 'boat')) step()
     accumulator -= 1 / 60
   }
   camera = scene.draw(game, dt)

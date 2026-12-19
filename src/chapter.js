@@ -3,6 +3,7 @@ import { Game } from './engine.js'
 import { updateBoss } from './boss.js'
 import { woodBlocked, entrance, shrine, court, arch, marker } from './woods.js'
 import { storyAt, orders } from './story.js'
+import { COAST_ROAD, ironholdInteraction, ironholdObjective } from './ironhold.js'
 
 const entranceScene = [
   ['Kael', 'Fresh hoofprints. The rider who carried this order went east.'],
@@ -132,8 +133,11 @@ export class WoodsGame extends Game {
 }
 
 export function interaction(g) {
+  if (g.ironhold) return ironholdInteraction(g)
   const p = g.player
   if (!g.woods) {
+    if (g.finished && g.woodsStage === 'complete' && near(p, COAST_ROAD, 108))
+      return { name: 'Take the coast road to Ironhold', action: 'toIronhold' }
     if (g.finished && near(p, arch, 120))
       return {
         name: 'Enter Whispering Woods',
@@ -164,6 +168,7 @@ export function interaction(g) {
   return null
 }
 export function objective(g) {
+  if (g.ironhold) return ironholdObjective(g)
   const p = g.player
   if (g.road === 'defend') return roadGoal(g)
   if (g.road && !g.open && !g.enemies.length) return roadGoal(g)
@@ -200,6 +205,6 @@ export function objective(g) {
   if (g.wave !== 3)
     return ['Cross the eastern bridge', p.x < 335 ? { x: 365, y: 49 } : { x: 651, y: -95 }]
   if (!g.finished) return ['Read the sealed orders', orders]
-  if (g.woodsStage === 'complete') return ['Signet recovered', null]
+  if (g.woodsStage === 'complete') return ['Take the coast road to Ironhold', COAST_ROAD]
   return ['Enter Whispering Woods', arch]
 }

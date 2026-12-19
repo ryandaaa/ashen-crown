@@ -15,8 +15,10 @@ try {
   await page.keyboard.down('a')
   await page.waitForSelector('#interact')
   await page.keyboard.up('a')
+  await page.waitForSelector('#interact', { state: 'visible' })
   await page.keyboard.press('f')
-  assert.equal(await page.locator('#speaker').textContent(), 'Mira')
+  // The dialogue opens on the next game frame, so wait for it instead of reading at once.
+  await page.waitForFunction(() => document.querySelector('#speaker')?.textContent === 'Mira')
   for (let i = 0; i < 4; i++) await page.locator('#next').click()
   await page.keyboard.down('s')
   await page.waitForTimeout(330)
@@ -63,6 +65,11 @@ try {
   for (let i = 0; i < 2; i++) await saved.tap('#next')
   await saved.waitForFunction(
     () => document.querySelector('#mission strong').textContent === 'The Broken Oath',
+  )
+  // The objective changes before the portal finishes; the woods save is only written once
+  // the crossing commits, so wait for the new location before reloading.
+  await saved.waitForFunction(
+    () => document.querySelector('#location span').textContent === 'Whispering Woods',
   )
   await saved.reload()
   await saved.waitForSelector('#hud')
@@ -149,6 +156,94 @@ try {
     true,
   )
   await grave.close()
+
+  // Chapter 3: old Chapter 2 complete save sees the coast road prompt on Eastwatch's north road.
+  const coast = await open({
+    x: 1080,
+    y: -380,
+    woods: false,
+    woodsStage: 'complete',
+    finished: true,
+    cleared: true,
+  })
+  await coast.waitForFunction(() =>
+    document.querySelector('#interact').textContent.includes('Take the coast road to Ironhold'),
+  )
+  await coast.close()
+
+  // Chapter 3: ferry house checkpoint -> Look at her hands -> speaker switches Ferrywoman -> Ilse -> chains stage.
+  const ferry = await open({
+    x: 345,
+    y: -48,
+    area: 'ironhold',
+    ironholdStage: 'ferry',
+    chainsCut: [],
+    woodsStage: 'complete',
+    finished: true,
+    cleared: true,
+  })
+  await ferry.waitForFunction(() =>
+    document.querySelector('#interact').textContent.includes('Speak to the ferrywoman'),
+  )
+  await ferry.keyboard.press('f')
+  assert.equal(await ferry.locator('#speaker').textContent(), 'Ferrywoman')
+  for (let i = 0; i < 3; i++) await ferry.locator('#next').click()
+  await ferry.waitForFunction(() =>
+    document.querySelector('#interact').textContent.includes('Look at her hands'),
+  )
+  await ferry.keyboard.press('f')
+  const speakers = []
+  for (let i = 0; i < 11; i++) {
+    speakers.push(await ferry.locator('#speaker').textContent())
+    await ferry.locator('#next').click()
+  }
+  assert.ok(speakers.includes('Ferrywoman'))
+  assert.ok(speakers.includes('Ilse'))
+  await ferry.waitForFunction(() =>
+    document.querySelector('#mission span').textContent.includes('Cut the three chains on the sea-lock'),
+  )
+  await ferry.reload()
+  await ferry.waitForSelector('#hud')
+  assert.equal(
+    JSON.parse(await ferry.evaluate(() => localStorage.getItem('ashen-v1'))).ironholdStage,
+    'chains',
+  )
+  await ferry.close()
+
+  // Chapter 3: lock tower checkpoint (stage run) preserves chainsCut and boards boat to title card.
+  const runPage = await open({
+    x: 360,
+    y: 175,
+    area: 'ironhold',
+    ironholdStage: 'run',
+    chainsCut: ['warehouse', 'crane', 'east'],
+    woodsStage: 'complete',
+    finished: true,
+    cleared: true,
+  })
+  await runPage.waitForFunction(() =>
+    document.querySelector('#mission span').textContent.includes('Get back to the ferry steps'),
+  )
+  await runPage.waitForFunction(() =>
+    document.querySelector('#interact').textContent.includes("Board Ilse's boat"),
+  )
+  await runPage.keyboard.press('f')
+  await runPage.waitForSelector('#story[open]')
+  for (let i = 0; i < 12; i++) await runPage.locator('#next').click()
+  await runPage.waitForSelector('#titlecard[open]')
+  assert.equal(
+    await runPage.locator('#titlecardText').textContent(),
+    'Chapter IV · The One Ship',
+  )
+  await runPage.locator('#titlecardClose').click()
+  await runPage.waitForFunction(() =>
+    document.querySelector('#mission span').textContent.includes('complete'),
+  )
+  assert.deepEqual(
+    JSON.parse(await runPage.evaluate(() => localStorage.getItem('ashen-v1'))).chainsCut,
+    ['warehouse', 'crane', 'east'],
+  )
+  await runPage.close()
 
   assert.deepEqual(errors, [])
   console.log('Standalone game passed offline Chromium checks.')
