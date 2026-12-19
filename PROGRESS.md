@@ -8,30 +8,28 @@ Iterasi skala naik Bab 3 sudah selesai. Sekarang **jeda polish**: tidak ada kont
 
 ## Yang sudah bisa dimainkan
 
-- **Bab 1, The King's Road** dan **Bab 2, The Broken Oath:** revisi naratif lengkap. Penanaman ulang dari bible bagian 9 sudah dipasang (naskah draf, menunggu tinjauan pemilik): kurir melihat dua pedang Kael, Kael bisa menaruh pedang Odile di pintu rumah roti setelah Bab 1 (`swordLeft`), dan baris terakhir Mira *"Everyone in Emberfall knows which doors to knock on."*
-- **Selingan 1, Bread Before Midnight:** dimainkan sebagai Odile, kini tiga gang dengan bayangan, satu patroli lentera per gang, dan barisan pasukan yang harus ditunggu di persimpangan pasar sebelum momen Kael. Robot 65 sampai 98 detik.
-- **Bab 3, The Ferryman's Price:** dari jalan pesisir Eastwatch sampai kartu judul `Chapter IV · The One Ship`, lalu layar kredit sekali. Semua aset final terpasang, termasuk Tarshield, Rodbearer dengan batang besi, Crossbowman di atap pos tol, loteng, gantry, dek kapal dan bibir kolam. Palang tol, papan titian dan pintu air berubah gambar sesuai kemajuan tugas. Prompt dinding peringatan menampilkan nama yang dibaca. Tepi halaman pelabuhan kini mengikuti diagonal peta.
+- **Bab 1, The King's Road** dan **Bab 2, The Broken Oath:** revisi naratif lengkap. Penanaman ulang dari bible bagian 9 sudah dipasang (naskah draf, menunggu tinjauan pemilik): kurir melihat dua pedang Kael, Kael bisa menaruh pedang Odile di pintu rumah roti setelah Bab 1 (`swordLeft`, pedang tergambar di pintu yang tertutup), sosok di jendela cottage berkapur dekat sumur menutup daun jendela saat Kael pertama lewat (`shutterClosed`), dan baris terakhir Mira *"Everyone in Emberfall knows which doors to knock on."*
+- **Selingan 1, Bread Before Midnight:** dimainkan sebagai Odile, kini tiga gang dengan bayangan, satu patroli lentera per gang, dan barisan pasukan yang harus ditunggu di persimpangan pasar sebelum momen Kael. Gang kedua dan ketiga punya muka jalan sendiri (tukang tong, pembuat lilin). Robot 65 sampai 98 detik.
+- **Bab 3, The Ferryman's Price:** dari jalan pesisir Eastwatch sampai kartu judul `Chapter IV · The One Ship`, lalu layar kredit sekali. Semua aset final terpasang, termasuk Lockkeeper fase 3 dengan perisai pecah (0,8 detik tak bisa diserang) dan serangan putar; pukulan berat di fase 2 kini berhenti di awal fase 3, termasuk Tarshield, Rodbearer dengan batang besi, Crossbowman di atap pos tol, loteng, gantry, dek kapal dan bibir kolam. Palang tol, papan titian dan pintu air berubah gambar sesuai kemajuan tugas. Prompt dinding peringatan menampilkan nama yang dibaca. Tepi halaman pelabuhan kini mengikuti diagonal peta.
 - **Audio:** `src/audio.js` memutar berkas dari `public/audio/bgm/` dan `public/audio/sfx/` (nama di `docs/AUDIO.md`) dengan crossfade, juga saat game dibuka sebagai berkas lokal (`file://`, lewat elemen audio biasa). Berkas yang belum ada memakai suara sintetis.
 - **Kredit:** menu Esc `Credits`, teks dari `docs/CREDITS.md`.
 
-Kunci simpanan `ashen-v1` (semua opsional, simpanan lama tetap jalan): `area`, `ironholdStage`, `chainsCut`, tugas Ironhold, `interludes`, `interludePending`, `bakehouseRevisited`, `swordLeft`, dan (jika pemasangan Kiro di bawah sudah di-commit) `shutterClosed`.
+Kunci simpanan `ashen-v1` (semua opsional, simpanan lama tetap jalan): `area`, `ironholdStage`, `chainsCut`, tugas Ironhold, `interludes`, `interludePending`, `bakehouseRevisited`, `swordLeft`, `shutterClosed`.
 
 ## Hasil pengecekan terakhir (20 Desember 2026)
 
-- `npm test`: 137 tes lulus, termasuk pemain robot Bab 3 dan Selingan 1.
+- `npm test`: 159 tes lulus, termasuk pemain robot Bab 3 dan Selingan 1.
 - `npm run build`: berhasil. `npm run test:browser`: lulus berulang kali, termasuk audio lewat `file://` dengan berkas MP3 sunyi.
-- `npm run perf` (alat baru, Chromium tanpa GPU, jadi angka relatif): setelah cache cahaya dan kilat pukulan, Hutan 45 ke 60 fps di laptop normal dan 12 ke 16 fps pada simulasi CPU 4x lebih lambat. Emberfall, pasang air dan Lockkeeper sekitar 23 sampai 25 fps pada simulasi itu. Hasil ada di `/tmp/ashen-perf-*.json` saat dijalankan.
+- `npm run perf` (alat baru, Chromium tanpa GPU, jadi angka relatif): setelah cache cahaya dan kilat pukulan, lalu cache goyangan pohon dan sorot cahaya: pada simulasi CPU 4x lebih lambat, Emberfall 19 ke 34 fps, Hutan 12 ke 20 fps, pasang air dan Lockkeeper sekitar 25 fps. Di laptop normal semua area sekitar 60 fps. Tanah Ironhold kini dipotong 512 px dan dilukis saat pertama terlihat: 3 sampai 9 MB per lokasi (sebelumnya 31,5 MB sekaligus). Hasil ada di `/tmp/ashen-perf-*.json` saat dijalankan.
 - Pekerjaan worker yang selesai saat worker lain masih mengedit diuji di salinan repo bersih (`git worktree`) sebelum di-commit.
 
 ## Masalah yang diketahui
 
 1. **Gelombang Bab 3 terlalu banyak dan mirip** (gudang 9, derek 5, dermaga 6). Kurangi dan variasikan setelah playtest pemilik.
-2. **Hutan masih area terberat** di laptop lemah (sekitar 16 fps pada simulasi). Biang berikutnya: potongan goyangan pohon 12 px dan sorot cahaya penuh layar di `src/scene.js`. Kanvas tanah Ironhold 31,5 MB, berat untuk ponsel.
-3. Nama di gambar dinding peringatan masih kecil (prompt sudah menampilkan nama). Lockkeeper belum punya perisai patah untuk fase 3. Simbol kapur di rumah yang dicerminkan ikut terbalik.
-4. Tiga gang Selingan 1 memakai gambar jalan yang sama, jadi rumah roti berkapur terlihat di tiap gang.
-5. Belum ada manusia yang menamatkan Bab 3. Rasio waktu robot ke manusia belum diketahui.
-6. Belum diverifikasi di layar: `narrative_window_peek` (tahap `defend`) dan efek ketukan.
-7. Naskah penanaman ulang Bab 1 adalah draf koordinator; pemilik belum meninjau.
+2. **Hutan masih area terberat** di laptop lemah (sekitar 20 fps pada simulasi CPU 4x). Diukur tanpa GPU; perlu dicek di perangkat sungguhan.
+3. Di Selingan 1, jendela rumah tukang tong (gang 2) dan bara rumah lemak (gang 3) memberi genangan cahaya tipis di tepi ceruk bayangan. Bersembunyi tetap berfungsi.
+4. Belum ada manusia yang menamatkan Bab 3. Rasio waktu robot ke manusia belum diketahui. Pertarungan Lockkeeper fase 3 baru dites robot dan lewat halaman uji.
+5. Naskah penanaman ulang Bab 1 adalah draf koordinator; pemilik belum meninjau.
 
 ## Lanjut dari sini
 
