@@ -50,7 +50,7 @@ KNIGHT_SRC_PAL = "090d19 141928 252d43 414f68 778da6 b3d2df f1fdff 460f29 891630
 OWNED = (
     "interlude_night_cottage interlude_night_tavern interlude_night_bakehouse "
     "interlude_cart interlude_cart_hide interlude_odile interlude_patrol interlude_watch interlude_cone "
-    "interlude_kitchen interlude_street interlude_shadow interlude_market interlude_river interlude_gate "
+    "interlude_kitchen interlude_street interlude_street_b interlude_street_c interlude_shadow interlude_market interlude_river interlude_gate "
     "interlude_cloak interlude_shield interlude_gauntlet interlude_gauntlet_spark"
 ).split()
 
@@ -1172,6 +1172,647 @@ def make_street():
     return save("interlude_street")
 
 
+# ------------------------------------------------------- streets b and c: other fronts for alleys 2 and 3
+# Same strip as interlude_street (1020x320 at world (0, -220), wall base at image y 176, four alcove
+# zones at x 193, 413, 633, 843) but with no bakehouse and no chalk. The houses are drawn here, not
+# regraded from the day sprites, in the four tones the regraded houses end up in.
+N0, N1, N2, N3, N4, N5 = "0e0b16", "1a1424", "271d33", "372a41", "4e3a4c", "6b4f58"
+EMBER = "a65336 7a3a2a ed803e ff983c".split()
+STRAW = "3b3345 5a4a4a 7c6a5a 9a8470".split()  # dry straw, shavings, tallow: the palest things on the street
+
+
+class Layer:
+    """Draw a building on its own transparent layer, so grain and light never leak onto its neighbours."""
+
+    def __init__(self, w, h):
+        self.w, self.h = w, h
+
+    def __enter__(self):
+        global im, d
+        self.prev = (im, d)
+        im = Image.new("RGBA", (self.w, self.h))
+        d = ImageDraw.Draw(im)
+        return self
+
+    def __exit__(self, *exc):
+        global im, d
+        self.img = im
+        im, d = self.prev
+
+
+class Bx:
+    """A box on the 2:1 ground. (ox, oy) is the front corner foot; u runs up-left, v up-right."""
+
+    def __init__(self, ox, oy):
+        self.ox, self.oy = ox, oy
+
+    def P(self, u, v, z):
+        return (self.ox - u + v, self.oy - 0.5 * (u + v) - z)
+
+    def L(self, u, z):  # the left face, the one with the door
+        return self.P(u, 0, z)
+
+    def R(self, v, z):  # the right face, the long side
+        return self.P(0, v, z)
+
+
+def fpoly(col, pts):
+    d.polygon([(px(x), px(y)) for x, y in pts], "#" + col)
+
+
+def fline(col, w, *pts):
+    d.line([(px(x), px(y)) for x, y in pts], "#" + col, w)
+
+
+def grain(pts, ramp, seed, density=0.12):
+    """Speckle a polygon with the neighbouring tones."""
+    m = mask_of(pts)
+    mp = m.load()
+    bb = m.getbbox()
+    if not bb:
+        return
+    rr_ = Random(seed)
+    n = int((bb[2] - bb[0]) * (bb[3] - bb[1]) * density)
+    for _ in range(n):
+        x, y = rr_.randint(bb[0], bb[2] - 1), rr_.randint(bb[1], bb[3] - 1)
+        if mp[x, y]:
+            put(x, y, rr_.choice(ramp))
+
+
+def walls(b, Wl, Lr, H, seed, lit=N4, shade=N3, z0=0):
+    lf = [b.L(0, z0), b.L(Wl, z0), b.L(Wl, H), b.L(0, H)]
+    rf = [b.R(0, z0), b.R(Lr, z0), b.R(Lr, H), b.R(0, H)]
+    fpoly(lit, lf)
+    fpoly(shade, rf)
+    grain(lf, [N3, N5], seed, 0.12)
+    grain(rf, [N2, N4], seed + 1, 0.12)
+    fline(N0, 1, b.L(0, z0), b.L(0, H))  # the corner post
+    fline(N3, 1, b.L(0, z0), b.L(0, H))
+    fline(N1, 1, b.L(Wl, z0), b.L(0, z0), b.R(Lr, z0))  # the foot of both faces
+
+
+def beam(b, face, a0, z0, a1, z1, w=2):
+    f = b.L if face == "L" else b.R
+    fline(N0, w + 1, f(a0, z0), f(a1, z1))
+    fline(N1, w - 1 if w > 1 else 1, f(a0, z0), f(a1, z1))
+
+
+def fquad(b, face, a0, z0, a1, z1, col):
+    f = b.L if face == "L" else b.R
+    fpoly(col, [f(a0, z0), f(a1, z0), f(a1, z1), f(a0, z1)])
+
+
+def outline(b, face, a0, z0, a1, z1, col=N1):
+    f = b.L if face == "L" else b.R
+    pts = [f(a0, z0), f(a1, z0), f(a1, z1), f(a0, z1), f(a0, z0)]
+    fline(col, 1, *pts)
+
+
+def arch_pts(f, a0, a1, z0, z1, n=14):
+    """The outline of an arched opening in a face: straight sides, a round head."""
+    r = (a1 - a0) / 2
+    zc = z1 - r
+    pts = [f(a0, z0), f(a0, zc)]
+    for k in range(1, n):
+        t = pi * k / n
+        pts.append(f((a0 + a1) / 2 - r * cos(t), zc + r * sin(t)))
+    pts += [f(a1, zc), f(a1, z0)]
+    return pts
+
+
+def gable_roof(b, Wl, Lr, H, G, seed, over=7, shingle=12):
+    """A gabled roof whose ridge runs along v. The slope toward the viewer is drawn with scalloped rows,
+    the gable end on the left face is left to the caller (it is part of the wall)."""
+    # the wall gable triangle on the left face
+    tri = [b.L(0, H), b.L(Wl, H), b.L(Wl / 2, H + G)]
+    fpoly(N4, tri)
+    grain(tri, [N3, N5], seed + 7, 0.1)
+    fline(N0, 2, b.L(Wl / 2, H), b.L(Wl / 2, H + G - 3))  # king post
+    fline(N1, 1, b.L(Wl / 2, H), b.L(Wl / 2, H + G - 3))
+    fline(N0, 2, b.L(Wl * 0.18, H), b.L(Wl / 2, H + G * 0.5))
+    fline(N0, 2, b.L(Wl * 0.82, H), b.L(Wl / 2, H + G * 0.5))
+    # roof slope: s = 0 at the eave, 1 at the ridge
+    def S(s, v):
+        return b.P(-over + s * (Wl / 2 + over), v, H - 3 + s * (G + 3))
+
+    slope = [S(0, -over), S(0, Lr + over), S(1, Lr + over), S(1, -over)]
+    fpoly(N2, slope)
+    rows = 7
+    for k in range(rows):
+        s0, s1 = k / rows, (k + 1) / rows
+        for vv in range(-over, Lr + over, shingle):
+            off = (shingle // 2) if k % 2 else 0
+            a, c = vv + off, min(Lr + over, vv + off + shingle - 1)
+            if c <= a:
+                continue
+            tone = (N1, N2, N2, N3)[int(Random(vv * 31 + k * 7 + seed).random() * 4)]
+            fpoly(tone, [S(s0, a), S(s0, c), S(s1, c), S(s1, a)])
+            fline(N1, 1, S(s0, a), S(s0, c))
+            fline(N1, 1, S(s0, a), S(s1, a))
+        fline(N4, 1, S(s0, -over), S(s0, Lr + over)) if k == 0 else None
+    grain(slope, [N1, N3], seed + 8, 0.08)
+    fline(N0, 1, S(0, -over), S(0, Lr + over), S(1, Lr + over))
+    fline(N4, 1, S(1, -over), S(1, Lr + over))  # the ridge cap catches what light there is
+    # the barge board along the gable edge
+    fline(N1, 2, b.L(-over * 0.5, H - 2), b.L(Wl / 2, H + G + 2))
+    fline(N4, 1, b.L(-over * 0.5, H - 1), b.L(Wl / 2, H + G + 1))
+    return S
+
+
+def chimney(b, u, v, z, w=14, h=34):
+    fpoly(N3, [b.P(u, v, z), b.P(u + w, v, z), b.P(u + w, v, z + h), b.P(u, v, z + h)])
+    fpoly(N2, [b.P(u, v, z), b.P(u, v + w, z), b.P(u, v + w, z + h), b.P(u, v, z + h)])
+    top = [b.P(u, v, z + h), b.P(u + w, v, z + h), b.P(u + w, v + w, z + h), b.P(u, v + w, z + h)]
+    fpoly(N4, top)
+    fpoly(N0, [b.P(u + 3, v + 3, z + h), b.P(u + w - 3, v + 3, z + h), b.P(u + w - 3, v + w - 3, z + h), b.P(u + 3, v + w - 3, z + h)])
+    for k in range(1, h // 6):
+        fline(N1, 1, b.P(u, v, z + k * 6), b.P(u + w, v, z + k * 6))
+        fline(N1, 1, b.P(u, v, z + k * 6), b.P(u, v + w, z + k * 6))
+
+
+def planks_door(b, u0, u1, z1, bar=True, seed=1):
+    """A plank door in the left face with an arched head, in the dark."""
+    f = b.L
+    pts = arch_pts(f, u0 - 3, u1 + 3, 0, z1 + 3)
+    fpoly(N0, pts)
+    pts = arch_pts(f, u0, u1, 0, z1)
+    fpoly(N2, pts)
+    for k in range(1, 5):
+        a = u0 + (u1 - u0) * k / 5
+        fline(N1, 1, f(a, 1), f(a, z1 - 6))
+    grain(pts, [N1, N3], seed, 0.10)
+    if bar:
+        for zz in (z1 * 0.3, z1 * 0.65):
+            fline(N0, 3, f(u0, zz), f(u1, zz))
+            fline(N4, 1, f(u0, zz + 1), f(u1, zz + 1))
+            dot(N4, *f(u0 + 3, zz + 1))
+    # the step
+    fpoly(N3, [b.P(u0 - 4, 0, 0), b.P(u1 + 4, 0, 0), b.P(u1 + 4, -6, -2), b.P(u0 - 4, -6, -2)])
+    fline(N4, 1, b.P(u0 - 4, -6, -2), b.P(u1 + 4, -6, -2))
+
+
+def window_r(b, v0, v1, z0, z1, state="dark", seed=1):
+    """A window on the right face. dark: leaded and black. shut: plank shutters. lit: a pale pane."""
+    f = b.R
+    fpoly(N1, [f(v0 - 2, z0 - 2), f(v1 + 2, z0 - 2), f(v1 + 2, z1 + 2), f(v0 - 2, z1 + 2)])
+    if state == "dark":
+        fquad(b, "R", v0, z0, v1, z1, N0)
+        for vv in ((v0 + v1) / 2,):
+            fline(N2, 1, f(vv, z0), f(vv, z1))
+        fline(N2, 1, f(v0, (z0 + z1) / 2), f(v1, (z0 + z1) / 2))
+    elif state == "shut":
+        fquad(b, "R", v0, z0, v1, z1, N2)
+        n = 3
+        for k in range(n + 1):
+            a = v0 + (v1 - v0) * k / n
+            fline(N1, 1, f(a, z0), f(a, z1))
+        fline(N1, 2, f(v0, z0 + (z1 - z0) * 0.3), f(v1, z0 + (z1 - z0) * 0.3))
+        fline(N4, 1, f(v0, z0 + (z1 - z0) * 0.3 + 1), f(v1, z0 + (z1 - z0) * 0.3 + 1))
+    else:
+        fquad(b, "R", v0, z0, v1, z1, "ffdd69")
+        fquad(b, "R", v0 + 1, z0 + 1, v1 - 1, z1 - 1, "ff983c")
+        fline(N1, 1, f((v0 + v1) / 2, z0), f((v0 + v1) / 2, z1))
+        fline(N1, 1, f(v0, (z0 + z1) / 2), f(v1, (z0 + z1) / 2))
+    fline(N4, 1, f(v0 - 2, z0 - 2), f(v1 + 2, z0 - 2))  # the sill
+
+
+# ........................................................ the buildings of street b: the cooper's lane
+def cooper_shed(zc):
+    """The cooper's workshop, open to the lane: a lean-to over a half-raised barrel standing on a coal basket."""
+    W_, H_ = 230, 200
+    with Layer(W_, H_) as ly:
+        gx = zc - 193 + 100  # local x of the zone centre
+        g = 190  # local ground line
+        sx0, sx1 = gx - 90, gx + 84
+        # the dark back of the shed
+        fpoly(N0, [(sx0, g - 76), (sx1, g - 88), (sx1, g), (sx0, g)])
+        for k in range(6):
+            fline(N1, 1, (sx0 + 4 + k * 29, g - 74 - k * 2), (sx0 + 4 + k * 29, g))
+        # hoops hung on the back wall, a drawknife bench
+        for k, hx_ in enumerate((sx0 + 20, sx0 + 44, sx0 + 68)):
+            d.ellipse((px(hx_ - 8), px(g - 58 - k * 2), px(hx_ + 8), px(g - 28 - k * 2)), outline="#" + N3, width=1)
+        fpoly(N2, [(sx1 - 70, g - 20), (sx1 - 8, g - 28), (sx1 - 8, g - 24), (sx1 - 70, g - 16)])
+        fline(N1, 2, (sx1 - 66, g - 16), (sx1 - 66, g - 2))
+        fline(N1, 2, (sx1 - 14, g - 24), (sx1 - 14, g - 6))
+        # the barrel in the making: staves flaring from an iron hoop at the waist, roped at the top
+        bx, by = gx + 4, g - 10
+        fpoly(N1, [(bx - 13, by - 36), (bx + 13, by - 36), (bx + 27, by), (bx - 27, by)])
+        for k in range(-5, 6):
+            t = k / 5
+            top = (bx + t * 13, by - 36)
+            mid = (bx + t * 19, by - 17)
+            bot = (bx + t * 27, by)
+            fline(N3 if k < 1 else N2, 2, top, mid, bot)
+            fline(N1, 1, (top[0] + 1, top[1]), (mid[0] + 1, mid[1]), (bot[0] + 1, bot[1]))
+        fline(N0, 2, (bx - 22, by - 17), (bx + 22, by - 17))
+        fline(N4, 1, (bx - 22, by - 18), (bx + 22, by - 18))
+        fline(STRAW[2], 1, (bx - 13, by - 36), (bx + 13, by - 35))
+        # the coal basket under it: the only fire on this lane, low and red
+        for k in range(26):
+            rr_ = Random(k)
+            x_, y_ = bx + rr_.randint(-16, 16), by - 1 - rr_.randint(0, 5)
+            put(x_, y_, EMBER[rr_.choice((0, 0, 1, 2))])
+        # posts and a low roof sloping back
+        for x_ in (sx0, sx1 - 4):
+            timber(x_, g - 90, x_ + 5, g)
+        fpoly(N0, [(sx0 - 14, g - 78), (sx1 + 14, g - 96), (sx1 + 14, g - 80), (sx0 - 14, g - 62)])
+        fpoly(N2, [(sx0 - 12, g - 78), (sx1 + 12, g - 95), (sx1 + 12, g - 84), (sx0 - 12, g - 66)])
+        for k in range(10):
+            x_ = sx0 - 8 + k * 19
+            fline(N1, 1, (x_, g - 77 - k * 2), (x_ + 6, g - 66 - k * 2))
+            fline(N3, 1, (x_ + 8, g - 77 - k * 2), (x_ + 14, g - 69 - k * 2))
+        timber(sx0, g - 62, sx1, g - 58)
+        # shavings on the ground
+        rr_ = Random(9)
+        for _ in range(46):
+            x_, y_ = rr_.randint(sx0 + 4, sx1 - 4), rr_.randint(g - 7, g - 1)
+            fline(STRAW[rr_.choice((1, 1, 2))], 1, (x_, y_), (x_ + rr_.randint(2, 4), y_ - rr_.randint(0, 2)))
+        light(im, bx, by - 6, 38, 16, "ed803e", strength=0.34, steps=4)
+    return ly.img, gx, g
+
+
+def cooper_house(zc):
+    """A narrow house with the cooper's sign, an iron hoop nailed over the door. One window lit."""
+    W_, H_ = 260, 230
+    with Layer(W_, H_) as ly:
+        Wl, Lr, H, G = 74, 96, 62, 40
+        ox = 48 + Wl + 6
+        oy = 200
+        b = Bx(ox + 12, oy)
+        walls(b, Wl, Lr, H, 21)
+        # timber frame on the long face
+        for v in (0, 32, 64, Lr):
+            beam(b, "R", v, 0, v, H, 3)
+        beam(b, "R", 0, 30, Lr, 30, 2)
+        beam(b, "R", 0, H, Lr, H, 3)
+        for u in (0, Wl):
+            beam(b, "L", u, 0, u, H, 3)
+        beam(b, "L", 0, H, Wl, H, 3)
+        window_r(b, 40, 58, 36, 52, "lit", 3)
+        window_r(b, 8, 26, 36, 52, "shut", 4)
+        window_r(b, 70, 88, 36, 52, "dark", 5)
+        planks_door(b, 24, 48, 44, bar=True, seed=6)
+        # the hoop over the door: a big iron ring with a pin, flat on the wall
+        f = b.L
+        pts = []
+        for k in range(26):
+            t = 2 * pi * k / 26
+            pts.append(f(36 + 11 * cos(t), 56 + 11 * sin(t) * 0.9))
+        fline(N0, 3, *pts, pts[0])
+        fline(N4, 1, *pts, pts[0])
+        fline(N3, 1, f(36, 42), f(36, 46))
+        gable_roof(b, Wl, Lr, H, G, 22)
+        chimney(b, 8, 50, H + 18, 14, 30)
+        # a rain barrel at the corner, graded like the others
+        paste_prop(im, b.P(-14, 4, 0)[0], b.P(-14, 4, 0)[1] + 4, grade_prop("barrel", 0, 3))
+    return ly.img, ox + 12 - 36, oy
+
+
+def covered_passage(zc):
+    """A house with a narrow way running through it. The head of the arch is dark, and the upper floor
+    sits on the arch on two corbels. The far end of the passage is a paler patch of lane."""
+    W_, H_ = 260, 250
+    with Layer(W_, H_) as ly:
+        Wl, Lr, H, G = 70, 88, 84, 38
+        b = Bx(190, 220)
+        walls(b, Wl, Lr, H, 31)
+        f = b.L
+        # the passage: a tall arch, deeper than it is wide
+        pts = arch_pts(f, 10, 60, 0, 52)
+        fpoly(N0, arch_pts(f, 7, 63, 0, 55))
+        fpoly(N0, pts)
+        # the far end of the way, a paler arch seen through the tunnel
+        far = arch_pts(f, 22, 46, 0, 36)
+        far = [(x + 14, y - 7) for x, y in far]
+        fpoly(N2, far)
+        grain(far, [N1, N3], 33, 0.2)
+        # the floor of the way, its cobbles continuing into the dark
+        fpoly(N1, [f(10, 0), f(60, 0), (f(60, 0)[0] + 14, f(60, 0)[1] - 7), (f(10, 0)[0] + 14, f(10, 0)[1] - 7)])
+        # voussoirs round the arch
+        edge = arch_pts(f, 7, 63, 0, 55)
+        fline(N4, 1, *edge[1:-1])
+        # a dead lantern on an iron arm beside the arch
+        fline(N0, 2, f(70, 40), f(76, 40))
+        fpoly(N1, [f(74, 30), f(78, 30), f(78, 38), f(74, 38)])
+        # the upper floor: jettied framing above the arch, shuttered window
+        for u in (0, 35, Wl):
+            beam(b, "L", u, 58, u, H, 3)
+        beam(b, "L", 0, 58, Wl, 58, 4)
+        beam(b, "L", 0, H, Wl, H, 3)
+        fquad(b, "L", 20, 64, 50, 80, N1)
+        outline(b, "L", 20, 64, 50, 80, N4)
+        fline(N1, 1, f(35, 64), f(35, 80))
+        # corbels
+        for u in (4, 66):
+            fpoly(N1, [f(u - 4, 58), f(u + 4, 58), f(u, 48)])
+        # the long face: two small barred windows, a drainpipe
+        for v in (0, 44, Lr):
+            beam(b, "R", v, 0, v, H, 3)
+        beam(b, "R", 0, H, Lr, H, 3)
+        beam(b, "R", 0, 40, Lr, 40, 2)
+        window_r(b, 12, 28, 48, 66, "dark", 4)
+        window_r(b, 56, 72, 48, 66, "shut", 5)
+        window_r(b, 12, 28, 12, 28, "dark", 6)
+        fline(N1, 2, b.R(Lr - 4, 0), b.R(Lr - 4, H))
+        gable_roof(b, Wl, Lr, H, G, 32)
+        chimney(b, 40, 12, H + 22, 14, 28)
+    return ly.img, 190 - 36, 220
+
+
+def stave_store(zc):
+    """A roofed rack for staves: tall bound bundles standing like tents, two barrels, hoop stacks on a beam."""
+    W_, H_ = 220, 190
+    with Layer(W_, H_) as ly:
+        g = 176
+        x0, x1 = 20, 196
+        fpoly(N0, [(x0, g - 70), (x1, g - 84), (x1, g), (x0, g)])
+        for k in range(6):
+            fline(N1, 1, (x0 + 4 + k * 28, g - 68 - k * 2), (x0 + 4 + k * 28, g))
+        # bundles of staves, bound with two hoops each, leaning on the back wall
+        for bx_, hh in ((40, 62), (70, 54), (104, 60), (138, 50)):
+            fpoly(N2, [(bx_ - 6, g - hh), (bx_ + 6, g - hh), (bx_ + 21, g - 2), (bx_ - 21, g - 2)])
+            for k in range(-3, 4):
+                fline(N3 if k < 0 else N2, 2, (bx_ + k * 2, g - hh), (bx_ + k * 6, g - 2))
+                fline(N1, 1, (bx_ + k * 2 + 1, g - hh), (bx_ + k * 6 + 1, g - 2))
+            for yy in (hh * 0.55, hh * 0.2):
+                wd = 7 + (1 - yy / hh) * 14
+                fline(N0, 2, (bx_ - wd * 0.5, g - yy), (bx_ + wd * 0.5, g - yy))
+                fline(N4, 1, (bx_ - wd * 0.5, g - yy - 1), (bx_ + wd * 0.5, g - yy - 1))
+        for x_ in (x0, x1 - 4):
+            timber(x_, g - 92, x_ + 5, g)
+        # roof sloping the other way from the cart shed on the first street: high at the front, low at the back
+        fpoly(N0, [(x0 - 14, g - 92), (x1 + 14, g - 106), (x1 + 14, g - 90), (x0 - 14, g - 76)])
+        fpoly(N2, [(x0 - 12, g - 92), (x1 + 12, g - 105), (x1 + 12, g - 94), (x0 - 12, g - 80)])
+        for k in range(10):
+            x_ = x0 - 8 + k * 19
+            fline(N1, 1, (x_, g - 91 - k * 2), (x_ + 6, g - 80 - k * 2))
+            fline(N3, 1, (x_ + 8, g - 91 - k * 2), (x_ + 14, g - 83 - k * 2))
+        timber(x0, g - 76, x1, g - 72)
+        # hoops stacked on the beam, one cooper's apron on a nail
+        for k in range(5):
+            d.ellipse((x0 + 14 + k * 3, g - 90 + k, x0 + 38 + k * 3, g - 78 + k), outline="#" + N3)
+    return ly.img, 108, 176
+
+
+def make_street_b():
+    """interlude_street_b: the cooper's lane. A cooper's workshop, a cooper's house, a house with a
+    covered passage through it, and a stave store."""
+    global d
+    begin(1020, 320, 42)
+    parts = []
+    shed, gx, g = cooper_shed(193)
+    parts.append((shed, 193 - gx, 176 - g))
+    house, fx, fy = cooper_house(413)
+    parts.append((house, 413 - fx, 176 - fy))
+    gate, fx, fy = covered_passage(633)
+    parts.append((gate, 633 - fx, 176 - fy))
+    store, fx, fy = stave_store(843)
+    parts.append((store, 843 - 108, 176 - fy))
+    for img_, x_, y_ in parts:
+        im.alpha_composite(img_, (int(x_), int(y_)))
+    d = ImageDraw.Draw(im)
+    street_lamp(96, False)
+    street_lamp(550, True)
+    street_lamp(958, True)
+    for x_, y_ in ((330, 10), (355, 12), (705, 11)):
+        paste_prop(im, x_, BASE_Y + y_, grade_prop("barrel", 0, 3))
+    paste_prop(im, 760, BASE_Y + 9, grade_prop("crate", 0, 3))
+    for cx_, cy_, rx_, ry_, st in ((193, BASE_Y + 12, 38, 12, 0.22), (470, BASE_Y + 20, 40, 14, 0.2)):
+        light(im, cx_, cy_, rx_, ry_, "ed803e", strength=st, steps=3)
+    veil(im, (0, 0, 1020, 140), "0a0710", 0.97, steps=6, direction="up")
+    fade_alpha(im, (0, 0, 1020, 320), "t", 16, steps=6)
+    return save("interlude_street_b")
+
+
+# ........................................................ the buildings of street c: the chandlers' row
+def chandlery(zc):
+    """A two-storey chandlery with every shutter closed and the door barred. Dipped candles hang drying on a
+    rack beside the door and a bundle of them hangs as the sign. Only a seam of lamp light shows."""
+    W_, H_ = 270, 250
+    with Layer(W_, H_) as ly:
+        Wl, Lr, H, G = 62, 92, 98, 40
+        b = Bx(150, 226)
+        walls(b, Wl, Lr, H, 51)
+        for v in (0, 46, Lr):
+            beam(b, "R", v, 0, v, H, 3)
+        for z in (0, 48, H):
+            beam(b, "R", 0, z, Lr, z, 3)
+        for u in (0, Wl):
+            beam(b, "L", u, 0, u, H, 3)
+        for z in (48, H):
+            beam(b, "L", 0, z, Wl, z, 3)
+        beam(b, "L", 0, 48, 14, 62, 2)
+        beam(b, "L", Wl, 48, Wl - 14, 62, 2)
+        for v0 in (8, 56):
+            window_r(b, v0, v0 + 22, 14, 36, "shut", 7)
+            window_r(b, v0, v0 + 22, 60, 82, "shut", 8)
+        # one seam of lamp light between the leaves of the upper shutter: somebody is in
+        f = b.R
+        fline(EMBER[2], 1, f(67, 61), f(67, 81))
+        fline(EMBER[1], 1, f(66, 61), f(66, 81))
+        # upper window on the gable face, shuttered
+        fquad(b, "L", 22, 62, 40, 84, N1)
+        for a in (22, 31, 40):
+            fline(N0, 1, b.L(a, 62), b.L(a, 84))
+        fline(N0, 2, b.L(22, 70), b.L(40, 70))
+        planks_door(b, 18, 44, 40, bar=True, seed=9)
+        # a slip of paper nailed to the door, no writing
+        sx_, sy_ = b.L(31, 26)
+        d.rectangle((px(sx_) - 3, px(sy_) - 4, px(sx_) + 3, px(sy_) + 4), fill="#" + STRAW[3])
+        d.rectangle((px(sx_) - 2, px(sy_) - 3, px(sx_) + 2, px(sy_) + 3), fill="#" + STRAW[2])
+        # the sign: a bundle of dips hung from an iron arm
+        ax_, ay_ = b.L(-2, 56)
+        fline(N0, 2, (ax_, ay_), (ax_ - 18, ay_ - 3))
+        fline(N4, 1, (ax_, ay_ - 1), (ax_ - 18, ay_ - 4))
+        for k in range(7):
+            x_ = ax_ - 16 + k * 2
+            fline(STRAW[2], 1, (x_, ay_ - 2), (x_, ay_ + 11 + (k % 3)))
+            put(x_, ay_ + 12 + (k % 3), STRAW[3])
+        fline(N0, 1, (ax_ - 17, ay_ + 4), (ax_ - 2, ay_ + 4))
+        gable_roof(b, Wl, Lr, H, G, 52)
+        chimney(b, 6, 24, H + 20, 14, 30)
+        # the dipping rack at the left of the door: two posts, a pole, rows of tallow dips
+        rx0, ry0 = b.L(46, 0)[0] - 30, 226 + 4
+        for xx in (rx0, rx0 + 34):
+            timber(xx, ry0 - 52, xx + 4, ry0)
+        timber(rx0 - 4, ry0 - 52, rx0 + 42, ry0 - 49)
+        for row, yy in enumerate((ry0 - 49, ry0 - 33)):
+            if row:
+                timber(rx0 - 2, yy, rx0 + 40, yy + 3)
+            for k in range(11):
+                x_ = rx0 + 2 + k * 3 + (row % 2)
+                n = 12 - (k % 3)
+                fline(STRAW[1] if k % 2 else STRAW[2], 1, (x_, yy + 3), (x_, yy + 3 + n))
+                put(x_, yy + 4 + n, STRAW[3])
+        # drip tray below
+        fpoly(N1, [(rx0 - 2, ry0 - 2), (rx0 + 40, ry0 - 2), (rx0 + 44, ry0 + 2), (rx0 + 2, ry0 + 2)])
+    return ly.img, 150 - 31, 226
+
+
+def well_court(zc):
+    """A garden wall with a roofed well in front of it. The roof is the dark over the alcove."""
+    W_, H_ = 260, 210
+    with Layer(W_, H_) as ly:
+        # the wall: coursed masonry with a coping, along the long face
+        wb = Bx(40, 196)
+        Lr = 190
+        fpoly(N4, [wb.R(0, 0), wb.R(Lr, 0), wb.R(Lr, 56), wb.R(0, 56)])
+        rr_ = Random(61)
+        for z in range(0, 56, 9):
+            fline(N3, 1, wb.R(0, z), wb.R(Lr, z))
+            x_ = rr_.randint(0, 12)
+            while x_ < Lr:
+                fline(N3, 1, wb.R(x_, z), wb.R(x_, z + 9))
+                x_ += rr_.randint(16, 26)
+        grain([wb.R(0, 0), wb.R(Lr, 0), wb.R(Lr, 56), wb.R(0, 56)], [N2, N5], 62, 0.12)
+        fpoly(N2, [wb.R(-3, 56), wb.R(Lr + 3, 56), wb.R(Lr + 3, 62), wb.R(-3, 62)])
+        fline(N5, 1, wb.R(-3, 62), wb.R(Lr + 3, 62))
+        # ivy that has gone black
+        for k in range(30):
+            x_, y_ = wb.R(rr_.randint(10, Lr - 10), rr_.randint(10, 56))
+            fline("1b2a20", 1, (x_, y_), (x_ + rr_.randint(-2, 2), y_ + rr_.randint(2, 6)))
+        # the well: a stone ring, black water, two front posts and a little gable roof
+        wx, wy = 150, 200
+        d.ellipse((wx - 22, wy - 24, wx + 22, wy - 2), fill="#" + N1)
+        d.rectangle((wx - 22, wy - 14, wx + 22, wy - 5), fill="#" + N3)
+        d.ellipse((wx - 22, wy - 18, wx + 22, wy), fill="#" + N3)
+        d.ellipse((wx - 22, wy - 30, wx + 22, wy - 8), fill="#" + N4)
+        d.ellipse((wx - 15, wy - 26, wx + 15, wy - 12), fill="#" + N0)
+        for k in range(8):
+            fline(N2, 1, (wx - 21 + k * 6, wy - 12), (wx - 21 + k * 6, wy - 6))
+        wl = Bx(wx - 8, wy + 2)
+        S_ = 30  # the roof stands on four posts round the ring
+        for u, v in ((0, 0), (S_, 0), (0, S_), (S_, S_)):
+            a, c = wl.P(u, v, 0), wl.P(u, v, 50)
+            fline(N0, 5, a, c)
+            fline(N3, 3, a, c)
+        gable_roof(wl, S_, S_, 50, 22, 63, over=6, shingle=10)
+        # rope and bucket
+        rx_, ry_ = wl.P(S_ / 2, S_ / 2, 46)
+        fline(STRAW[1], 1, (rx_, ry_), (rx_, ry_ + 20))
+        d.rectangle((px(rx_) - 3, px(ry_) + 20, px(rx_) + 3, px(ry_) + 25), fill="#" + N1)
+    return ly.img, 150, 196
+
+
+def tallow_house(zc):
+    """The rendering house: low, with a huge chimney and a doorway that shows the banked fire under a cauldron."""
+    W_, H_ = 260, 230
+    with Layer(W_, H_) as ly:
+        Wl, Lr, H, G = 76, 90, 46, 34
+        b = Bx(140, 212)
+        walls(b, Wl, Lr, H, 71)
+        for v in (0, 45, Lr):
+            beam(b, "R", v, 0, v, H, 3)
+        beam(b, "R", 0, H, Lr, H, 3)
+        beam(b, "R", 0, 20, Lr, 20, 2)
+        for u in (0, Wl):
+            beam(b, "L", u, 0, u, H, 3)
+        beam(b, "L", 0, H, Wl, H, 3)
+        f = b.L
+        # the open doorway, black, with the glow of banked coals low in it
+        pts = arch_pts(f, 20, 56, 0, 40)
+        fpoly(N0, arch_pts(f, 17, 59, 0, 43))
+        fpoly("0b0910", pts)
+        # cauldron hung over the coals: a dark bowl against the glow
+        cx_, cy_ = f(38, 14)
+        for k in range(40):
+            rr_ = Random(k + 5)
+            put(px(cx_) - 13 + rr_.randint(0, 26), px(cy_) + 8 - rr_.randint(0, 5), EMBER[rr_.choice((0, 0, 1, 1, 2))])
+        d.ellipse((px(cx_) - 11, px(cy_) - 9, px(cx_) + 11, px(cy_) + 7), fill="#" + N1)
+        d.ellipse((px(cx_) - 11, px(cy_) - 9, px(cx_) + 11, px(cy_) - 3), fill="#" + N3)
+        fline(N0, 1, (cx_, cy_ - 24), (cx_, cy_ - 9))
+        # slit vents and a stack of tallow cakes against the long wall
+        for v in (14, 60):
+            fline(N0, 2, b.R(v, 26), b.R(v, 38))
+        for k, (v, z) in enumerate(((70, 0), (70, 8), (82, 0), (76, 16))):
+            q = [b.P(-4, v, z), b.P(-4, v + 11, z), b.P(-4, v + 11, z + 8), b.P(-4, v, z + 8)]
+            top = [b.P(-4, v, z + 8), b.P(-4, v + 11, z + 8), b.P(-14, v + 11, z + 8), b.P(-14, v, z + 8)]
+            fpoly(STRAW[1], q)
+            fpoly(STRAW[2], top)
+            fline(N1, 1, *q, q[0])
+        gable_roof(b, Wl, Lr, H, G, 72)
+        chimney(b, 8, 10, H + 10, 24, 56)
+        light(im, f(38, 8)[0], f(38, 8)[1] + 8, 34, 16, "ed803e", strength=0.22, steps=3)
+    return ly.img, 140 - 38, 212
+
+
+def hay_barn(zc):
+    """A barn with the loft door open on a heap of hay, a hoist beam over it, double doors shut below."""
+    W_, H_ = 270, 270
+    with Layer(W_, H_) as ly:
+        Wl, Lr, H, G = 76, 78, 72, 42
+        b = Bx(136, 250)
+        walls(b, Wl, Lr, H, 81)
+        f = b.L
+        for u in (0, Wl / 2, Wl):
+            beam(b, "L", u, 0, u, H, 3)
+        for z in (38, H):
+            beam(b, "L", 0, z, Wl, z, 3)
+        for v in (0, 39, Lr):
+            beam(b, "R", v, 0, v, H, 3)
+        beam(b, "R", 0, 38, Lr, 38, 2)
+        beam(b, "R", 0, H, Lr, H, 3)
+        # double doors, planked, barred
+        fquad(b, "L", 6, 0, 70, 34, N2)
+        for a in range(6, 71, 5):
+            fline(N1, 1, f(a, 0), f(a, 34))
+        fline(N0, 3, f(6, 16), f(70, 16))
+        fline(N4, 1, f(6, 17), f(70, 17))
+        fline(N0, 2, f(38, 0), f(38, 34))
+        # loft door open, hay heaped in it and spilling over the sill
+        fquad(b, "L", 26, 44, 50, 66, "0b0910")
+        outline(b, "L", 26, 44, 50, 66, N0)
+        rr_ = Random(82)
+        for k in range(46):
+            a_, z_ = rr_.randint(27, 49), rr_.randint(44, 53)
+            x_, y_ = f(a_, z_)
+            fline(STRAW[rr_.choice((1, 2, 2, 3))], 1, (x_, y_), (x_ + rr_.randint(-3, 3), y_ - rr_.randint(3, 8)))
+        for k in range(18):
+            x_, y_ = f(rr_.randint(29, 48), 44)
+            fline(STRAW[rr_.choice((1, 2))], 1, (x_, y_), (x_ + rr_.randint(-2, 2), y_ + rr_.randint(3, 9)))
+        # windows on the long face, small and dark; hay bales against it
+        window_r(b, 12, 26, 46, 60, "dark", 3)
+        window_r(b, 52, 66, 46, 60, "dark", 4)
+        for k, (v, z) in enumerate(((10, 0), (36, 0), (22, 14))):
+            q = [b.P(-3, v, z), b.P(-3, v + 24, z), b.P(-3, v + 24, z + 14), b.P(-3, v, z + 14)]
+            top = [b.P(-3, v, z + 14), b.P(-3, v + 24, z + 14), b.P(-17, v + 24, z + 14), b.P(-17, v, z + 14)]
+            fpoly(N3, q)
+            fpoly(STRAW[1], top)
+            for t in (0.3, 0.7):
+                fline(N1, 1, b.P(-3, v + 24 * t, z), b.P(-3, v + 24 * t, z + 14))
+            fline(N0, 1, *q, q[0])
+        gable_roof(b, Wl, Lr, H, G, 82)
+        # the hoist beam out of the gable, a rope and a hook
+        apex = b.L(Wl / 2, H + G - 6)
+        tip = b.P(Wl / 2, -26, H + G - 6)
+        fline(N0, 4, apex, tip)
+        fline(N3, 2, apex, tip)
+        fline(N1, 1, tip, (tip[0], tip[1] + 24))
+        d.ellipse((px(tip[0]) - 2, px(tip[1]) + 24, px(tip[0]) + 2, px(tip[1]) + 29), outline="#" + N4)
+    return ly.img, 136 - 42, 250
+
+
+def make_street_c():
+    """interlude_street_c: the chandlers' row. A shuttered chandlery with its dipping rack, a walled well, the
+    rendering house with its banked fire, and a hay barn."""
+    global d
+    begin(1020, 320, 43)
+    for fn, zc in ((chandlery, 193), (well_court, 413), (tallow_house, 633), (hay_barn, 843)):
+        img_, ax, gy = fn(zc)
+        im.alpha_composite(img_, (int(zc - ax), int(176 - gy)))
+    d = ImageDraw.Draw(im)
+    street_lamp(96, True)
+    street_lamp(550, True)
+    street_lamp(958, False)
+    paste_prop(im, 340, BASE_Y + 10, grade_prop("crate", 0, 3))
+    paste_prop(im, 760, BASE_Y + 12, grade_prop("barrel", 0, 3))
+    for cx_, cy_, rx_, ry_, st in ((600, BASE_Y + 20, 34, 12, 0.18),):
+        light(im, cx_, cy_, rx_, ry_, "ed803e", strength=st, steps=3)
+    veil(im, (0, 0, 1020, 140), "0a0710", 0.97, steps=6, direction="up")
+    fade_alpha(im, (0, 0, 1020, 320), "t", 16, steps=6)
+    return save("interlude_street_c")
+
+
 def make_shadow():
     """96x52 alpha mask for an alcove. Dark under the eave at the top (the wall side), thinning into the street,
     and ragged at the sides, in four stepped levels."""
@@ -1769,6 +2410,8 @@ def register_all():
     register(make_cone, "interlude_cone")
     register(make_kitchen, "interlude_kitchen")
     register(make_street, "interlude_street")
+    register(make_street_b, "interlude_street_b")
+    register(make_street_c, "interlude_street_c")
     register(make_shadow, "interlude_shadow")
     register(make_market, "interlude_market")
     register(make_river, "interlude_river")

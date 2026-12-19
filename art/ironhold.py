@@ -194,7 +194,7 @@ def paste(img, x, y):
 OWNED = (
     "ironhold_causeway ironhold_buildings ironhold_tide ironhold_puddle ironhold_lock ironhold_tower "
     "ironhold_chain ironhold_crane ironhold_wall ironhold_platform ironhold_notice ironhold_boat ironhold_ship ilse "
-    "ilse_portrait lockkeeper netter hookman guard_sergeant fx_net fx_drizzle fx_conduct tarshield rodbearer crossbowman ironhold_rod_anim ironhold_toll ironhold_toll_boom ironhold_loft ironhold_gantry ironhold_moored ironhold_sluice_gate"
+    "ilse_portrait lockkeeper lockkeeper_broken netter hookman guard_sergeant fx_net fx_drizzle fx_conduct tarshield rodbearer crossbowman ironhold_rod_anim ironhold_toll ironhold_toll_boom ironhold_loft ironhold_gantry ironhold_moored ironhold_sluice_gate"
 ).split()
 
 
@@ -1143,6 +1143,23 @@ def paint(f, x, z, text, ink, step=4):
         wdot(f, X, z + 4 - j, ink)
 
 
+# 3x5 glyph rows stretched to seven pixels (1, 2, 1, 2, 1): the bars stay one pixel thick and the
+# stems get longer, a condensed capital that survives the 2:1 shear at native size.
+STRETCH = [(0, 1), (1, 2), (3, 1), (4, 2), (6, 1)]  # (first row from the top, height) per font row
+
+
+def inlay(f, x, z, text, ink, shade, step=4):
+    """Lead-filled letters, seven pixels tall, z is the baseline. A dark line under every stroke
+    lifts them off the slate."""
+    for X, j, g, i in _glyph_px(f, x, text, step):
+        top, hh = STRETCH[j]
+        for t in range(hh):
+            wdot(f, X, z + 6 - top - t, ink)
+        below = g[(j + 1) * 3 + i] != "1" if j < 4 else True
+        if below:
+            wdot(f, X, z + 6 - top - hh + 1 - 1, shade)
+
+
 # ---------------------------------------------------------------- memorial wall
 # One long left face, so that the thirteen names stand in a single row and each one has
 # its own spot on the ground in front of it (the game reads a name by standing at it).
@@ -1194,16 +1211,15 @@ def memorial(frame):
     rect(L, sx0 + 1, 27, sx1 - sx0 - 2, 1, S[1])
     for k, (a, b) in enumerate(NAMES):
         x0 = mw_name_x(k)
-        for line_, z in ((a, 72), (b, 60)):
+        for line_, z in ((a, 64), (b, 50)):
             xx = x0 + (MW_PITCH - len(line_) * 4 + 1) // 2
             if a == "KAEL":
-                paint(L, xx, z, line_, "ece6d2")
-                paint(L, xx, z - 1, line_, "9c9684")
+                inlay(L, xx, z, line_, "f3ecd6", "7a7360")
             else:
-                carve(L, xx, z, line_, True)
+                inlay(L, xx, z, line_, "a4b8c4", "0f1322")
         if a == "KAEL":  # fresh paint on bare slate, a drip under the V
-            for zz in range(1, 6):
-                wdot(L, x0 + MW_PITCH - 8, 59 - zz, "ece6d2")
+            for zz in range(0, 7):
+                wdot(L, x0 + MW_PITCH - 9, 49 - zz, "f3ecd6" if zz < 5 else "9c9684")
         # a little iron pin above each block so the names read as separate plates
         wdot(L, x0 + MW_PITCH // 2, 80, I[4])
     # plinth ledge with candles
@@ -2723,8 +2739,99 @@ def keys_ring(x, y, ph):
         box(STEEL[3] if n != 1 else BRONZE[3], kx - 1, y + 3 + ln, kx + 1, y + 3 + ln + 2)
 
 
+# Phase 3 variant (lockkeeper_broken.png). Off while lockkeeper.png is drawn, so that file stays identical.
+LK = {"broken": False, "dx": 0, "dy": 0, "shield": None}
+WETPLUM = ["1c0e1f", "3b1840", "5f2a62", "853485"]  # the cape after the flood: darker and heavier
+FRESH = ["7d6b58", "a8967c", "cdbf9f", "e8dfc6"]  # freshly split oak
+
+
+def sluice_stub(x, y, bob, wob=0):
+    """Phase 3: what is left of the lock paddle on his forearm. Two planks still nailed to the
+    lower band, a split top edge of pale new wood, one torn plank dangling by a nail, and the
+    middle band bent off like a tongue."""
+
+    def floor_y(dx):
+        return y + 4 + bob - 5 * (dx + 1) / 22
+
+    heights = [(-1, 31), (1, 26), (2.5, 33), (4, 19), (6, 23), (7.5, 14), (10, 17)]
+    top = [(x + dx, floor_y(dx) - hh) for dx, hh in heights]
+    pts = top + [(x + 10, floor_y(10)), (x - 1, floor_y(-1))]
+    part(pts, WOOD, tex=0.12, seed=51)
+    for k in (1, 2):
+        xx = x - 1 + k * 4.4
+        line(WOOD[0], 1, (xx, floor_y(xx - x) - 12), (xx, floor_y(xx - x)))
+    # fresh split edge, and a couple of splinters standing up out of it
+    for a, b in zip(top, top[1:]):
+        line(FRESH[1], 1, (a[0], a[1] + 1), (b[0], b[1] + 1))
+    for sx, sy in ((x + 2.5, top[2][1] - 1), (x + 7.5, top[5][1] - 1)):
+        dot(FRESH[2], sx, sy)
+    # lower band across the stub, rivets
+    yb = floor_y(0) - 6
+    line(K, 5, (x - 1, yb), (x + 10, yb - 2))
+    line(IRONR[3], 3, (x - 1, yb), (x + 10, yb - 2))
+    line(STEEL[3], 1, (x - 1, yb - 1), (x + 10, yb - 3))
+    for t in (0.1, 0.85):
+        dot(STEELB[3], x - 1 + 11 * t, yb - 2 * t)
+    # middle band: torn at the break and hanging off its last rivet
+    ym = y - 15 + bob
+    line(K, 5, (x - 1, ym + 1), (x + 4, ym))
+    line(IRONR[3], 3, (x - 1, ym + 1), (x + 4, ym))
+    bend = [(x + 4, ym), (x + 8, ym + 2 + wob), (x + 9, ym + 8 + wob)]
+    line(K, 4, *bend)
+    line(RUST[2], 2, *bend)
+    dot(RUST[3], x + 8, ym + 2 + wob)
+    # the torn plank swings from the lower band by one nail
+    sw = radians(8 + 14 * wob)
+    pv = (x + 9, yb - 2)
+    plank = [rot(du, dv, sw) for du, dv in ((-2.5, 0), (2.5, 0), (2.5, 15), (0.5, 17), (-1.5, 15), (-2.5, 17))]
+    part([(pv[0] + u, pv[1] + v) for u, v in plank], WOOD, tex=0.1, seed=52)
+    ex, ey = rot(0, 15, sw)
+    dot(FRESH[2], pv[0] + ex, pv[1] + ey)
+    dot(FRESH[3], pv[0] + ex - 1, pv[1] + ey - 1)
+    dot(STEELB[3], pv[0], pv[1])
+    # wet: algae along the foot and a rust bleed under the bands
+    for k in range(12):
+        dot(ALG[1 + k % 3], x - 1 + (k * 5) % 11, floor_y(0) - 1 - (k % 3))
+    for k in range(4):
+        dot(RUST[2], x + 1 + k * 2, yb + 2 + k % 2)
+
+
+def back_stub(X, Y):
+    """The same remnant strapped across the back, seen from behind."""
+    part([(X - 20, Y + 35), (X - 17, Y + 27), (X - 14, Y + 36), (X - 10, Y + 29), (X - 6, Y + 38), (X - 4, Y + 57), (X - 18, Y + 60)], WOOD, tex=0.12, seed=141)
+    for xx in (X - 15, X - 10):
+        line(WOOD[0], 1, (xx, Y + 38), (xx + 1, Y + 58))
+    for a, b in ((X - 20, Y + 35), (X - 17, Y + 27)), ((X - 17, Y + 27), (X - 14, Y + 36)), ((X - 14, Y + 36), (X - 10, Y + 29)), ((X - 10, Y + 29), (X - 6, Y + 38)):
+        line(FRESH[2], 1, (a[0], a[1] + 1), (b[0], b[1] + 1))
+    line(K, 4, (X - 20, Y + 52), (X - 4, Y + 51))
+    line(IRONR[3], 2, (X - 20, Y + 52), (X - 4, Y + 51))
+    part([(X - 22, Y + 30), (X + 20, Y + 26), (X + 20, Y + 32), (X - 22, Y + 36)], HEMPR)
+
+
+def scorch(X, Y):
+    """Soot branches on the breastplate from the lightning that dropped the platform."""
+    # the plate left of the sash: a burn that forks down to the belt
+    for a, b in (((X - 15, Y + 27), (X - 10, Y + 32)), ((X - 10, Y + 32), (X - 6, Y + 37)), ((X - 6, Y + 37), (X - 7, Y + 42)), ((X - 10, Y + 32), (X - 14, Y + 37)), ((X - 14, Y + 37), (X - 13, Y + 42))):
+        line("24141a", 2, a, b)
+    for px_, py_ in ((X - 15, Y + 27), (X - 11, Y + 33), (X - 7, Y + 38), (X - 14, Y + 38), (X - 13, Y + 42)):
+        dot(ZAP[2], px_, py_)
+    for k in range(14):
+        dot("3a2528", X - 16 + (k * 5) % 12, Y + 27 + (k * 3) % 15)
+
+
+def drips(X, Y, i):
+    """Water running off the cape and the sodden apron: a few specks, a step further each frame."""
+    for k, (dx, dy) in enumerate(((-14, 58), (-2, 60), (13, 57))):
+        t = (i * 3 + k * 5) % 12
+        dot(W[6], X + dx, Y + dy + t)
+        if t < 8:
+            dot(W[4], X + dx, Y + dy + t + 1)
+
+
 def sluice_shield(x, y, bob, wob=0):
     """The shield is a lock paddle: oak planks, iron bands, a lifting slot and a rusted ring."""
+    if LK["broken"]:
+        return sluice_stub(x, y, bob, wob)
     top = [(x - 1, y - 40 + bob), (x + 21, y - 45 + bob + wob)]
     bot = [(x - 1, y + 4 + bob), (x + 21, y - 1 + bob + wob)]
     pts = [top[0], top[1], bot[1], bot[0]]
@@ -2787,15 +2894,24 @@ def hook_pole_lk(hx, hy, ang, reach=60, back=22):
     return at
 
 
-def lk_kettle_hat(hx, hy, back=False, tilt=0):
-    """Kettle hat of dull iron with a rolled plum cockade."""
+def lk_kettle_hat(hx, hy, back=False, tilt=0, broken=False):
+    """Kettle hat of dull iron with a rolled plum cockade. Phase 3: dented, and the cockade hangs."""
     part([(hx - 20, hy - 1 + tilt), (hx - 12, hy - 4), (hx + 14, hy - 4), (hx + 22, hy - 1 - tilt), (hx + 16, hy + 3), (hx - 14, hy + 3)], STEEL, tex=0.08, seed=61)
     part([(hx - 11, hy - 3), (hx - 9, hy - 14), (hx - 2, hy - 19), (hx + 6, hy - 18), (hx + 11, hy - 12), (hx + 12, hy - 3)], STEEL, tex=0.08, seed=62)
     line(STEELB[3], 1, (hx - 17, hy - 1), (hx - 11, hy - 3))
     line(STEELB[3], 1, (hx - 9, hy - 13), (hx - 2, hy - 18), (hx + 4, hy - 17))
     for k in range(7):
         dot(RUST[1 + k % 2], hx - 6 + k * 3, hy - 4 + k % 2)
-    if not back:
+    if broken:
+        # a dent in the crown and a flat spot on the brim
+        part([(hx - 3, hy - 18), (hx + 5, hy - 17), (hx + 2, hy - 13), (hx - 4, hy - 14)], STEEL[:3] + [STEEL[1]], rim=False)
+        line(STEEL[0], 1, (hx - 4, hy - 14), (hx + 2, hy - 13), (hx + 5, hy - 17))
+        dot(STEELB[3], hx - 3, hy - 18)
+        line(STEEL[0], 1, (hx + 14, hy - 3), (hx + 19, hy - 1))
+    if not back and broken:
+        part([(hx - 15, hy - 11), (hx - 9, hy - 14), (hx - 9, hy - 8), (hx - 12, hy - 1), (hx - 14, hy - 2), (hx - 13, hy - 6)], WETPLUM)
+        dot(BRONZE[2], hx - 12, hy - 10)
+    elif not back:
         part([(hx - 15, hy - 11), (hx - 9, hy - 14), (hx - 8, hy - 7), (hx - 14, hy - 5)], PLUM)
         dot(BRONZE[3], hx - 12, hy - 10)
 
@@ -2827,30 +2943,77 @@ def lk_face(hx, hy, expr=0):
         dot(BEARD[3], hx - 5 + k * 4, hy + 11 + k % 2)
 
 
+# The phase 3 spin (rows 6 and 7 of lockkeeper_broken.png): 0-3 coil over the 1.05 s windup, 4-7 the 0.34 s sweep.
+SPIN_REAR = [False, False, False, True, False, True, False, False]  # which frames show his back in row 6
+SPIN_LEAN = [0, -2, -5, -3, -14, 6, -14, 0]
+SPIN_BOB = [0, 3, 6, 7, 1, 0, 2, 5]
+SPIN_HAND = [(22, 43), (20, 46), (14, 47), (6, 45), (20, 40), (-4, 40), (20, 41), (22, 44)]
+SPIN_POLE = [(-73, 50), (-105, 50), (-158, 46), (-176, 36), (6, 44), (176, 44), (10, 44), (38, 26)]  # screen angle, reach
+SPIN_ARC = {4: (160, 20), 5: (360, 190), 6: (160, 15), 7: (60, 25)}  # sweep start and end, degrees around him, 90 = toward the viewer
+
+
+def spin_smear(X, Y, i, behind):
+    """The sweep of the pole around him on the game's 2:1 ground: a dashed arc and thrown water.
+    The half behind him is painted before the body, the half in front after it."""
+    if i not in SPIN_ARC:
+        return
+    a0, a1 = SPIN_ARC[i]
+    step = -3 if a1 < a0 else 3
+    # the swish at belt height, a short bright arc trailing the pole, and the ring of spray on the floor
+    for ring, (cy, rx, ry) in enumerate(((Y + 43, 52, 13), (Y + 64, 60, 24))):
+        for n, a in enumerate(range(a0, a1, step)):
+            sy = sin(radians(a))
+            if (sy < 0) != behind:
+                continue
+            x = X + 4 + rx * cos(radians(a))
+            y = cy + ry * sy
+            if ring == 0:
+                if n % 4 != 3:
+                    dot(LINEN[3] if n % 2 else W[7], x, y)
+                    dot(W[6], x, y + 1)
+                continue
+            if n % 3 == 2:
+                continue
+            dot(W[7] if n % 2 else W[6], x, y)
+            dot(W[5], x, y + 1)
+            if n % 5 == 0:
+                dot(W[6], x + (n % 3) - 1, y - 3 - n % 4)
+                dot(W[7], x + 1, y - 5 - n % 3)
+
+
 def lk_figure(row, i):
-    """Main body for the idle, walk, thrust and net rows. Returns nothing, draws on im."""
+    """Main body for the idle, walk, thrust and net rows. Returns nothing, draws on im.
+    With LK["broken"] on, rows 6 and 7 are the spin instead of the net throw."""
     global im, d
     kind = row % 3 if row < 6 else (3 if row == 6 else 4)
     rear = row in (3, 4, 5, 7)
+    spin = LK["broken"] and row in (6, 7)
+    if spin:
+        kind = 5
+        rear = (row == 7) != SPIN_REAR[i]
     ph = i * pi / 4
     step = sin(ph) if kind == 1 else 0
     thr = kind == 2
     net = kind in (3, 4)
-    lean = [0, -3, -2, 3, 6, 5, 3, 1][i] if thr else [0, -2, -3, -1, 4, 6, 3, 1][i] if net else (3 if kind == 1 else 0)
-    bob = round(3 * cos(ph * 2)) if kind == 1 else [0, 2, -2, -1, 3, 4, 2, 1][i] if (thr or net) else round(sin(ph))
+    lean = SPIN_LEAN[i] if spin else [0, -3, -2, 3, 6, 5, 3, 1][i] if thr else [0, -2, -3, -1, 4, 6, 3, 1][i] if net else (3 if kind == 1 else 0)
+    bob = SPIN_BOB[i] if spin else round(3 * cos(ph * 2)) if kind == 1 else [0, 2, -2, -1, 3, 4, 2, 1][i] if (thr or net) else round(sin(ph))
+    lean += LK["dx"]
+    bob += LK["dy"]
     X, Y = 72 + lean, 42 + bob
+    if spin:
+        spin_smear(X, Y, i, True)
     # --- cape behind, short and plum
     h = 36 + round(3 * cos(ph)) - (12 if kind == 1 else 0) + (6 if rear else 0)
     tail = -40 + round(3 * sin(ph)) - (12 if kind == 1 else 0)
     cape = [(X - 4, Y + 22), (X - 20, Y + 24), (X + tail * 0.4, Y + h * 0.8), (X + tail * 0.6, Y + h + 4), (X - 8, Y + h - 2), (X + 6, Y + h + 5), (X + 18, Y + h - 4), (X + 22, Y + 24)]
     if not rear or True:
-        part(cape, PLUM, tex=0.1, seed=81)
+        part(cape, WETPLUM if LK["broken"] else PLUM, tex=0.1, seed=81)
     # --- legs: greaves and square toes, one behind the other
     for s in (-1, 1):
         stride = s * step
         dx = round(11 * stride)
         lift = round(max(0, -s * cos(ph)) * 8) if kind == 1 else 0
-        fx, fy = 72 + s * 8 + dx, 110 - (3 if rear else 0) - s * 2 - lift
+        fx, fy = 72 + s * (8 + (5 if spin and i >= 1 else 0)) + dx, 110 - (3 if rear else 0) - s * 2 - lift
         hxx, hyy = X + s * 7, Y + 44
         part(seg(hxx, hyy, fx, fy - 12, 12, 11), TARB, tex=0.08, seed=91)
         part([(fx - 7, fy - 17), (fx + 6, fy - 17), (fx + 6, fy - 5), (fx + 12, fy - 3), (fx + 12, fy + 1), (fx - 7, fy + 1)], BOOT)
@@ -2869,6 +3032,8 @@ def lk_figure(row, i):
             dot(BRONZE[3], X + x_, Y + 25)
             dot(BRONZE[3], X + x_, Y + 41)
         line(BRONZE[2], 1, (X - 16, Y + 23), (X + 16, Y + 23))
+        if LK["broken"]:
+            scorch(X, Y)
     else:
         line(BRONZE[0], 1, (X, Y + 23), (X, Y + 43))
         part([(X - 14, Y + 28), (X + 14, Y + 28), (X + 15, Y + 40), (X - 15, Y + 40)], TARB, tex=0.2, seed=105)
@@ -2892,7 +3057,7 @@ def lk_figure(row, i):
         part([(hx_ - 9, hy_ + 11), (hx_ + 9, hy_ + 11), (hx_ + 10, hy_ + 17), (hx_ - 10, hy_ + 17)], TARB, tex=0.15, seed=122)
     else:
         lk_face(hx_, hy_ + 4)
-    lk_kettle_hat(hx_, hy_ - 5, back=rear)
+    lk_kettle_hat(hx_, hy_ - 5, back=rear, broken=LK["broken"])
     # --- arms and gear
     if kind in (3, 4):
         sh = (X + 19, Y + 25)
@@ -2902,6 +3067,8 @@ def lk_figure(row, i):
         sh = (X + 20, Y + 27)
         if thr:
             hnd = [(X + 22, Y + 43), (X + 14, Y + 38), (X + 12, Y + 34), (X + 22, Y + 40), (X + 22, Y + 45), (X + 24, Y + 47), (X + 23, Y + 47), (X + 22, Y + 46)][i]
+        elif spin:
+            hnd = (X + SPIN_HAND[i][0], Y + SPIN_HAND[i][1])
         else:
             hnd = (X + 22 + round(step * 2), Y + 43)
     elbow = ((sh[0] + hnd[0]) / 2 + 3, (sh[1] + hnd[1]) / 2 + 3)
@@ -2912,6 +3079,8 @@ def lk_figure(row, i):
         sluice_shield(X - 38, Y + 52, 0 if not thr else [0, 2, 3, 2, -1, -2, -2, 0][i], wob)
         # shield arm behind the plank, shown as a fist at the edge and the vambrace above
         part(seg(X - 22, Y + 28, X - 28, Y + 40, 11, 10), BRONZE, tex=0.06, seed=131)
+    elif LK["broken"]:
+        back_stub(X, Y)
     else:
         # strapped across the back, a grey disc of planks
         part([(X - 20, Y + 24), (X + 18, Y + 20), (X + 20, Y + 56), (X - 18, Y + 60)], WOOD, tex=0.12, seed=141)
@@ -2934,6 +3103,8 @@ def lk_figure(row, i):
     elif kind == 1:
         ang = -68 + step * 6 - (22 if rear else 0)
         hook_pole_lk(hnd[0], hnd[1], ang, reach=50)
+    elif kind == 5:
+        hook_pole_lk(hnd[0], hnd[1], SPIN_POLE[i][0], reach=SPIN_POLE[i][1], back=14)
     elif kind == 2:
         ang = [-72, -112, -128, -78, -2, 18, 14, -14][i] - (14 if rear else 0)
         hook_pole_lk(hnd[0], hnd[1], ang, reach=50 if i < 3 else 22 if i in (3, 7) else 10, back=22 if i < 3 else 36)
@@ -2962,6 +3133,10 @@ def lk_figure(row, i):
     keys_ring(X + 12, Y + 49, ph + 1)
     # steel pip: a lit rivet on the near pauldron
     dot(BRONZE[3], X + 13, Y + 20)
+    if LK["broken"]:
+        drips(X, Y, i)
+    if spin:
+        spin_smear(X, Y, i, False)
     return im
 
 
@@ -3039,6 +3214,116 @@ def make_lockkeeper():
     im = sheet
     d = ImageDraw.Draw(im)
     return save("lockkeeper", sheet)
+
+
+# --------------------------------------------- the Lockkeeper, phase 3 (shield broken)
+BREAK_DX = [0, -2, 5, 7, 5, 3, 1, 0]  # recoil of the body in the shield-break row
+BREAK_DY = [0, 0, -1, -2, 0, 1, 0, 0]
+# (dx, dy from the shield centre, angle) of the two big pieces, frames 2 to 6
+PIECE_A = {2: (-9, -13, -28), 3: (-17, -28, -62), 4: (-21, -34, -98), 5: (-24, -16, -135), 6: (-26, 28, -172)}
+PIECE_B = {2: (-3, -1, 12), 3: (-12, -12, 38), 4: (-19, -16, 72), 5: (-24, 4, 104), 6: (-21, 33, 90)}
+
+
+def lk_piece(cx, cy, ang, big):
+    """A broken-off piece of the paddle, turning in the air. The big one still has the iron band,
+    the lifting slot and the rusted ring; both show fresh pale wood where they split."""
+    a = radians(ang)
+
+    def at(u, v):
+        x, y = rot(u, v, a)
+        return cx + x, cy + y
+
+    if big:
+        pts = [at(-7, -12), at(-2, -13), at(1, -9), at(7, -12), at(8, 13), at(-7, 12)]
+    else:
+        pts = [at(-3, -10), at(0, -11), at(3, -9), at(3, 10), at(-3, 10)]
+    part(pts, WOOD, tex=0.12, seed=53 + big)
+    line(FRESH[2], 1, pts[0], pts[1], pts[2], *([pts[3]] if big else []))
+    if big:
+        line(K, 4, at(-7, 5), at(8, 6))
+        line(IRONR[3], 2, at(-7, 5), at(8, 6))
+        part([at(-4, -6), at(4, -6), at(4, -3), at(-4, -3)], ["0b0a12"] * 4, rim=False)
+        oval(RUST[2], *at(0, 1), 2, 2)
+        dot(RUST[3], *at(-1, 0))
+    else:
+        line(WOOD[0], 1, at(0, -8), at(0, 9))
+        dot(FRESH[3], *at(-2, 10))
+
+
+def lk_break(i):
+    """One-shot, 8 frames: the blow lands on the paddle, it cracks, bursts, the pieces fly off
+    and drop in the water while he reels. From frame 2 on the stub is on his arm, so the row
+    hands over to the phase 3 idle."""
+    global im, d
+    LK["broken"] = i >= 2
+    LK["dx"], LK["dy"] = BREAK_DX[i], BREAK_DY[i]
+    begin(LKW, LKH, 1400 + i)
+    lk_figure(0, 1 if i < 2 else 0)
+    X, Y = 72 + LK["dx"], 42 + LK["dy"] + (round(sin(pi / 4)) if i < 2 else 0)
+    sx, sy = X - 28, Y + 34  # centre of the paddle
+    LK["broken"], LK["dx"], LK["dy"] = False, 0, 0
+    if i == 0:
+        # the blow: a white star on the planks
+        for a_ in range(0, 360, 45):
+            ln = 9 if a_ % 90 == 0 else 6
+            line(LAMP[4], 1, (sx, sy - 4), (sx + ln * cos(radians(a_)), sy - 4 + ln * sin(radians(a_)) * 0.8))
+        oval(LAMP[4], sx, sy - 4, 2, 2)
+        dot("ffffff", sx, sy - 4)
+    if i == 1:
+        # the crack runs the height of the paddle, the top leaf has lifted
+        zz = [(sx - 2, sy - 22), (sx + 1, sy - 15), (sx - 3, sy - 8), (sx + 2, sy - 1), (sx - 2, sy + 7), (sx + 1, sy + 14), (sx - 1, sy + 20)]
+        line(K, 3, *zz)
+        line(FRESH[2], 1, *[(x - 1, y) for x, y in zz])
+        for k, (cx_, cy_) in enumerate(((sx - 14, sy - 12), (sx - 17, sy - 2), (sx - 12, sy + 8), (sx + 8, sy - 20), (sx - 19, sy - 20))):
+            dot(FRESH[2 + k % 2], cx_, cy_)
+            dot(WOOD[3], cx_ + 1, cy_ + 1)
+        for a_ in range(0, 360, 90):
+            line(LAMP[3], 1, (sx - 1, sy - 3), (sx - 1 + 5 * cos(radians(a_)), sy - 3 + 4 * sin(radians(a_))))
+    if 2 <= i <= 6:
+        for k, (name, tab, big) in enumerate((("A", PIECE_A, True), ("B", PIECE_B, False))):
+            dx_, dy_, an_ = tab[i]
+            lk_piece(sx + dx_, sy + dy_, an_, big)
+        for k in range(7 - i):
+            fx_ = sx - 6 - k * 3 - i * 2 + (k * 7) % 5
+            fy_ = sy - 8 - k * 4 + i * 5 + (k * 5) % 7
+            dot(FRESH[2 + k % 2], fx_, fy_)
+            dot(WOOD[3], fx_ + 1, fy_)
+    if i >= 6:
+        # the pieces meet the flooded floor
+        gx, gy = sx - 25, 113
+        t = i - 6
+        for rr in range(2 + t * 3, 3 + t * 5 + 6, 4):
+            for a_ in range(0, 360, 14):
+                if (a_ // 14 + rr) % 3 == 0:
+                    continue
+                dot(W[6] if rr < 8 else W[5], gx + rr * 1.9 * cos(radians(a_)), gy + rr * 0.8 * sin(radians(a_)))
+        for k in range(8 - t * 3):
+            ang_ = radians(200 + k * 17)
+            hh = (3 + k % 3) * (2 - t * 0.7)
+            dot(W[7], gx + 6 * cos(ang_) * (1 + t), gy - hh * 2 - 2 + t * 4 * (k % 2))
+    return im
+
+
+def lk_broken_frame(row, i):
+    if row == 8:
+        return lk_break(i)
+    LK["broken"] = True
+    begin(LKW, LKH, 1500 + row * 8 + i)
+    out = lk_figure(row, i)
+    LK["broken"] = False
+    return out
+
+
+def make_lockkeeper_broken():
+    """lockkeeper_broken.png: rows 0-5 as lockkeeper.png, 6-7 the spin, 8 the shield breaking."""
+    sheet = Image.new("RGBA", (1152, 144 * LK_ROWS))
+    for row in range(LK_ROWS):
+        for i in range(8):
+            sheet.alpha_composite(lk_broken_frame(row, i), (144 * i, 144 * row))
+    global im, d
+    im = sheet
+    d = ImageDraw.Draw(im)
+    return save("lockkeeper_broken", sheet)
 
 
 # ====================================================================== fx
@@ -5104,6 +5389,7 @@ def main():
     make_ship()
     make_ilse()
     make_lockkeeper()
+    make_lockkeeper_broken()
     for name, sheet in make_loyalists().items():
         save(name, sheet)
     make_fx_net()
