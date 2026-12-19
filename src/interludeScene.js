@@ -15,12 +15,16 @@ import {
 
 const TAU = Math.PI * 2
 
+const STREET_STRIPS = ['interlude_street', 'interlude_street_b', 'interlude_street_c']
+
 export const INTERLUDE_OPTIONAL_FILES = [
   'interlude_odile',
   'interlude_cart',
   'interlude_patrol',
   'interlude_kitchen',
   'interlude_street',
+  'interlude_street_b',
+  'interlude_street_c',
   'interlude_night_cottage',
   'interlude_night_bakehouse',
   'interlude_night_tavern',
@@ -596,8 +600,10 @@ export function createInterludeRenderer(imgs) {
       const ax = alley.startX
       if (ax + 1720 < left - 120 || ax > left + w + 120) continue
 
-      if (imgs.interlude_street) {
-        c.drawImage(imgs.interlude_street, ax, -220, 1020, 320)
+      // Alley 1 keeps the chalked bakehouse; alleys 2 and 3 have their own fronts.
+      const strip = imgs[STREET_STRIPS[i]] ?? imgs.interlude_street
+      if (strip) {
+        c.drawImage(strip, ax, -220, 1020, 320)
       } else {
         const houses = [
           ['cottage', 65, -242, 180, 214, false],

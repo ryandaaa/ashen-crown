@@ -231,3 +231,60 @@ test('dialogue matches docs and never mentions twelve, deal, or king', () => {
   assert.ok(!/\bdeal\b/.test(flat))
   assert.ok(!/\bking\b/.test(flat))
 })
+
+// The street strip of each alley, seen through a recording canvas context.
+function recordingContext(calls, canvas) {
+  const gradient = { addColorStop() {} }
+  return new Proxy(
+    { canvas },
+    {
+      get(target, key) {
+        if (key in target) return target[key]
+        if (key === 'drawImage') return (...args) => calls.push(args)
+        if (key === 'createLinearGradient' || key === 'createRadialGradient') return () => gradient
+        return () => {}
+      },
+      set(target, key, value) {
+        target[key] = value
+        return true
+      },
+    },
+  )
+}
+
+test('each alley draws its own street strip, and falls back to the first one', async () => {
+  const { createInterludeRenderer } = await import('../src/interludeScene.js')
+  const strips = {
+    interlude_street: { width: 1020, height: 320, name: 'a' },
+    interlude_street_b: { width: 1020, height: 320, name: 'b' },
+    interlude_street_c: { width: 1020, height: 320, name: 'c' },
+  }
+  const hadDocument = 'document' in globalThis
+  globalThis.document = {
+    createElement: () => {
+      const canvas = { width: 0, height: 0 }
+      canvas.getContext = () => recordingContext([], canvas)
+      return canvas
+    },
+  }
+  try {
+    const drawn = (imgs, alley) => {
+      const calls = []
+      const game = new InterludeGame('streets')
+      game.patrols = []
+      game.player.x = ALLEYS[alley].startX + 330
+      createInterludeRenderer(imgs)(recordingContext(calls, { width: 940, height: 587 }), game, 0.016, true)
+      return calls.filter((a) => a[0]?.name && a[3] === 1020 && a[4] === 320).map((a) => [a[0].name, a[1], a[2]])
+    }
+    // The view around one alley can also reach its neighbour's strip, so read the strip that starts there.
+    const stripAt = (imgs, alley) => drawn(imgs, alley).find(([, x]) => x === ALLEYS[alley].startX)
+    assert.deepEqual(stripAt(strips, 0), ['a', ALLEYS[0].startX, -220])
+    assert.deepEqual(stripAt(strips, 1), ['b', ALLEYS[1].startX, -220])
+    assert.deepEqual(stripAt(strips, 2), ['c', ALLEYS[2].startX, -220])
+    const onlyA = { interlude_street: strips.interlude_street }
+    assert.equal(stripAt(onlyA, 1)[0], 'a')
+    assert.equal(stripAt(onlyA, 2)[0], 'a')
+  } finally {
+    if (!hadDocument) delete globalThis.document
+  }
+})
