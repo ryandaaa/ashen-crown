@@ -39,7 +39,7 @@ Choices made here, each tied to this place:
 
 | File | Size | Layout | Use | Status |
 | --- | --- | --- | --- | --- |
-| `ironhold_causeway.png` | 512x96 | 8 x 3 tiles of 64x32 | Row 0: cobbles `0-3`, large slabs `4-5`, wet cobbles `6`, cracked cobbles `7`. Row 1: wet sand `0-3`, sand with weed `4`, sand with shells `5`, mud `6-7`. Row 2: cobble-to-sand edges `0` NE, `1` SE, `2` SW, `3` NW (the sand strip lies along that diamond edge), then sand corners `4` top, `5` right, `6` bottom, `7` left vertex. Causeway body is rows 0 and 1, edges blend the road into the beach. | rendered, zoom checked |
+| `ironhold_causeway.png` | 512x128 | 8 x 4 tiles of 64x32 | Row 0: cobbles `0-3`, large slabs `4-5`, wet cobbles `6`, cracked cobbles `7`. Row 1: wet sand `0-3`, sand with weed `4`, sand with shells `5`, mud `6-7`. Row 2: cobble-to-sand edges `0` NE, `1` SE, `2` SW, `3` NW (the sand strip lies along that diamond edge), then sand corners `4` top, `5` right, `6` bottom, `7` left vertex. Causeway body is rows 0 and 1, edges blend the road into the beach. Row 3 (added when the game was wired): timber planks `0-3` for the ferry steps and quay, dark wet slabs `4-7`. | rendered, zoom checked |
 | `ironhold_tide.png` | 256x96 | 4 frames across, 3 levels down, 64x32 each | Translucent water over any ground tile. Row 0 level 1 ankle (alpha about 118, cobbles show through), row 1 level 2 knee (about 168), row 2 level 3 waist (about 214, near opaque, crests only). Frames scroll the ripples by a quarter period, so play `0 1 2 3` at 5 to 6 fps and it loops. Level = chains cut. | rendered, zoom checked |
 | `ironhold_puddle.png` | 672x112 | 6 puddles across, 2 rows, cells 112x56 | Row 0 still, row 1 the same with a rain ring. Ground centre of every cell is (56, 30). Visible sizes in px: 17x9, 12x7, 30x12, 41x17, 56x23, 28x10. The third puddle holds a broken lamp reflection. The decals are translucent and 2:1, so they sit on any ground. Puddle logic (which enemies stand in which puddle) belongs to the game, the art carries no hit area. | rendered, zoom checked |
 
@@ -63,20 +63,7 @@ Chalk on building 3: place `narrative_chalk` by eye on the lit left face beside 
 | File | Size | Anchor | Notes | Status |
 | --- | --- | --- | --- | --- |
 | `ironhold_tower.png` | 144x312 | Bottom centre foot (72, 310), anchor from bottom 2. Footprint centre (72, 285), radius about 50. | Lock tower, square stone shaft, timber hoarding with a windlass drum and a spoked crank wheel on the lit face, slate pyramid roof, open belfry with a bronze bell (the alarm), plum pennant. Door ground point (47, 298). Crank handle (36, 167), wheel centre (47, 155). Bell (72, 80). A chain runs from the drum down the lit corner to the ground. Light point: slit window (47, 221). | rendered, zoom checked |
-| `ironhold_wall.png` | 504x252 | 2 frames of 252x252. Near end ground point (232, 246); the wall runs up-left to (8, 134), 224 wall units long, 120 high plus coping. | The memorial wall, a left face with a shaded return on the right. Heading plate `THE KING'S MARTYRS`, a slate with 13 carved names, a plinth with about 30 candles. Frames `0` and `1` differ only in the candle flames (use 2 to 3 fps). Kael's name `KAEL VEYR` is the only mark in bright off-white paint with a drip, the rest is chisel work. The names are real text in a 3x5 font, sheared with the face, so they are only half readable at 1x. Light points (candle rows): (192, 202), (120, 166), (48, 130). | rendered, zoom checked |
-
-Wall name positions in the cell (centre of each name, for `F · Read the name`). The order and the reading order on screen match the doc: left to right, top to bottom.
-
-| # | Name | Centre | # | Name | Centre |
-| --- | --- | --- | --- | --- | --- |
-| 1 | ODILE BRANNOC | (58, 79) | 8 | HADDA LUSK | (128, 136) |
-| 2 | LORD VARRIC | (126, 113) | 9 | MATHIS ORRIN | (188, 166) |
-| 3 | ILSE KORDO | (192, 146) | 10 | OLD BRASK | (66, 116) |
-| 4 | DANEK OSK | (66, 94) | 11 | LUCAN THEL | (128, 147) |
-| 5 | SABIN RUEL | (128, 125) | 12 | ALED FENN | (194, 180) |
-| 6 | BROTHER ISIDOR | (184, 153) | 13 | KAEL VEYR | (66, 127) |
-| 7 | CORVIN DAAL | (62, 103) | | | |
-
+| `ironhold_wall.png` | 816x324 | 2 frames of 408x324. Anchor: near end ground point (388, 318). | The memorial wall as one long left face that runs up-left along the game's 2:1 diagonal, with a shaded return on the right. Heading plate `THE KING'S MARTYRS`, a slate with the 13 carved names in a single row 28 px apart so each name has its own reading spot, a plinth with about 30 candles. Frames `0` and `1` differ only in the candle flames (2 to 3 fps). `KAEL VEYR` is the only mark in bright off-white paint with a drip. Names are real text in a 3x5 font, sheared with the face, so they are only half readable at 1x. The game places the sprite and the name stand-points from `MEMORIAL_WALL` and `WALL_NAMES` in `src/ironhold.js`. Redrawn for the engine; the first version was a short wall with names in three rows. | rendered, zoom checked in game |
 The plate carries only the names and `THE KING'S MARTYRS`. `THEY HELD THE WEST GATE` and `fell in the south` stay as UI text from the script.
 
 | File | Size | Anchor | Notes | Status |
@@ -89,7 +76,8 @@ The plate carries only the names and `THE KING'S MARTYRS`. `THEY HELD THE WEST G
 
 | File | Size | Layout | Notes | Status |
 | --- | --- | --- | --- | --- |
-| `ironhold_lock.png` | 1620x576 | Row 0: 3 frames of 540x376. Row 1 (y = 376): 4 parts of 160x200. | **Basin, row 0.** Same canvas and same position in all three frames. `0` dry: wet cobbles. `1` knee-deep: water plane 12 px above the floor, drawn over the cobbles. `2` the inner gate half open, water 15 px up and streaking toward the inner gate with foam. Walls are 44 px high with an iron-railed rim. The floor is 288 x 192 ground units with corners (192, 118) top, (480, 262) right, (288, 358) bottom and (0, 214) left. The near walls are low curbs so the floor stays visible. Sea gate (two timber leaves, three chain eyes) in the far-right wall: centre (328, 164), eyes (364, 182), (328, 164), (294, 147). Inner gate in the far-left wall: centre (112, 136). The sprite is a prop: it includes the floor, so draw it before actors. **Platforms, row 1.** `0` level on four chains, `1` struck (blue crawl up the chains), `2` falling (one side let go, spray), `3` sunk (a tilted corner above the water with ripple rings). Deck top centre is (80, 126) in `0` and `1`, (80, 144) in `2`, (80, 182) in `3`. The beam and the chain tops sit at y = 4 to 8. For the phase 2 chain strike, swap `0` to `1` for a moment, then `2`, then `3`. | rendered, zoom checked (basin states at 2x, platforms at 3x) |
+| `ironhold_lock.png` | 2880x680 | 3 x 2 cells of 960x340. Row = entrance gate (`0` closed, `1` open), column = sea gate (`0` closed, `1` half open, `2` open). Shell origin in the game: (480, 84) on the cell. | The sea-lock basin as a **floorless shell**: back walls, rim, gates and the entrance door only. The game paints the floor (cobbles, and water by level) itself, so the shell is drawn over it and actors stand inside. Floor 448 x 448 ground units on the game's 2:1 diamond, walls 44 high with an iron-railed rim, near walls low so the floor stays visible. Sea gate: two timber leaves with three chain eyes in the far-right wall. Entrance: a door in the near-left wall that the game walks through as a ramp (`inBasinApproach`). | rendered, zoom checked in game |
+| `ironhold_platform.png` | 880x250 | 4 cells of 220x250. Ground point (110, 226). Deck elevation while hung: 56. | The hanging platform with its gallows, for the Lockkeeper phase 2. `0` level on four chains, `1` struck (blue crawl up the chains), `2` falling (one side let go, spray), `3` sunk (a tilted corner above the water). The gallows stands on the floor in every frame so the platform never floats. The game lifts the Lockkeeper by `PLATFORM_ELEVATION` while he stands on one. Replaces the platforms that used to be row 1 of `ironhold_lock.png`. | rendered, zoom checked in game |
 | `ironhold_boat.png` | 736x116 | 4 frames of 184x116 | Clinker rowing boat, bow to the lower right, two oars shipped, a lantern on a pole at the stern, a tight ring of ripples painted under the hull. The frames are a bob cycle, play `0 1 2 3` at 3 fps. Hull centre (90, 62 + bob). **Rowing:** put cell point (72, 110) of the `ilse` rowing frames on boat point (88, 66), and draw her above the hull. This was checked in a mock composite and she sits on the thwart. | rendered, zoom checked |
 | `ironhold_ship.png` | 576x176 | 2 frames of 288x176 | The king's ship, far off in the weather: a navy silhouette of a three-master facing left, furled yards, a plum and bronze pennant, a high stern. The hull dissolves into the mist at the waterline by dither. The **three stern lanterns** are at (214, 82), (229, 82), (244, 82); frame `1` breathes the glow. Waterline about y = 132. Use at distance, below the fog. | rendered, zoom checked |
 
@@ -116,9 +104,9 @@ The plate carries only the names and `THE KING'S MARTYRS`. `THEY HELD THE WEST G
 
 ## Notes for the code agents
 
-- Sizes were set by eye against the 144 cell. Nothing was compared with the game at its real zoom, so the scale of buildings, doors and the boat against Kael is untested. The cottage door in `narrative_house` is about 57 px high. The Ironhold doors run from 30 px (ferry house, no arch) to about 55 px (harbour office and tower).
-- The Lockkeeper is drawn at the guard's size and is a little stockier. The engine scales bosses by 1.45 and the warden by 1.18. I would start with about 1.25 for him and look at it.
+- Sizes were set against the 144 cell and then checked in the game at 1280x800 (deviceScaleFactor 2) against Kael. The cottage door in `narrative_house` is about 57 px high. The Ironhold doors run from 30 px (ferry house, no arch) to about 55 px (harbour office and tower).
+- The Lockkeeper is drawn in game at scale 1.2 (the boss scale 1.45 was too big next to Kael).
 - Not drawn, on purpose: a broken-shield variant of the Lockkeeper for phase 3, an inset picture for `F · Look at her hands` (a 96x72 inset like `narrative_patch` would show the short finger properly), a wall frame without Kael's name. Say if you want any of them.
 - Water and fog (the tide, puddles, drizzle and ship) were checked on a flat grey ground only. They have not been seen under the game's lighting and glow pass.
-- `ironhold_lock.png` is large (1620x576, about 190 KB) because the floor is part of it.
-- Regenerating overwrites only the 21 files above. The script is deterministic.
+- `ironhold_lock.png` is 2880x680 because it holds six shell variants.
+- Regenerating overwrites only the 22 files above. The script is deterministic.

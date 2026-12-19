@@ -281,6 +281,7 @@ function execute(action, data) {
       if (action === 'startChains') {
         audio.play('quest')
         notify('Cut the three chains on the sea-lock')
+        save()
       } else if (action === 'readWallName') {
         audio.play('click')
       }
@@ -290,6 +291,7 @@ function execute(action, data) {
       audio.play('bell')
       audio.battle(true)
       notify("Ironhold's alarm is ringing.")
+      save()
       break
     case 'boardBoat':
       dialogueQueue.length = 0

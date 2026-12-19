@@ -193,7 +193,7 @@ def paste(img, x, y):
 
 OWNED = (
     "ironhold_causeway ironhold_buildings ironhold_tide ironhold_puddle ironhold_lock ironhold_tower "
-    "ironhold_chain ironhold_crane ironhold_wall ironhold_notice ironhold_boat ironhold_ship ilse "
+    "ironhold_chain ironhold_crane ironhold_wall ironhold_platform ironhold_notice ironhold_boat ironhold_ship ilse "
     "ilse_portrait lockkeeper netter hookman guard_sergeant fx_net fx_drizzle fx_conduct"
 ).split()
 
@@ -298,6 +298,28 @@ def edge_dist(u, v, side):
     return {"ne": v, "se": 32 - u, "sw": 32 - v, "nw": u}[side]
 
 
+def plank(u, v, seed):
+    """Timber deck, planks 4 units wide running along u, joints every 16 units, staggered."""
+    pv = floor(v / 4)
+    lv = v - 4 * pv
+    off = H(pv, seed) % 16
+    seg = floor((u + off) / 16)
+    if lv < 1:
+        return T[0]
+    if (u + off) % 16 < 1:
+        return T[0]
+    tone = [T[2], T[3], T[3], T[4]][H(pv, seg, seed) % 4]
+    if lv < 2:
+        tone = T[5] if tone != T[2] else T[4]
+    elif lv >= 3:
+        tone = T[1] if tone == T[2] else T[2]
+    if (u + off) % 16 in (2, 13) and 1 < lv < 3:
+        return T[0]
+    if hf(int(u), int(v), seed + 7) < 0.05:
+        return T[1]
+    return tone
+
+
 def make_causeway():
     rows = []
     # row 0, wet cobbles and slabs
@@ -313,6 +335,12 @@ def make_causeway():
     rows.append(
         [lambda u, v, s=s: sand(u, v, s) for s in (41, 42, 43, 44)]
         + [lambda u, v: weed(u, v, 51), lambda u, v: shells(u, v, 52), lambda u, v: mud(u, v, 53), lambda u, v: mud(u, v, 54)]
+    )
+
+    # row 3, timber deck and dark wet slabs (ferry terrace, harbour yard)
+    rows.append(
+        [lambda u, v, s=s: plank(u, v, s) for s in (61, 62, 63, 64)]
+        + [lambda u, v, s=s: cobble(u, v, s, wet=1.0, slab=True) for s in (71, 72, 73, 74)]
     )
 
     def edge(side, seed):
@@ -1092,58 +1120,68 @@ def paint(f, x, z, text, ink, step=4):
 
 
 # ---------------------------------------------------------------- memorial wall
-MWW, MWH, MWO = 252, 252, (232, 246)
+# One long left face, so that the thirteen names stand in a single row and each one has
+# its own spot on the ground in front of it (the game reads a name by standing at it).
 NAMES = [
-    "ODILE BRANNOC", "LORD VARRIC", "ILSE KORDO", "DANEK OSK", "SABIN RUEL", "BROTHER ISIDOR", "CORVIN DAAL",
-    "HADDA LUSK", "MATHIS ORRIN", "OLD BRASK", "LUCAN THEL", "ALED FENN", "KAEL VEYR",
+    ("ODILE", "BRANNOC"), ("LORD", "VARRIC"), ("ILSE", "KORDO"), ("DANEK", "OSK"), ("SABIN", "RUEL"),
+    ("BROTHER", "ISIDOR"), ("CORVIN", "DAAL"), ("HADDA", "LUSK"), ("MATHIS", "ORRIN"), ("OLD", "BRASK"),
+    ("LUCAN", "THEL"), ("ALED", "FENN"), ("KAEL", "VEYR"),
 ]
+MW_PITCH, MW_PAD, MW_H = 28, 8, 120
+MW_LEN = MW_PAD * 2 + MW_PITCH * 13
+MWW, MWH = MW_LEN + 28, MW_LEN // 2 + MW_H + 14
+MWO = (MW_LEN + 8, MW_LEN // 2 + MW_H + 8)  # ground point of the near (right) end
+
+
+def mw_name_x(k):
+    """Wall x of the near edge of name block k. Block 0 is the leftmost on screen."""
+    return MW_PAD + (12 - k) * MW_PITCH
 
 
 def memorial(frame):
-    """The King's Martyrs. One left face, a plinth with candles, a lintel with the heading.
-    frame 0 and 1 differ only in the candle flames."""
+    """The King's Martyrs. Frames 0 and 1 differ only in the candle flames."""
     begin(MWW, MWH, 401)
     o = MWO
     L = Face(o, -1)
-    Wd, Hh = 224, 120
     R = Face(o, 1)
-    # shaded end of the wall, a thin return
+    Wd, Hh = MW_LEN, MW_H
     masonry(R, 12, Hh, False, 402, damp=10)
     masonry(L, Wd, Hh, True, 403, damp=16, weep=False)
     quoins(L, Hh, True, 404, 7)
-    # coping stone along the top, wet and bright on the lit edge
     rect(L, -2, Hh, Wd + 2, 5, S[4])
     rect(L, -2, Hh + 4, Wd + 2, 1, S[6])
     rect(L, -2, Hh, Wd + 2, 1, K)
     rect(R, 0, Hh, 12, 5, SH[3])
-    # heading plate in iron, cut letters
-    rect(L, 20, Hh - 26, 184, 18, K)
-    rect(L, 21, Hh - 25, 182, 16, I[1])
-    rect(L, 21, Hh - 25, 182, 1, I[3])
-    for x in (24, 198):
+    # heading plate in iron with cut letters
+    pw = 184
+    px0 = (Wd - pw) // 2
+    rect(L, px0, Hh - 26, pw, 18, K)
+    rect(L, px0 + 1, Hh - 25, pw - 2, 16, I[1])
+    rect(L, px0 + 1, Hh - 25, pw - 2, 1, I[3])
+    for x in (px0 + 4, px0 + pw - 6):
         for z in (Hh - 12, Hh - 22):
             wdot(L, x, z, I[5])
     title = "THE KING'S MARTYRS"
-    carve(L, 22 + (182 - len(title) * 4) // 2, Hh - 20, title, True, ink=BRZ[3], mono=True)
-    # the slate with thirteen names, three columns, five rows
-    rect(L, 14, 28, 196, 62, K)
-    rect(L, 15, 29, 194, 60, "232a3c")
-    rect(L, 15, 29, 194, 1, S[1])
-    for k, nm in enumerate(NAMES):
-        col, row = k % 3, k // 3
-        x, z = 20 + (2 - col) * 64, 78 - row * 11
-        if nm == "KAEL VEYR":
-            # fresh paint on bare slate: off-white, a little thick, the only bright mark
-            paint(L, x, z, nm, "ece6d2")
-            paint(L, x, z - 1, nm, "9c9684")
-            for xx in range(0, len(nm) * 4):
-                if hf(xx, 77) > 0.9:
-                    wdot(L, x + xx, z - 1, "ece6d2")
-            # a drip under the V
-            for zz in range(1, 5):
-                wdot(L, x + 22, z - zz, "ece6d2")
-        else:
-            carve(L, x, z, nm, True)
+    carve(L, px0 + 1 + (pw - 2 - len(title) * 4) // 2, Hh - 20, title, True, ink=BRZ[3], mono=True)
+    # the slate holding thirteen name blocks of two lines each
+    sx0, sx1 = 4, Wd - 4
+    rect(L, sx0, 26, sx1 - sx0, 66, K)
+    rect(L, sx0 + 1, 27, sx1 - sx0 - 2, 64, "232a3c")
+    rect(L, sx0 + 1, 27, sx1 - sx0 - 2, 1, S[1])
+    for k, (a, b) in enumerate(NAMES):
+        x0 = mw_name_x(k)
+        for line_, z in ((a, 72), (b, 60)):
+            xx = x0 + (MW_PITCH - len(line_) * 4 + 1) // 2
+            if a == "KAEL":
+                paint(L, xx, z, line_, "ece6d2")
+                paint(L, xx, z - 1, line_, "9c9684")
+            else:
+                carve(L, xx, z, line_, True)
+        if a == "KAEL":  # fresh paint on bare slate, a drip under the V
+            for zz in range(1, 6):
+                wdot(L, x0 + MW_PITCH - 8, 59 - zz, "ece6d2")
+        # a little iron pin above each block so the names read as separate plates
+        wdot(L, x0 + MW_PITCH // 2, 80, I[4])
     # plinth ledge with candles
     rect(L, -4, 10, Wd + 6, 8, S[3])
     rect(L, -4, 17, Wd + 6, 1, S[6])
@@ -1151,11 +1189,10 @@ def memorial(frame):
     rect(L, -4, 0, Wd + 6, 10, S[2])
     rect(L, -4, 9, Wd + 6, 1, S[1])
     rr = Random(405)
-    xs = sorted(rr.sample(range(4, Wd - 4), 30))
+    xs = sorted(rr.sample(range(4, Wd - 4), 46))
     for n, x in enumerate(xs):
         hgt = rr.randint(4, 10)
         z = 18
-        # wax running over the stone
         wx, wy = L(x, z)
         if rr.random() < 0.55:
             line(WAX[0], 1, (wx - 1, wy + 1), (wx - 2, wy + 3))
@@ -1168,8 +1205,7 @@ def memorial(frame):
             dot(LAMP[3], wx, fy)
             dot(LAMP[1], wx, fy + 1)
             dot(LAMP[4], wx, fy - 1) if (n + frame) % 2 else None
-    # flowers bound with string on a few ledges
-    for x in (60, 61, 150):
+    for x in (60, 61, 150, 250):
         fx, fy = L(x, 18)
         for k in range(5):
             line(ALG[2], 1, (fx + k - 2, fy), (fx + k - 3, fy - 5 - k % 2))
@@ -1598,10 +1634,16 @@ def make_cranes():
 
 
 # ------------------------------------------------------------------ lock basin
-# One floor diamond, U x V ground units (screen x = u - v, y = (u + v) / 2).
-LU, LV, LD = 288, 192, 44  # basin floor size and wall depth below the quay
-LW, LH = 540, 376
-LX0, LY0 = 192, 74  # screen position of floor corner (0, 0) at floor level, so the quay is LD above
+# A floorless shell. The game draws the cobbled floor and the water (tide tiles) itself, so
+# the wall base can sit under moving water. One floor diamond, U x V ground units
+# (screen x = u - v, y = (u + v) / 2). Walls rise LD px above the floor on the two back sides.
+LU = LV = 448
+LD = 44
+LW, LH = 960, 340
+LX0, LY0 = 480, 40  # screen position of floor corner (0, 0): the top vertex of the diamond is (480, 84)
+ENT_X, ENT_W = 130, 80  # the entrance gate in the NW wall: centre and width, in wall x from the left vertex
+SEA_X, SEA_W = 224, 112  # the sea gate in the NE wall, in wall x from the right vertex
+GATE_H = 34
 
 
 def LP(u, v, z=0):
@@ -1609,214 +1651,216 @@ def LP(u, v, z=0):
     return LX0 + (u - v), LY0 + LD + (u + v) / 2 - z
 
 
-def basin_back_walls(state):
-    """Inner faces of the two back walls (v = 0 and u = 0), and the rim walkway."""
-    # wall along v = 0, its inner face seen from the front. Origin is the (U, 0) end.
-    fb = Face(LP(LU, 0), -1)
-    fl = Face(LP(0, LV), 1)
-    masonry(fb, LU, LD, True, 801, damp=18, course=(8, 12))
-    masonry(fl, LV, LD, False, 802, damp=18, course=(8, 12))
-    return fb, fl
+def erase(f, x0, x1, z0, z1):
+    """Make a wall rectangle transparent (a doorway)."""
+    global im, d
+    mk = Image.new("L", im.size, 0)
+    pts = [f(x0, z0), f(x1, z0), f(x1, z1), f(x0, z1)]
+    ImageDraw.Draw(mk).polygon([(px(x), px(y)) for x, y in pts], 255)
+    mk = mk.filter(ImageFilter.MaxFilter(3)) if False else mk
+    im.paste(Image.new("RGBA", im.size, (0, 0, 0, 0)), mask=mk)
+    for xi in range(px(x0), px(x1)):  # the column fill leaves no stray pixels on the diagonal
+        X = f.o[0] + xi if f.s > 0 else f.o[0] - xi - 1
+        top = floor(f.o[1] - 0.5 * xi - z1)
+        bot = floor(f.o[1] - 0.5 * xi - z0)
+        for y in range(top, bot):
+            if 0 <= X < im.width and 0 <= y < im.height:
+                im.putpixel((X, y), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
 
 
-def gate_leaf(f, x0, w, h, lit, seed, ajar=0):
-    """A massive lock gate leaf: vertical planks, three iron bands, a handrail on top."""
-    rect(f, x0 - 2, -1, w + 4, h + 4, K)
+def leaf(f, x0, w, h, lit, seed):
+    """One lock gate leaf: vertical planks, iron bands, a plank walkway on top."""
+    rect(f, x0 - 1, -1, w + 2, h + 2, K)
     rect(f, x0, 0, w, h, T[0])
-    rr = Random(seed)
     for k in range(w):
         c = (T[3], T[2], T[4], T[3])[k // 3 % 4] if lit else (T[1], T[0], T[2], T[1])[k // 3 % 4]
         if k % 3 == 2:
             c = T[0]
         rect(f, x0 + k, 0, 1, h, c)
-    for z in (6, h // 2, h - 10):
-        rect(f, x0, z, w, 4, I[1])
-        rect(f, x0, z + 3, w, 1, I[4] if lit else I[2])
+    for z in (5, h // 2, h - 8):
+        rect(f, x0, z, w, 3, I[1])
+        rect(f, x0, z + 2, w, 1, I[4] if lit else I[2])
         for x in range(x0 + 2, x0 + w - 1, 7):
             wdot(f, x, z + 1, I[6] if lit else I[4])
-    # wet line near the bottom: algae and dark stain
-    for x in range(x0, x0 + w):
-        for z in range(0, 10):
-            if hf(x, z, seed) > z / 10 * 1.5 + 0.1:
+    for x in range(x0, x0 + w):  # slime and wet dark along the foot
+        for z in range(0, 9):
+            if hf(x, z, seed) > z / 9 * 1.5 + 0.1:
                 wdot(f, x, z, ALG[1] if hf(x, z, seed + 3) > 0.5 else T[0])
-    # walkway plank and rail on top
-    rect(f, x0 - 2, h, w + 4, 3, T[4] if lit else T[2])
-    rect(f, x0 - 2, h + 2, w + 4, 1, T[5] if lit else T[3])
 
 
-def make_lock_state(state):
-    """state 0 dry, 1 knee-deep, 2 inner gate half open with the flood going out."""
-    global im, d
-    begin(LW, LH, 810 + state)
-    fb, fl = basin_back_walls(state)
-    # ----- floor: wet cobbles, drawn on the iso floor as lined planks
-    floor_pts = [LP(0, 0), LP(LU, 0), LP(LU, LV), LP(0, LV)]
-    with Clip(floor_pts):
-        rr = Random(812)
-        for yy in range(LH):
-            for xx in range(LW):
-                X, Y = xx - LX0, yy - (LY0 + LD)
-                u, v = Y + X / 2, Y - X / 2
-                if 0 <= u < LU and 0 <= v < LV:
-                    c = cobble(u * 1.0, v * 1.0, 820, wet=0.8)
-                    im.putpixel((xx, yy), rgb(c))
-        # dry floor: dark silt streaks, a sag of mud at the low end
-        if state == 0:
-            for _ in range(160):
-                u, v = rr.uniform(0, LU), rr.uniform(0, LV)
-                p0, p1 = LP(u, v), LP(u + rr.randint(6, 18), v)
-                line(pick_c(rr, [M[0], M[1], ALG[0]]), 1, p0, p1)
-    # chamber edge line: the dark joint where wall meets floor
-    line(K, 1, LP(0, 0), LP(LU, 0))
-    line(K, 1, LP(0, 0), LP(0, LV))
-    # ----- gates. Outer sea gate set in the v = 0 wall, inner gate in the u = 0 wall.
-    gw = 96
-    gx = LU // 2 - gw // 2 + 8
-    # opening
-    rect(fb, gx - 6, 0, gw + 12, LD - 1, K)
-    rect(fb, gx - 5, 0, gw + 10, LD - 4, S[1])
-    rect(fb, gx - 5, LD - 6, gw + 10, 4, S[4])
-    # two leaves of the sea gate, shut. a gap line down the middle
-    gate_leaf(fb, gx, gw // 2 - 1, LD - 5, True, 830)
-    gate_leaf(fb, gx + gw // 2 + 1, gw // 2 - 1, LD - 5, True, 831)
-    rect(fb, gx + gw // 2 - 1, 0, 2, LD - 5, K)
-    # three chains hold the sea gate shut: iron eyes where they run through the leaves
-    for ex in (gx + 12, gx + gw // 2, gx + gw - 14):
-        e = fb(ex, LD // 2)
-        oval(K, e[0], e[1], 5, 5)
-        oval(I[3], e[0], e[1], 4, 4)
-        oval(I[1], e[0], e[1], 2, 2)
-        dot(I[6], e[0] - 2, e[1] - 2)
-    # inner gate in the harbour wall
-    hw = 64
-    gv = LV // 2 - 16
-    rect(fl, gv - 6, 0, hw + 12, LD - 1, K)
-    rect(fl, gv - 5, 0, hw + 10, LD - 4, S[1] if False else SH[0])
-    rect(fl, gv - 5, LD - 6, hw + 10, 4, SH[3])
-    if state < 2:
-        gate_leaf(fl, gv, hw // 2 - 1, LD - 5, False, 840)
-        gate_leaf(fl, gv + hw // 2 + 1, hw // 2 - 1, LD - 5, False, 841)
-        rect(fl, gv + hw // 2 - 1, 0, 2, LD - 5, K)
+def basin_shell(ent_open, sea_state):
+    """ent_open: 0 closed, 1 open. sea_state: 0 closed, 1 half open, 2 open."""
+    begin(LW, LH, 810)
+    fb = Face(LP(LU, 0), -1)  # NE wall, lit, x runs up-left from the right vertex
+    fl = Face(LP(0, LV), 1)  # NW wall, shaded, x runs up-right from the left vertex
+    masonry(fb, LU, LD, True, 801, damp=18, course=(8, 12))
+    masonry(fl, LV, LD, False, 802, damp=18, course=(8, 12))
+    # doorways
+    e0, e1 = ENT_X - ENT_W // 2, ENT_X + ENT_W // 2
+    s0, s1 = SEA_X - SEA_W // 2, SEA_X + SEA_W // 2
+    erase(fl, e0, e1, 0, GATE_H)
+    erase(fb, s0, s1, 0, GATE_H)
+    # jambs and lintels in dressed stone
+    for f, a, b, lit in ((fl, e0, e1, False), (fb, s0, s1, True)):
+        c, hi = (S[4], S[5]) if lit else (SH[3], SH[4])
+        for xx in (a - 5, b):
+            rect(f, xx, 0, 5, LD, S[1] if lit else SH[0])
+            rect(f, xx + (0 if xx == b else 1), 0, 4, LD, c)
+        rect(f, a - 5, GATE_H, b - a + 10, LD - GATE_H, S[1] if lit else SH[0])
+        rect(f, a - 5, GATE_H + 1, b - a + 10, LD - GATE_H - 1, c)
+        rect(f, a - 5, LD - 2, b - a + 10, 1, hi)
+        rect(f, a - 5, GATE_H, b - a + 10, 1, S[0])
+    # what shows through the doorways
+    def sea_fill(f, a, b):
+        for z in range(GATE_H):
+            c = W[1] if z < 10 else W[2] if z < 22 else W[3]
+            rect(f, a, z, b - a, 1, c)
+        for x in range(a + 2, b - 2, 5):
+            wdot(f, x, 3 + (x * 7) % 12, W[5])
+            wdot(f, x + 1, 3 + (x * 7) % 12, W[6])
+        rect(f, a, GATE_H - 4, b - a, 1, W[0])
+
+    # entrance gate, in the harbour wall: closed leaves, or open and swung flat against the wall
+    wl = ENT_W // 2 - 1
+    if ent_open:
+        leaf(fl, e0 - 24, 22, GATE_H + 3, False, 840)
+        leaf(fl, e1 + 3, 22, GATE_H + 3, False, 841)
     else:
-        # half open: one leaf swung back flat against the wall, the other swung in on the water
-        gate_leaf(fl, gv + hw // 2 + 1, hw // 2 - 1, LD - 5, False, 841)
-        rect(fl, gv, 0, hw // 2, LD - 5, "0b0a12")
-        rect(fl, gv, 0, hw // 2, 14, W[0])
-        # the open leaf seen at an angle, a thin sliver on the wall plane
-        a0, a1 = fl(gv + hw // 2, 0), fl(gv + hw // 2, LD - 5)
-        b0, b1 = (a0[0] + 18, a0[1] + 12), (a1[0] + 18, a1[1] + 12)
-        poly(K, a0, a1, b1, b0)
-        poly(T[1], (a0[0] + 1, a0[1]), (a1[0] + 1, a1[1] + 1), (b1[0] - 1, b1[1]), (b0[0] - 1, b0[1]))
-        for k in range(3, 18, 4):
-            line(T[0], 1, (a0[0] + k, a0[1] + k * 0.66), (a1[0] + k, a1[1] + k * 0.66))
-    # ----- rim walkway: a stone lip along the back walls with a rail
-    for f, w, lit in ((fb, LU, True), (fl, LV, False)):
-        rect(f, -6, LD, w + 12, 7, S[3] if lit else SH[2])
-        rect(f, -6, LD + 6, w + 12, 1, S[6] if lit else SH[4])
-        rect(f, -6, LD, w + 12, 1, K)
-        for x in range(2, w, 16):
-            rect(f, x, LD + 7, 3, 12, I[1] if lit else I[0])
-            rect(f, x, LD + 7, 1, 12, I[4] if lit else I[2])
-        rect(f, 2, LD + 15, w - 2, 1, I[2] if lit else I[1])
-        rect(f, 2, LD + 16, w - 2, 1, I[4] if lit else I[2])
-    # ----- water
-    if state >= 1:
-        lvl = 12 if state == 1 else 15
-        poly_w = [LP(0, 0, lvl), LP(LU, 0, lvl), LP(LU, LV, lvl), LP(0, LV, lvl)]
-        water = Image.new("RGBA", (LW, LH))
-        wd = ImageDraw.Draw(water)
-        wd.polygon([(px(x), px(y)) for x, y in poly_w], fill=rgb(W[3], 190))
-        for yy in range(LH):
-            for xx in range(LW):
-                if water.getpixel((xx, yy))[3] == 0:
-                    continue
-                X, Y = xx - LX0, yy - (LY0 + LD - lvl)
-                u, v = Y + X / 2, Y - X / 2
-                n = vn(u % 64, v % 64, 64, 850 + state, 8)
-                m_ = vn((u + 3) % 64, v % 64, 64, 860, 4)
-                band = sin(2 * pi * (u / 32 + n * 0.8)) * 0.5 + 0.5
-                t = 0.5 * n + 0.3 * band + 0.2 * m_
-                if state == 2:  # the current flows toward the inner gate: streaks along u
-                    band = sin(2 * pi * (v / 16 + n * 0.6)) * 0.5 + 0.5
-                    t = 0.45 * n + 0.45 * band + 0.1 * m_
-                c, a = W[3], 188
-                if t < 0.36:
-                    c, a = W[2], 205
-                elif t > 0.74:
-                    c, a = W[5], 200
-                if band > 0.975 and hf(int(u), int(v), 7) > 0.55:
-                    c, a = W[6], 215
-                water.putpixel((xx, yy), rgb(c, a))
-        im = Image.alpha_composite(im, water)
-        d = ImageDraw.Draw(im)
-        # wet line on the walls: the water's edge on the back walls, a bright thin rim
-        line(W[6], 1, LP(0, 0, lvl), LP(LU, 0, lvl))
-        line(W[6], 1, LP(0, 0, lvl), LP(0, LV, lvl))
-        # drips of darker, wetter stone above the water line
-        for k in range(1, LU, 5):
-            if hf(k, 3, 9) > 0.4:
-                p0 = LP(k, 0, lvl + 1)
-                line(W[1], 1, p0, (p0[0], p0[1] - r(2, 4)))
-        # foam against the inner gate and along the near edges in state 2
-        if state == 2:
-            for _ in range(130):
-                u, v = r(8, 80), r(LV // 2 - 30, LV // 2 + 34)
-                p = LP(u, v, lvl)
-                dot(W[7] if r(0, 2) else W[6], p[0] + r(-1, 1), p[1])
-            for k in range(9):
-                u = 10 + k * 14
-                a_ = LP(u, LV // 2 - 20 + (k % 3) * 20, lvl)
-                line(W[6], 1, a_, (a_[0] - 5 - k % 3, a_[1] + 1 + 0 * k))
-    # front lip of the basin: the near walls are low curbs so the floor stays visible
-    for (p0, p1, lit) in ((LP(0, LV, 0), LP(LU, LV, 0), True), (LP(LU, 0, 0), LP(LU, LV, 0), False)):
-        n = int(abs(p1[0] - p0[0]))
-        for i in range(n + 1):
-            t = i / max(1, n)
-            x, y = p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t
-            for z in range(0, 14):
-                c = (S[5] if z == 13 else S[3] if z > 4 else S[2]) if lit else (SH[4] if z == 13 else SH[2] if z > 4 else SH[1])
-                put(px(x), px(y) - z - LD * 0, c)
-            put(px(x), px(y) + 1, K)
-            put(px(x), px(y) - 14, K)
+        leaf(fl, e0, wl, GATE_H, False, 840)
+        leaf(fl, e0 + wl + 2, wl, GATE_H, False, 841)
+        rect(fl, e0 + wl, 0, 2, GATE_H, K)
+    # the sea gate in the NE wall: sea beyond when open, three chain eyes when shut
+    sw = SEA_W // 2 - 1
+    if sea_state == 0:
+        leaf(fb, s0, sw, GATE_H, True, 830)
+        leaf(fb, s0 + sw + 2, sw, GATE_H, True, 831)
+        rect(fb, s0 + sw, 0, 2, GATE_H, K)
+        for ex in (s0 + 12, s0 + SEA_W // 2, s1 - 13):
+            e = fb(ex, 17)
+            oval(K, e[0], e[1], 5, 5)
+            oval(I[3], e[0], e[1], 4, 4)
+            oval(I[1], e[0], e[1], 2, 2)
+            dot(I[6], e[0] - 2, e[1] - 2)
+    elif sea_state == 1:
+        sea_fill(fb, s0, s0 + sw + 1)  # the left half, flowing out
+        leaf(fb, s0 + sw + 2, sw, GATE_H, True, 831)
+        leaf(fb, s0 - 24, 22, GATE_H + 3, True, 830)
+    else:
+        sea_fill(fb, s0, s1)
+        leaf(fb, s0 - 24, 22, GATE_H + 3, True, 830)
+        leaf(fb, s1 + 3, 22, GATE_H + 3, True, 831)
+    # rim: the stone top of each wall with its iron railing on the basin side
+    t = 14
+    for f, ln, lit, dxy in ((fb, LU, True, (t, -t / 2)), (fl, LV, False, (-t, -t / 2))):
+        a, b = f(0, LD), f(ln, LD)
+        poly(S[1] if lit else SH[0], a, b, (b[0] + dxy[0], b[1] + dxy[1]), (a[0] + dxy[0], a[1] + dxy[1]))
+        a2, b2 = (a[0] + dxy[0] * 0.15, a[1] + dxy[1] * 0.15), (b[0] + dxy[0] * 0.15, b[1] + dxy[1] * 0.15)
+        poly(S[5] if lit else SH[4], a, b, (b[0] + dxy[0] * 0.55, b[1] + dxy[1] * 0.55), (a[0] + dxy[0] * 0.55, a[1] + dxy[1] * 0.55))
+        line(S[6] if lit else SH[4], 1, a, b)
+        line(K, 1, (a[0] + dxy[0], a[1] + dxy[1]), (b[0] + dxy[0], b[1] + dxy[1]))
+        for x in range(2, ln, 16):
+            p0 = f(x, LD)
+            box(I[1] if lit else I[0], p0[0], p0[1] - 13, p0[0] + 2, p0[1])
+            dot(I[4], p0[0], p0[1] - 13)
+        line(I[2] if lit else I[1], 1, f(2, LD + 13), f(ln - 2, LD + 13))
+        line(I[4] if lit else I[2], 1, f(2, LD + 12), f(ln - 2, LD + 12))
+    # where the two walls meet at the top vertex: a corner pier
+    tv = LP(0, 0, LD)
+    poly(K, (tv[0] - 7, tv[1] + 4), (tv[0], tv[1] - 4), (tv[0] + 7, tv[1] + 4), (tv[0], tv[1] + 11))
+    poly(S[4], (tv[0] - 6, tv[1] + 4), (tv[0], tv[1] - 3), (tv[0], tv[1] + 10))
+    poly(SH[3], (tv[0], tv[1] - 3), (tv[0] + 6, tv[1] + 4), (tv[0], tv[1] + 10))
     return im
 
 
-PLW, PLH = 160, 200  # platform part cells, under the three basin frames
+def make_lock():
+    """Six floorless shells in two rows of three. Row = entrance gate (0 closed, 1 open),
+    column = sea gate (0 closed, 1 half open, 2 open)."""
+    global im, d
+    sheet = Image.new("RGBA", (LW * 3, LH * 2))
+    for ent in range(2):
+        for sea in range(3):
+            sheet.alpha_composite(basin_shell(ent, sea), (sea * LW, ent * LH))
+    im = sheet
+    d = ImageDraw.Draw(im)
+    return save("ironhold_lock", sheet)
 
 
-def platform(frame):
-    """Hanging platform. 0 level on four chains, 1 struck (chains charged, blue crawl),
-    2 falling (one side let go, tilted, chains whipping), 3 sunk (a tilted corner above the water)."""
+# ---------------------------------------------------------------- platforms
+PLW, PLH = 220, 250  # one hanging platform and its gallows, ground point (110, 226)
+PLG = (110, 226)
+PL_ELEV = 56  # deck height above the floor while hung
+PL_POST = 176  # post height
+
+
+def platform_cell(frame):
+    """Hanging platform under a timber gallows that stands on the floor beside it, so nothing floats.
+    0 level on four chains, 1 struck (blue crawl on the chains), 2 falling (one side let go),
+    3 sunk (a tilted corner above the water). The gallows stays in every frame."""
     global im, d
     begin(PLW, PLH, 900 + frame)
-    cx, cy, hw, hh, th = 80, 126, 38, 19, 9
-    tilt = [0, 0, 11, 17][frame]
-    drop = [0, 0, 18, 56][frame]
-    cy += drop
+    gx, gy = PLG
+    pa = (gx - 64, gy - 32)  # far post (up-left)
+    pb = (gx + 64, gy + 32)  # near post (down-right)
+    bt = lambda p: (p[0], p[1] - PL_POST)
+
+    def beam_y(x):
+        return bt(pa)[1] + (x - pa[0]) * 0.5
+
+    # soft shadow on the floor under the deck
+    if frame < 3:
+        for yy in range(gy - 20, gy + 21):
+            for xx in range(gx - 44, gx + 45):
+                e = ((xx - gx) / 44) ** 2 + ((yy - gy) / 20) ** 2
+                if e < 1 and (xx + yy) % 2 == 0 and hf(xx, yy, 5) > 0.15 + e * 0.5:
+                    put(xx, yy, K, 90)
+    # far post, then the deck chains behind, then near post in front
+    def post(p, seed):
+        fl_, fr_ = Face(p, -1), Face(p, 1)
+        timber(fr_, 0, 0, 8, PL_POST, False, seed + 1)
+        timber(fl_, 0, 0, 8, PL_POST, True, seed)
+        for z in (30, 80, 130):
+            rect(fl_, -1, z, 10, 3, I[1])
+            rect(fr_, 0, z, 9, 3, I[0])
+            wdot(fl_, 4, z + 1, I[5])
+        # foot stone
+        poly(S[2], (p[0] - 12, p[1] + 1), (p[0], p[1] - 5), (p[0] + 12, p[1] + 1), (p[0], p[1] + 7))
+        poly(S[4], (p[0] - 11, p[1] + 1), (p[0], p[1] - 4), (p[0], p[1] + 6))
+        poly(SH[3], (p[0], p[1] - 4), (p[0] + 11, p[1] + 1), (p[0], p[1] + 6))
+
+    post(pa, 11)
+    # beam and its straps, slope 1:2 like every iso edge
+    t0, t1 = bt(pa), bt(pb)
+    line(K, 8, (t0[0] - 5, t0[1] - 2), (t1[0] + 5, t1[1] - 2))
+    line(T[3], 6, (t0[0] - 5, t0[1] - 2), (t1[0] + 5, t1[1] - 2))
+    line(T[5], 1, (t0[0] - 5, t0[1] - 5), (t1[0] + 5, t1[1] - 5))
+    line(T[1], 1, (t0[0] - 5, t0[1] + 0), (t1[0] + 5, t1[1] + 0))
+    for x in (t0[0] + 2, t1[0] - 2):
+        line(K, 3, (x, beam_y(x) - 6), (x, beam_y(x) + 4))
+        line(I[3], 1, (x, beam_y(x) - 6), (x, beam_y(x) + 4))
+    # deck: centre, tilt and drop depend on the frame
+    drop = [0, 0, 26, 52][frame]
+    tilt = [0, 0, 12, 18][frame]
+    cx, cy = gx, gy - PL_ELEV + drop
+    hw, hh, th = 38, 19, 9
     W_ = (cx - hw, cy + tilt)
     N_ = (cx, cy - hh + tilt // 2)
     E_ = (cx + hw, cy - tilt)
     S_ = (cx, cy + hh - tilt // 2)
+    down = lambda p, k=th: (p[0], p[1] + k)
+    # chains from deck corners up to the beam
+    def chain_up(p, x_top, slack=0, hot=False):
+        top = (x_top, beam_y(x_top) + 3)
+        heavy_chain([(p[0], p[1] - 2), (p[0] + slack, (p[1] + top[1]) / 2), top], step=6, big=1.0)
 
-    def down(p, k=th):
-        return (p[0], p[1] + k)
-
-    # chains first for the back two corners (they pass behind the deck)
-    anchors = {"N": (N_, (cx - 2, 2)), "E": (E_, (cx + 44, 14))}
-    # overhead beam stub, shown on frames where the platform is still held
-    if frame < 3:
-        line(K, 6, (cx - 56, 4), (cx + 56, 4))
-        line(T[3], 4, (cx - 56, 4), (cx + 56, 4))
-        line(T[5], 1, (cx - 56, 3), (cx + 56, 3))
-        for x in (cx - 52, cx + 52):
-            box(I[1], x - 1, 1, x + 1, 8)
     if frame < 2:
-        for key, (p0, top) in anchors.items():
-            heavy_chain([(p0[0], p0[1] - 2), (p0[0], 8)], step=6, big=1.1)
+        chain_up(N_, cx - 2)
+        chain_up(W_, cx - 38)
+        chain_up(E_, cx + 38)
     elif frame == 2:
-        heavy_chain([(N_[0], N_[1] - 2), (N_[0] + 3, 36), (N_[0] - 6, 8)], step=6, big=1.1)
-        heavy_chain([(E_[0], E_[1] - 2), (E_[0] + 12, 30), (E_[0] + 26, 12)], step=6, big=1.1)
-    # side faces, the lit left and the shaded right
+        chain_up(N_, cx - 2, 4)
+        chain_up(E_, cx + 38, 6)
+    # deck: side faces, top planks
     poly(K, W_, S_, down(S_, th + 1), down(W_, th + 1))
     poly(T[3], (W_[0] + 1, W_[1]), (S_[0], S_[1]), (S_[0], S_[1] + th), (W_[0] + 1, W_[1] + th))
     poly(K, S_, E_, down(E_, th + 1), down(S_, th + 1))
@@ -1825,69 +1869,61 @@ def platform(frame):
         line(T[2], 1, (W_[0] + 1, W_[1] + k), (S_[0], S_[1] + k))
         line(T[0], 1, (S_[0], S_[1] + k), (E_[0] - 1, E_[1] + k))
     line(T[5], 1, (W_[0] + 1, W_[1] + 1), (S_[0], S_[1] + 1))
-    # top: planks running along the NE-SW direction
     poly(K, W_, N_, E_, S_)
     poly(T[4], (W_[0] + 2, W_[1]), (N_[0], N_[1] + 1), (E_[0] - 2, E_[1]), (S_[0], S_[1] - 1))
-    n = 7
-    for i in range(1, n):
-        t = i / n
+    for i in range(1, 7):
+        t = i / 7
         a0 = (W_[0] + (S_[0] - W_[0]) * t, W_[1] + (S_[1] - W_[1]) * t)
         a1 = (N_[0] + (E_[0] - N_[0]) * t, N_[1] + (E_[1] - N_[1]) * t)
         line(T[2] if i % 2 else T[3], 1, a0, a1)
-    for k in range(5):
-        t = r(10, 90) / 100
-        a0 = (W_[0] + (N_[0] - W_[0]) * 0.5 + 6, 0)
     line(T[5], 1, (W_[0] + 2, W_[1]), (N_[0], N_[1] + 1))
     line(T[5], 1, (N_[0], N_[1] + 1), (E_[0] - 2, E_[1]))
-    # corner brackets with ring eyes
     for p in (W_, N_, E_, S_):
         box(I[1], p[0] - 2, p[1] - 1, p[0] + 2, p[1] + 3)
         dot(I[5], p[0] - 2, p[1] - 1)
     if frame < 2:
-        for p in (W_, S_):
-            heavy_chain([(p[0], p[1] - 1), (p[0], 8)], step=6, big=1.1)
+        chain_up(S_, cx + 2)
     elif frame == 2:
-        heavy_chain([(W_[0], W_[1] - 1), (W_[0] + 2, W_[1] - 30)], step=6, big=1.1)
-        heavy_chain([(S_[0], S_[1] - 1), (S_[0] - 6, S_[1] - 20), (S_[0] - 14, S_[1] - 36)], step=6, big=1.1)
+        heavy_chain([(W_[0], W_[1] - 1), (W_[0] + 3, W_[1] - 30)], step=6, big=1.0)
+        heavy_chain([(S_[0], S_[1] - 1), (S_[0] - 6, S_[1] - 20), (S_[0] - 14, S_[1] - 36)], step=6, big=1.0)
     if frame == 1:
-        # lightning crawling up the four chains
-        for p in (W_, N_, E_, S_):
+        for p, xt in ((N_, cx - 2), (W_, cx - 38), (E_, cx + 38), (S_, cx + 2)):
             zx = p[0]
-            for y in range(int(p[1]) - 6, 8, -3):
+            for y in range(int(p[1]) - 6, int(beam_y(xt)) + 4, -3):
                 zx += r(-2, 2)
-                zx = max(p[0] - 3, min(p[0] + 3, zx))
+                zx = max(min(p[0], xt) - 3, min(max(p[0], xt) + 3, zx))
                 dot(ZAP[4], zx, y)
                 dot(ZAP[2], zx + 1, y + 1)
         for _ in range(40):
-            dot(ZAP[3] if r(0, 2) else ZAP[1], r(cx - 44, cx + 44), r(10, int(cy)))
+            dot(ZAP[3] if r(0, 2) else ZAP[1], r(cx - 44, cx + 44), r(int(beam_y(cx)) + 6, int(cy)))
+        # the strike runs on up the posts as well
+        for p in (pa, pb):
+            zx = p[0] + 4
+            for y in range(p[1] - 8, p[1] - PL_POST, -5):
+                zx += r(-1, 1)
+                dot(ZAP[3], zx, y)
     if frame == 2:
-        # spray where the dropped side meets the water: drawn as a few droplets and a ring
         for _ in range(40):
-            dot(W[7] if r(0, 2) else W[6], r(cx - 52, cx + 52), r(int(cy) + 10, int(cy) + 36))
+            dot(W[7] if r(0, 2) else W[6], r(gx - 52, gx + 52), r(gy - 6, gy + 24))
     if frame == 3:
-        # mostly gone: only the high corner of the deck is visible, ringed by a few ripples
-        for k in range(4):
-            oval(W[6], cx - 8, cy + 28 + k, 30 + k * 5, 8 + k * 2) if False else None
-        for rx_, ry_, a_ in ((34, 11, 0), (44, 15, 1)):
+        for rx_, ry_, a_ in ((34, 11, 0), (46, 16, 1)):
             for ang in range(0, 360, 4):
-                x = cx - 8 + rx_ * cos(radians(ang))
-                y = cy + 26 + ry_ * sin(radians(ang))
+                x = gx - 6 + rx_ * cos(radians(ang))
+                y = gy + 6 + ry_ * sin(radians(ang))
                 if (ang // 4 + a_) % 3:
                     dot(W[6], x, y)
+    post(pb, 21)
     return im
 
 
-def make_lock():
+def make_platform():
     global im, d
-    parts = [make_lock_state(s) for s in range(3)]
-    sheet = Image.new("RGBA", (LW * 3, LH + PLH))
-    for i, p in enumerate(parts):
-        sheet.alpha_composite(p, (i * LW, 0))
+    sheet = Image.new("RGBA", (PLW * 4, PLH))
     for k in range(4):
-        sheet.alpha_composite(platform(k), (k * PLW, LH))
+        sheet.alpha_composite(platform_cell(k), (k * PLW, 0))
     im = sheet
     d = ImageDraw.Draw(im)
-    return save("ironhold_lock", sheet)
+    return save("ironhold_platform", sheet)
 
 
 # ---------------------------------------------------------------------- boat
@@ -3142,7 +3178,7 @@ def contact_sheet(path):
     """A 2x contact sheet of every file, laid out as a gallery on a dark slate ground."""
     A = {k: v[0] for k, v in ASSETS.items()}
     ground = (36, 34, 52, 255)
-    W_, H_ = 1900, 2480
+    W_, H_ = 1900, 3300
     sh = Image.new("RGBA", (W_, H_), ground)
 
     def put_(img, x, y, label=None):
@@ -3167,26 +3203,26 @@ def contact_sheet(path):
     put_(A["ironhold_buildings"], 8, y)
     y += 250
     put_(A["ironhold_tower"], 8, y)
-    put_(A["ironhold_wall"].crop((0, 0, 252, 252)), 160, y + 40)
-    put_(A["ironhold_wall"].crop((252, 0, 504, 252)), 420, y + 40)
-    put_(A["ironhold_notice"], 690, y + 60)
-    put_(A["ironhold_chain"], 780, y + 100)
+    put_(A["ironhold_wall"].crop((0, 0, MWW, MWH)), 150, y + 10)
+    put_(A["ironhold_notice"], 590, y + 60)
+    put_(A["ironhold_chain"], 700, y + 100)
     put_(A["ironhold_crane"].crop((0, 0, 404, 300)), 1060, y)
     put_(A["ironhold_crane"].crop((404, 0, 808, 300)), 1470, y)
     y += 330
     lock = A["ironhold_lock"]
-    for k in range(3):
-        sh.alpha_composite(lock.crop((k * 540, 0, k * 540 + 540, LH)), (8 + k * 560, y))
+    sh.alpha_composite(lock.crop((0, 0, LW, LH)), (0, y))
+    sh.alpha_composite(lock.crop((LW, LH, LW * 2, LH * 2)), (950, y))
     y += LH + 5
+    plat = A["ironhold_platform"]
     for k in range(4):
-        sh.alpha_composite(lock.crop((k * 160, LH, k * 160 + 160, LH + PLH)), (8 + k * 165, y))
+        sh.alpha_composite(plat.crop((k * PLW, 0, k * PLW + PLW, PLH)), (8 + k * 225, y))
     boat = A["ironhold_boat"]
     sh.alpha_composite(boat.crop((0, 0, 184, 116)), (690, y + 30))
     sh.alpha_composite(boat.crop((368, 0, 552, 116)), (880, y + 30))
     sh.alpha_composite(A["ironhold_ship"].crop((0, 0, 288, 176)), (1080, y + 10))
     ship2 = A["ironhold_ship"].crop((288, 0, 576, 176))
     sh.alpha_composite(ship2, (1380, y + 10))
-    y += 205
+    y += PLH - 30
     # characters. one cell per pose, idle, walk, action, plus rear and special rows
     il = A["ilse"]
     cells(il, 144, 144, [(0, 0), (4, 0), (2, 1), (6, 1), (0, 2), (3, 2), (5, 2), (0, 3), (3, 4), (4, 5)], 8, y, 4, cols=10)
@@ -3247,6 +3283,7 @@ def main():
     make_chain()
     make_cranes()
     make_lock()
+    make_platform()
     make_boat()
     make_ship()
     make_ilse()

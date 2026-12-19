@@ -203,6 +203,7 @@ function resolveNet(game, e, m, events) {
   const p = game.player
   m.state = 'chase'
   m.cool = NET_RECOVERY
+  e.attack = SWING_TIME // drawing only: the follow-through of the throw
   e.windup = 0
   e.warning = null
   if (isoDist(e.x, e.y, p.x, p.y) > NETTER_RANGE * 1.4 || p.invuln > 0) return
@@ -243,6 +244,7 @@ export function updateLockkeeper(game, e, m, dt, events) {
   m.stagger = dec(m.stagger, h)
   e.hit = dec(e.hit, h)
   e.attack = dec(e.attack, h)
+  e.attackKind = m.attackKind ?? null // read by the renderer to pick the hook or net frames
   e.moving = false
 
   // Shield recovers in phases 1 and 2, permanently broken in phase 3.

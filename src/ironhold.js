@@ -36,22 +36,71 @@ export const IRONHOLD_STAGES = [
 // ---------------------------------------------------------------------------
 
 export const WALL_TITLE = "THE KING'S MARTYRS · THEY HELD THE WEST GATE"
-export const MEMORIAL_WALL = { x: -80, y: -205, w: 390, h: 86 }
-export const CHALKED_DOOR = { x: -322, y: -195 }
-export const NOTICE_BOARD = { x: 145, y: -145 }
-export const CANDLE_SELLER = { x: -5, y: -120 }
-export const FERRY_HOUSE = { x: 345, y: -165 }
+// The memorial wall is one long face on the iso diagonal (art/ironhold.md, ironhold_wall).
+// It runs up and to the left from its near end. The thirteen names stand in a single row,
+// 28 px apart along the wall, so each one has its own spot on the ground in front of it.
+export const MEMORIAL_WALL = { x: 190, y: -30, length: 380, pitch: 28 }
+export const CHALKED_DOOR = { x: -333, y: -166 }
+export const NOTICE_BOARD = { x: 80, y: 100 }
+export const CANDLE_SELLER = { x: -48, y: -72 }
+export const FERRY_HOUSE = { x: 352, y: -134 }
 export const ILSE_SPOT = { x: 345, y: -68 }
 export const FERRY_STEPS = { x: 360, y: 192 }
 export const BOAT_SPOT = { x: 360, y: 268 }
 export const KING_SHIP = { x: 155, y: 410 }
 export const CRANE_BASE = { x: 860, y: 250 }
-export const CRANE_GANTRY = { x: 785, y: 205, w: 155, h: 80 }
-export const LOCK_DOOR = { x: 1555, y: 0 }
+// The deck of the crane gantry (a parallelogram on the iso grid), for reference.
+export const CRANE_GANTRY = Object.freeze([
+  { x: 798, y: 163 },
+  { x: 628, y: 78 },
+  { x: 656, y: 64 },
+  { x: 826, y: 149 },
+])
+export const LOCK_DOOR = { x: 1562, y: -105 }
 export const LOCK_CENTER = { x: 1960, y: 0 }
-export const LOCK_TOWER = { x: 2410, y: 0 }
-export const LOCK_WINCH = { x: 2385, y: 0 }
+export const LOCK_TOWER = { x: 2384, y: -52 }
+export const LOCK_WINCH = { x: 2340, y: 0 }
 export const LOCK_GATE_X = 1525
+
+// The sea-lock basin is a diamond on the iso grid. BASIN.x, BASIN.y is its top vertex, size is the
+// length of both floor edges. u runs down and to the right, v down and to the left.
+export const BASIN = Object.freeze({ x: 1960, y: -224, size: 448, wall: 44 })
+export function basinUV(x, y) {
+  const X = x - BASIN.x
+  const Y2 = 2 * (y - BASIN.y)
+  return [(X + Y2) / 2, (Y2 - X) / 2]
+}
+export function inBasin(x, y, margin = 14) {
+  const [u, v] = basinUV(x, y)
+  const hi = BASIN.size - margin
+  return u >= margin && u <= hi && v >= margin && v <= hi
+}
+// The entrance gate is a doorway in the NW wall (u = 0), 80 wide, centred 130 from the left vertex.
+// A ramp leads to it from the lower harbour.
+export const BASIN_DOOR = Object.freeze({ v0: BASIN.size - 130 - 40, v1: BASIN.size - 130 + 40 })
+export function inBasinApproach(x, y, open = false) {
+  const [u, v] = basinUV(x, y)
+  return u >= -270 && u <= (open ? 24 : -14) && v >= BASIN_DOOR.v0 + 14 && v <= BASIN_DOOR.v1 - 14
+}
+export const basinPoint = (u, v) => ({ x: BASIN.x + u - v, y: BASIN.y + (u + v) / 2 })
+
+// Houses and sheds. The foot is the front corner of the footprint, the same point as the sprite
+// anchor. a and b are the lengths of the left and right faces. cell is the index in
+// ironhold_buildings.png.
+export const BUILDINGS = Object.freeze([
+  { id: 'chalked', cell: 3, x: -300, y: -150, a: 66, b: 58 },
+  { id: 'office', cell: 0, x: 120, y: 212, a: 104, b: 76 },
+  { id: 'ferry', cell: 2, x: 352, y: -134, a: 80, b: 66 },
+  { id: 'warehouse', cell: 1, x: 1150, y: -420, a: 124, b: 62 },
+  { id: 'harbourhouse', cell: 3, x: 1440, y: -330, a: 66, b: 58 },
+])
+const footprint = (b) => ({
+  name: 'building',
+  x: b.x + (b.b - b.a) / 2,
+  y: b.y - (b.a + b.b) / 4,
+  rx: (b.a + b.b) * 0.3,
+  ry: (b.a + b.b) * 0.15,
+})
 
 export const CHAIN_SITES = Object.freeze([
   { id: 'warehouse', label: 'Warehouse', x: 930, y: -335 },
@@ -76,37 +125,61 @@ const rect = (x0, y0, x1, y1) => [
   { x: x0, y: y1 },
 ]
 
+// Water bodies are drawn as isometric shapes: ellipses with a 2:1 ratio for puddles, and
+// rectangles with 2:1 chamfered corners for the flooded harbour.
+const ellipse = (cx, cy, rx, ry, n = 24) =>
+  Array.from({ length: n }, (_, i) => ({
+    x: Math.round(cx + rx * Math.cos((i / n) * Math.PI * 2)),
+    y: Math.round(cy + ry * Math.sin((i / n) * Math.PI * 2)),
+  }))
+const chamfer = (x0, y0, x1, y1, cy) => [
+  { x: x0 + 2 * cy, y: y0 },
+  { x: x1 - 2 * cy, y: y0 },
+  { x: x1, y: y0 + cy },
+  { x: x1, y: y1 - cy },
+  { x: x1 - 2 * cy, y: y1 },
+  { x: x0 + 2 * cy, y: y1 },
+  { x: x0, y: y1 - cy },
+  { x: x0, y: y0 + cy },
+]
+
 export const TIDE_LEVELS = Object.freeze({
   // Level 0: two separate puddles on the causeway so conduction stays inside one puddle.
   0: [
-    { id: 'causeway-west', level: 0, points: rect(-905, -96, -640, 96) },
-    { id: 'causeway-east', level: 0, points: rect(-560, -96, -370, 96) },
+    { id: 'causeway-west', level: 0, points: ellipse(-772, 0, 133, 66) },
+    { id: 'causeway-east', level: 0, points: ellipse(-465, 0, 95, 48) },
   ],
   // Level 1 (1st chain cut): lowest channel & edges of warehouse/crane yard.
-  1: [{ id: 'harbor-low', level: 1, points: rect(555, -108, 1495, 108) }],
+  1: [{ id: 'harbor-low', level: 1, points: chamfer(555, -108, 1495, 108, 54) }],
   // Level 2 (2nd chain cut): spreads across most of the lower harbour floor.
-  2: [
-    { id: 'harbor-mid', level: 2, points: rect(530, -375, 1515, 375) },
-  ],
+  2: [{ id: 'harbor-mid', level: 2, points: chamfer(530, -375, 1515, 375, 100) }],
   // Level 3 (3rd chain cut): floods virtually the entire lower harbour basin.
-  3: [
-    { id: 'harbor-high', level: 3, points: rect(515, -470, 1525, 470) },
-  ],
+  3: [{ id: 'harbor-high', level: 3, points: chamfer(515, -470, 1525, 470, 130) }],
 })
 
+// The floor of the sea-lock basin, floods in phase 2.
 export const LOCK_CHAMBER_WATER = {
   id: 'lock-chamber',
   level: 0,
-  points: rect(1615, -215, 2305, 215),
+  points: [basinPoint(8, 8), basinPoint(440, 8), basinPoint(440, 440), basinPoint(8, 440)],
 }
 
-// Solid obstacles: crates, warehouse walls, ferry house, crane pedestal, tower, harbour buildings.
+// The memorial wall as a chain of small blocks along its base line (a diagonal).
+const wallBlocks = []
+for (let d = 0; d <= MEMORIAL_WALL.length + 12; d += 12) {
+  wallBlocks.push({
+    name: 'wall',
+    x: MEMORIAL_WALL.x - d + 4,
+    y: MEMORIAL_WALL.y - d / 2 - 3,
+    rx: 8,
+    ry: 8,
+  })
+}
+
+// Solid obstacles: crates, barrels, buildings, the memorial wall and the crane trestles.
 export const IRONHOLD_OBSTACLES = [
-  // Harbour square north structures
-  { name: 'building', x: -322, y: -232, rx: 40, ry: 30 },
-  { name: 'wall', x: -80, y: -222, rx: 205, ry: 22 },
-  // Ferry house terrace
-  { name: 'ferryhouse', x: 345, y: -170, rx: 68, ry: 38 },
+  ...BUILDINGS.map(footprint),
+  ...wallBlocks,
   // Warehouse narrow crate corridors
   { name: 'crate', x: 675, y: -395, rx: 32, ry: 22 },
   { name: 'crate', x: 675, y: -265, rx: 32, ry: 22 },
@@ -116,125 +189,105 @@ export const IRONHOLD_OBSTACLES = [
   // Crane yard props
   { name: 'crate', x: 640, y: 375, rx: 32, ry: 22 },
   { name: 'barrel', x: 700, y: 390, rx: 18, ry: 14 },
-  { name: 'crane_post', x: 860, y: 185, rx: 24, ry: 18 },
+  // The two trestles of the crane gantry (the deck is high enough to walk under)
+  { name: 'crane_post', x: 784, y: 252, rx: 22, ry: 14 },
+  { name: 'crane_post', x: 640, y: 186, rx: 22, ry: 14 },
   // East quay crates
   { name: 'crate', x: 1210, y: -120, rx: 30, ry: 20 },
   { name: 'crate', x: 1285, y: 120, rx: 30, ry: 20 },
-  // Lock tower stone base
-  { name: 'tower', x: 2475, y: -70, rx: 46, ry: 36 },
 ]
 
-// Decorative props for scene rendering.
-export const IRONHOLD_PROPS = [
-  { name: 'building', x: -322, y: -195, w: 112, h: 118, chalk: true },
-  { name: 'building', x: 155, y: -215, w: 120, h: 118 },
-  { name: 'wall', x: -80, y: -196, w: 396, h: 90 },
-  { name: 'notice', x: NOTICE_BOARD.x, y: NOTICE_BOARD.y, w: 46, h: 58 },
-  { name: 'ferryhouse', x: FERRY_HOUSE.x, y: FERRY_HOUSE.y, w: 144, h: 132 },
-  { name: 'crane', x: CRANE_BASE.x, y: CRANE_BASE.y, w: 164, h: 186 },
-  { name: 'tower', x: LOCK_TOWER.x + 55, y: -60, w: 112, h: 184 },
-  { name: 'boat', x: BOAT_SPOT.x, y: BOAT_SPOT.y, w: 96, h: 52 },
-  { name: 'ship', x: KING_SHIP.x, y: KING_SHIP.y, w: 230, h: 160 },
-  { name: 'lamp', x: -340, y: -86 },
-  { name: 'lamp', x: 210, y: -86 },
-  { name: 'lamp', x: 460, y: -86 },
-  { name: 'lamp', x: 560, y: -220 },
-  { name: 'lamp', x: 1140, y: 80 },
-  { name: 'lamp', x: 1555, y: -110 },
-  { name: 'lamp', x: 2350, y: -90 },
-]
-
-// 13 memorial plaques spaced along the wall (x from -260 to +100).
+// 13 memorial plaques. x, y is where Kael stands to read each name: the ground in front of the name.
 export const WALL_NAMES = Object.freeze([
   {
     id: 'odile',
     name: 'Odile Brannoc',
-    x: -260,
-    y: -182,
+    x: -192,
+    y: -197,
     line: 'Odile. "Bread first," she\'d say, even with arrows in the wall.',
   },
   {
     id: 'varric',
     name: 'Lord Varric',
-    x: -230,
-    y: -182,
+    x: -164,
+    y: -183,
     line: 'Varric. The stone is wrong about him.',
   },
   {
     id: 'ilse',
     name: 'Ilse Kordo',
-    x: -200,
-    y: -182,
+    x: -136,
+    y: -169,
     line: 'Ilse. Could row a barge through a keyhole.',
   },
   {
     id: 'danek',
     name: 'Danek Osk',
-    x: -170,
-    y: -182,
+    x: -108,
+    y: -155,
     line: 'Danek. Never once lost. Never once on time.',
   },
   {
     id: 'sabin',
     name: 'Sabin Ruel',
-    x: -140,
-    y: -182,
+    x: -80,
+    y: -141,
     line: "Sabin. He'd light a beacon in a flood if I asked.",
   },
   {
     id: 'isidor',
     name: 'Brother Isidor',
-    x: -110,
-    y: -182,
+    x: -52,
+    y: -127,
     line: 'Isidor sang us through two winters on half rations.',
   },
   {
     id: 'corvin',
     name: 'Corvin Daal',
-    x: -80,
-    y: -182,
+    x: -24,
+    y: -113,
     line: 'Corvin counted the coin twice and the men three times.',
   },
   {
     id: 'hadda',
     name: 'Hadda Lusk',
-    x: -50,
-    y: -182,
+    x: 4,
+    y: -99,
     line: 'My banner never touched the ground while Hadda held it.',
   },
   {
     id: 'mathis',
     name: 'Mathis Orrin',
-    x: -20,
-    y: -182,
+    x: 32,
+    y: -85,
     line: 'Mathis once talked a duke out of a war. Bored him out of it, mostly.',
   },
   {
     id: 'brask',
     name: 'Old Brask',
-    x: 10,
-    y: -182,
+    x: 60,
+    y: -71,
     line: 'Brask kept the west gate thirty years. Oiled the winch every Sunday.',
   },
   {
     id: 'lucan',
     name: 'Lucan Thel',
-    x: 40,
-    y: -182,
+    x: 88,
+    y: -57,
     line: 'Lucan read our names at every muster. Someone else read his.',
   },
   {
     id: 'aled',
     name: 'Aled Fenn',
-    x: 70,
-    y: -182,
+    x: 116,
+    y: -43,
     line: "The boy's sword is still on my back.",
   },
   {
     id: 'kael',
     name: 'Kael Veyr · fell in the south',
-    x: 100,
-    y: -182,
+    x: 144,
+    y: -29,
     line: "Fresh paint. That's twice they've buried me.",
   },
 ])
@@ -365,8 +418,10 @@ export function inIronholdWalkable(x, y, gateOpen = false) {
   if (x >= 220 && x <= 520 && y >= -220 && y <= 225) return true
   // Lower harbour (warehouse, crane yard, east quay)
   if (x >= 520 && x <= LOCK_GATE_X && y >= -465 && y <= 465) return true
-  // Sea-lock chamber & tower (only once outer gate is unlocked)
-  if (gateOpen && x > LOCK_GATE_X && x <= 2530 && y >= -225 && y <= 225) return true
+  // The ramp to the entrance gate of the sea-lock basin (the gate is shut until the chains are cut)
+  if (inBasinApproach(x, y, gateOpen)) return true
+  // The basin itself
+  if (gateOpen && inBasin(x, y)) return true
   return false
 }
 
@@ -700,8 +755,8 @@ export class IronholdGame extends Game {
     this.enemies.push(boss)
     this._meta(boss)
     // Two Netters on the walkways
-    const n1 = createNetter(1760, -145)
-    const n2 = createNetter(1760, 145)
+    const n1 = createNetter(1800, -100)
+    const n2 = createNetter(1800, 100)
     this.enemies.push(n1, n2)
     this._meta(n1)
     this._meta(n2)
@@ -821,7 +876,7 @@ export class IronholdGame extends Game {
       }
 
       // Enter sea-lock chamber once all three chains are cut
-      if (this.chainsCut.length >= 3 && p.x > LOCK_GATE_X + 25) {
+      if (this.chainsCut.length >= 3 && inBasin(p.x, p.y, 10)) {
         this.stage = 'lock'
         events.push({ type: 'checkpoint', stage: 'lock' })
       }
@@ -953,7 +1008,7 @@ export function ironholdInteraction(g) {
   if (g.enemies.length) return null
 
   // Memorial wall: 13 individual name plaques, each gets `F · Read the name`.
-  if (p.x > -300 && p.x < 140 && p.y < -110) {
+  if (p.x > -320 && p.x < 240 && p.y < 40) {
     let best = null
     let bestD = Infinity
     for (const plaque of WALL_NAMES) {

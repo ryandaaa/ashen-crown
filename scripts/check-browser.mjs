@@ -2,6 +2,13 @@ import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { chromium } from 'playwright'
 
+// Chromium commits localStorage for file:// pages asynchronously, and an instant reload
+// sometimes reads the store from before the last save. Give the write time to land.
+async function reloadAfterSave(page) {
+  await page.waitForTimeout(1000)
+  await page.reload()
+}
+
 const path =
   process.env.CHROMIUM_PATH || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined)
 const browser = await chromium.launch({ executablePath: path })
@@ -40,7 +47,7 @@ try {
   await page.waitForFunction(() =>
     document.querySelector('#mission span').textContent.includes('courier'),
   )
-  await page.reload()
+  await reloadAfterSave(page)
   await page.waitForSelector('#hud')
   assert.equal(await page.locator('#location span').textContent(), 'Emberfall')
   // Open a separate page with a save produced before the woods expansion.
@@ -67,11 +74,13 @@ try {
     () => document.querySelector('#mission strong').textContent === 'The Broken Oath',
   )
   // The objective changes before the portal finishes; the woods save is only written once
-  // the crossing commits, so wait for the new location before reloading.
+  // the crossing finishes and the HUD returns, so wait for both before reloading.
   await saved.waitForFunction(
-    () => document.querySelector('#location span').textContent === 'Whispering Woods',
+    () =>
+      document.querySelector('#location span').textContent === 'Whispering Woods' &&
+      !document.querySelector('#hud').hidden,
   )
-  await saved.reload()
+  await reloadAfterSave(saved)
   await saved.waitForSelector('#hud')
   assert.equal(await saved.locator('#location span').textContent(), 'Whispering Woods')
   await saved.tap('[aria-label="Storm Dominion"]')
@@ -149,7 +158,7 @@ try {
   await grave.waitForFunction(() =>
     document.querySelector('#notice').textContent.includes('Grave marker pulled up'),
   )
-  await grave.reload()
+  await reloadAfterSave(grave)
   await grave.waitForSelector('#hud')
   assert.equal(
     JSON.parse(await grave.evaluate(() => localStorage.getItem('ashen-v1'))).markerPulled,
@@ -202,7 +211,7 @@ try {
   await ferry.waitForFunction(() =>
     document.querySelector('#mission span').textContent.includes('Cut the three chains on the sea-lock'),
   )
-  await ferry.reload()
+  await reloadAfterSave(ferry)
   await ferry.waitForSelector('#hud')
   assert.equal(
     JSON.parse(await ferry.evaluate(() => localStorage.getItem('ashen-v1'))).ironholdStage,

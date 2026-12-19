@@ -5,29 +5,9 @@ import { bell, courier, wardRadius, chargeTime } from './road.js'
 import { woodland, woodProps } from './woods.js'
 import { scout, orders } from './story.js'
 import { landscape, props, lights, ripples, foliage, onBridge } from './world.js'
-import {
-  COAST_ROAD,
-  WALL_TITLE,
-  MEMORIAL_WALL,
-  WALL_NAMES,
-  CHALKED_DOOR,
-  NOTICE_BOARD,
-  CANDLE_SELLER,
-  FERRY_HOUSE,
-  ILSE_SPOT,
-  FERRY_STEPS,
-  BOAT_SPOT,
-  KING_SHIP,
-  CRANE_BASE,
-  CRANE_GANTRY,
-  CRANE_METAL,
-  CHAIN_SITES,
-  IRONHOLD_OBSTACLES,
-  LOCK_GATE_X,
-  LOCK_TOWER,
-  LOCK_WINCH,
-  IRONHOLD_ENTRY,
-} from './ironhold.js'
+import { makeIronholdArt, PLATFORM_ELEVATION } from './ironholdart.js'
+import { HOOK_WINDUP, NET_WINDUP, SPIN_WINDUP } from './lockkeeper.js'
+import { COAST_ROAD, BOAT_SPOT, KING_SHIP, CRANE_METAL, CHAIN_SITES, LOCK_TOWER, LOCK_WINCH } from './ironhold.js'
 const TAU = Math.PI * 2
 const anchors = {
   willow: 22,
@@ -69,7 +49,7 @@ const narrativeFallback = { bakehouse: 'cottage', grave: 'rock', gravePulled: ''
 const narrativeFiles =
   'narrative_house narrative_house_gap narrative_house_open narrative_window_peek narrative_window_open narrative_chalk narrative_knock narrative_grave narrative_grave_pulled narrative_patch'
 const ironholdFiles =
-  'ironhold_causeway ironhold_buildings ironhold_tide ironhold_puddle ironhold_lock ironhold_tower ironhold_chain ironhold_crane ironhold_wall ironhold_notice ironhold_boat ironhold_ship ilse lockkeeper netter hookman guard_sergeant fx_net fx_drizzle fx_conduct'
+  'ironhold_causeway ironhold_buildings ironhold_tide ironhold_puddle ironhold_lock ironhold_platform ironhold_tower ironhold_chain ironhold_crane ironhold_wall ironhold_notice ironhold_boat ironhold_ship ilse ilse_portrait lockkeeper netter hookman guard_sergeant fx_net fx_drizzle fx_conduct'
 const chalked = [
   [127, -125],
   [-196, -52],
@@ -153,6 +133,7 @@ export function makeScene(canvas) {
   const effects = [],
     dust = [],
     smoke = []
+  let art = null // Ironhold art, built the first time that area is drawn
   let left,
     top,
     right,
@@ -268,13 +249,45 @@ export function makeScene(canvas) {
     const x = Math.round(a.x),
       y = Math.round(a.y)
     let row = a.attack > 0 || a.windup > 0 ? 2 : a.moving ? 1 : 0
-    const frame =
+    let frame =
       a.windup > 0
         ? 1
         : row === 2
           ? Math.min(7, Math.max(0, Math.floor(((0.34 - a.attack) * 8) / 0.34)))
           : Math.floor(t * (row === 1 ? (a.sprinting ? 17 : 13) : 7)) % 8
-    if (s.back) row += 3
+    if (a.lockkeeper && imgs.lockkeeper) {
+      // art/ironhold.md: row 2 hook thrust (frames 0-2 wind up, 3-7 thrust), row 6 net throw
+      const net = a.attackKind === 'net'
+      if (a.windup > 0) {
+        const total = net ? NET_WINDUP : a.attackKind === 'spin' ? SPIN_WINDUP : HOOK_WINDUP
+        const k = Math.min(0.999, Math.max(0, 1 - a.windup / total))
+        row = net ? 6 : 2
+        frame = net ? Math.floor(k * 4) : Math.floor(k * 3)
+      } else if (a.attack > 0) {
+        const k = Math.min(0.999, Math.max(0, 1 - a.attack / 0.34))
+        row = net ? 6 : 2
+        frame = net ? 4 + Math.floor(k * 4) : 3 + Math.floor(k * 5)
+      }
+    }
+    if (s.back) row = row === 6 ? 7 : row + 3
+    const lift = a.onPlatform ? PLATFORM_ELEVATION - 4 : 0
+    const sheetFor = (src) =>
+      hero
+        ? src.kael
+        : a.lockkeeper
+          ? (src.lockkeeper ?? src.warden)
+          : a.netter
+            ? (src.netter ?? src.guard)
+            : a.hookman
+              ? (src.hookman ?? src.guard)
+              : a.sergeant
+                ? (src.guard_sergeant ?? src.guard)
+                : a.boss
+                  ? src.varric
+                  : a.warden
+                    ? src.warden
+                    : src.guard
+    const scale = a.lockkeeper ? 1.2 : a.boss ? 1.45 : a.warden ? 1.18 : 1
     if (shadow) {
       let dx = 0.77,
         dy = 0.27
@@ -292,11 +305,10 @@ export function makeScene(canvas) {
       c.save()
       c.translate(x, y)
       c.transform(s.dir, 0, -dx, -dy, 0, 0)
-      if (a.boss) c.scale(1.45, 1.45)
-      if (a.warden) c.scale(1.18, 1.18)
+      if (scale !== 1) c.scale(scale, scale)
       c.globalAlpha = 0.34
       c.drawImage(
-        hero ? shade.kael : a.boss ? shade.varric : a.warden ? shade.warden : shade.guard,
+        sheetFor(shade),
         frame * 144,
         row * 144,
         144,
@@ -310,10 +322,13 @@ export function makeScene(canvas) {
       return
     }
     c.save()
-    c.translate(x, y)
+    c.translate(x, y - lift)
     c.scale(s.dir, 1)
-    if (a.boss) c.scale(1.45, 1.45)
-    if (a.warden) c.scale(1.18, 1.18)
+    if (scale !== 1) c.scale(scale, scale)
+    if (hero && a.netted > 0 && imgs.fx_net) {
+      // caught in a net: the net lies around his feet, flat on the ground
+      c.drawImage(imgs.fx_net, 5 * 112, 0, 112, 80, -56, -58, 112, 80)
+    }
     if (hero && a.dash > 0 && !reduce) {
       c.globalAlpha = 0.28
       for (let i = 3; i >= 1; i--)
@@ -331,28 +346,15 @@ export function makeScene(canvas) {
       c.globalAlpha = 1
     }
     if (a.hit > 0 || (hero && a.invuln > 0 && a.dash <= 0)) c.filter = 'brightness(1.65)'
-    const sheet = hero
-      ? imgs.kael
-      : a.lockkeeper
-        ? imgs.warden
-        : a.boss
-          ? imgs.varric
-          : a.warden
-            ? imgs.warden
-            : imgs.guard
-    c.drawImage(sheet, frame * 144, row * 144, 144, 144, -72, -110, 144, 144)
+    c.drawImage(sheetFor(imgs), frame * 144, row * 144, 144, 144, -72, -110, 144, 144)
     c.restore()
     if (hero) {
       glow(x + 34 * s.dir, y - 44, 30, blue, 0.28 + 0.07 * Math.sin(6 * t))
       if (a.netted > 0) {
-        c.save()
-        c.strokeStyle = '#d8c898'
-        c.lineWidth = 1.5
-        for (let i = -18; i <= 18; i += 9) {
-          line(x + i, y - 62, x + i + 8, y - 10, '#d8c898aa', 1.5)
-          line(x + i + 8, y - 62, x + i, y - 10, '#b09c70aa', 1.5)
+        for (let i = -16; i <= 16; i += 8) {
+          line(x + i, y - 44, x + i + 7, y - 6, '#d8c898aa', 1)
+          line(x + i + 7, y - 44, x + i, y - 6, '#b09c70aa', 1)
         }
-        c.restore()
       }
       if (a.guard) {
         c.beginPath()
@@ -367,45 +369,20 @@ export function makeScene(canvas) {
       if (a.warden || a.lockkeeper) {
         if (a.shielded) {
           for (let i = 0; i < 3; i++) {
-            box(x - 17 + 12 * i, y - 100, 11, 6, '#132139')
-            box(x - 16 + 12 * i, y - 99, 9, 4, i < a.shield ? '#80ebff' : '#465671')
+            box(x - 17 + 12 * i, y - 104 - lift, 11, 6, '#132139')
+            box(x - 16 + 12 * i, y - 103 - lift, 9, 4, i < a.shield ? '#80ebff' : '#465671')
           }
         }
         if (a.lockkeeper && a.onPlatform) {
-          glow(x, y - 20, 44, '#56d0f0', 0.28)
+          glow(x, y - 20 - lift, 44, '#56d0f0', 0.28)
         }
-        if (a.windup > 0) glow(x + 28 * s.dir, y - 54, 48, warm, 0.47)
+        if (a.windup > 0) glow(x + 28 * s.dir, y - 54 - lift, 48, warm, 0.47)
         return
       }
       if (a.boss) {
         if (a.windup > 0 || a.hp <= 16)
           glow(x + 38 * s.dir, y - 75, 68, warm, a.windup > 0 ? 0.65 : 0.27)
         return
-      }
-      // Role accessories for Chapter 3 harbor enemies
-      if (a.netter) {
-        box(x + 12 * s.dir - 6, y - 48, 12, 10, '#7d6a4c')
-        line(x + 12 * s.dir - 5, y - 47, x + 12 * s.dir + 5, y - 39, '#f2e6b8', 1)
-        line(x + 12 * s.dir + 5, y - 47, x + 12 * s.dir - 5, y - 39, '#f2e6b8', 1)
-      }
-      if (a.hookman) {
-        const len = a.poleBroken ? 18 : 42
-        line(x + 10 * s.dir, y - 38, x + (10 + len) * s.dir, y - 52, '#a3a1aa', 3)
-        if (!a.poleBroken) {
-          c.beginPath()
-          c.arc(x + (10 + len) * s.dir, y - 56, 6, 0, Math.PI, true)
-          c.strokeStyle = '#d0cfd4'
-          c.lineWidth = 2
-          c.stroke()
-        }
-      }
-      if (a.sergeant) {
-        // Gold rank epaulets and high-guard glint
-        box(x - 14, y - 62, 7, 5, '#f2bc68')
-        box(x + 7, y - 62, 7, 5, '#f2bc68')
-        if (a.highGuard) {
-          line(x + 16 * s.dir, y - 76, x + 18 * s.dir, y - 34, '#c1faff', 3)
-        }
       }
       box(x - 19, y - 82, 38, 5, '#26182b')
       box(x - 18, y - 81, Math.ceil((36 * a.hp) / a.maxHp), 3, a.sergeant ? '#f2bc68' : '#e54e40')
@@ -510,6 +487,13 @@ export function makeScene(canvas) {
       } else if (type === 'bolt' || type === 'parry' || type === 'conduct') {
         bolt(x, y - (type === 'conduct' ? 8 : 34), tx ?? x + 25, (ty ?? y) - (type === 'conduct' ? 8 : 34), type === 'conduct' ? 2.5 : 2)
         glow(tx ?? x, (ty ?? y) - (type === 'conduct' ? 8 : 30), type === 'conduct' ? 68 : 90, '#56d0f0', 0.72 * (1 - k))
+        if (type === 'conduct' && imgs.fx_conduct) {
+          // lightning crawling over the water under the struck enemy (art/ironhold.md, fx_conduct)
+          const frame = Math.min(5, Math.floor(k * 6))
+          c.globalAlpha = 1
+          c.drawImage(imgs.fx_conduct, frame * 128, 0, 128, 64, (tx ?? x) - 64, (ty ?? y) - 34, 128, 64)
+          c.drawImage(imgs.fx_conduct, frame * 64, 64, 64, 32, x - 32, y - 18, 64, 32)
+        }
       } else if (type === 'metal' || type === 'platformDrop') {
         const rad = (e.radius ?? 180) * (0.25 + 0.75 * k)
         c.beginPath()
@@ -522,9 +506,26 @@ export function makeScene(canvas) {
           const a = (j * TAU) / 6 + k * 0.8
           bolt(x, y - 40, x + Math.cos(a) * rad * 0.8, y + (Math.sin(a) * rad * 0.8) / 1.55, 2)
         }
+        if (imgs.fx_conduct) {
+          const frame = Math.min(5, Math.floor(k * 6))
+          c.globalAlpha = 1
+          for (let j = 0; j < 8; j++) {
+            const a = (j * TAU) / 8 + 0.4
+            const r2 = rad * (j % 2 ? 0.45 : 0.8)
+            c.drawImage(imgs.fx_conduct, frame * 128, 0, 128, 64, x + Math.cos(a) * r2 - 64, y + (Math.sin(a) * r2) / 1.55 - 34, 128, 64)
+          }
+        }
       } else if (type === 'net') {
         const nx = x + (tx - x) * k
         const ny = y - 28 + (ty - y) * k
+        if (imgs.fx_net) {
+          // the net opens as it flies: frames 0-1 bundle, 2-3 open, 4 on the ground
+          const frame = k < 0.25 ? 0 : k < 0.45 ? 1 : k < 0.65 ? 2 : k < 0.85 ? 3 : 4
+          c.globalAlpha = 1
+          c.drawImage(imgs.fx_net, frame * 112, 0, 112, 80, x + (tx - x) * k - 56, y + (ty - y) * k - 58, 112, 80)
+          c.restore()
+          continue
+        }
         c.strokeStyle = '#f2e6b8'
         c.lineWidth = 2
         c.beginPath()
@@ -584,9 +585,10 @@ export function makeScene(canvas) {
     const p = travel?.actor ?? game.player,
       w = canvas.width,
       h = canvas.height
+    art ??= makeIronholdArt(imgs, shade)
     const focus =
       game.stage === 'boat'
-        ? { x: (BOAT_SPOT.x + KING_SHIP.x) / 2, y: (BOAT_SPOT.y + KING_SHIP.y) / 2 + 25 }
+        ? { x: (BOAT_SPOT.x + KING_SHIP.x) / 2 + 40, y: (BOAT_SPOT.y + KING_SHIP.y) / 2 - 10 }
         : p
     const f = instant || travel ? 1 : 1 - Math.exp(-dt * 9)
     view.x += (focus.x - view.x) * f
@@ -599,289 +601,24 @@ export function makeScene(canvas) {
     c.setTransform(1, 0, 0, 1, -left, -top)
     c.imageSmoothingEnabled = false
     const time = reduce ? 0 : t
+    const vw = { left, top, right, bottom }
+    activeLights = art ? art.lights : []
 
-    // Surrounding overcast harbor sea
-    box(left - 20, top - 20, w + 40, h + 40, '#102131')
-    for (let i = 0; i < 40; i++) {
-      const rx = left + ((i * 197 + Math.floor(time * 18)) % (w + 160)) - 80
-      const ry = top + ((i * 89) % (h + 40)) - 20
-      box(rx, ry, 28 + (i % 4) * 12, 2, '#1d3c5288')
-    }
-
-    // Wet sand shelf under causeway
-    box(-1265, -135, 920, 270, '#3b363c')
-    box(-1255, -120, 900, 240, '#524a4a')
-    // Causeway flagstones
-    box(-1245, -72, 885, 144, '#343f55')
-    for (let x = -1240; x < -365; x += 48) {
-      for (let y = -68; y < 68; y += 34) {
-        const tone = (x / 48 + y / 34) & 1 ? '#4a5b72' : '#405066'
-        box(x + 2, y + 2, 44, 30, tone)
-        box(x + 2, y + 2, 44, 2, '#6a809655')
-      }
-    }
-
-    // Harbour square elevated stone plaza (dry at all tide levels)
-    box(-375, -260, 610, 515, '#242a3d')
-    box(-365, -245, 590, 490, '#44546b')
-    for (let x = -360; x < 220; x += 56) {
-      for (let y = -240; y < 236; y += 44) {
-        const tone = (x / 56 + y / 44) & 1 ? '#4a5b72' : '#53657b'
-        box(x + 2, y + 2, 52, 40, tone)
-        box(x + 2, y + 2, 52, 2, '#93a9b844')
-      }
-    }
-
-    // Ferry terrace & dock steps
-    box(215, -238, 315, 472, '#2e2028')
-    box(220, -225, 302, 450, '#44302f')
-    for (let y = -220; y < 220; y += 22) {
-      box(224, y, 294, 18, y % 44 === 0 ? '#5e4237' : '#503730')
-      box(224, y, 294, 2, '#7c5a4566')
-    }
-    // Wooden ferry steps descending into bay water
-    for (let s = 0; s < 5; s++) {
-      box(316, 182 + s * 10, 88, 9, s % 2 ? '#5e4237' : '#7c5a45')
-    }
-
-    // Lower harbour basin (lowest ground; floods progressively at tide 1, 2, 3)
-    box(515, -478, 1020, 956, '#1d2236')
-    box(520, -470, 1010, 940, '#36435a')
-    for (let x = 526; x < 1520; x += 64) {
-      for (let y = -464; y < 460; y += 52) {
-        box(x + 2, y + 2, 60, 48, (x / 64 + y / 52) & 1 ? '#3a4860' : '#313d52')
-      }
-    }
-    // Raised dry warehouse crate aisle label & crane yard framing
-    box(580, -450, 475, 250, '#2a344955')
-    // Crane gantry deck (walkable elevated timber bridge)
-    box(CRANE_GANTRY.x, CRANE_GANTRY.y, CRANE_GANTRY.w, CRANE_GANTRY.h, '#44302f')
-    for (let gx = CRANE_GANTRY.x; gx < CRANE_GANTRY.x + CRANE_GANTRY.w; gx += 18) {
-      box(gx + 2, CRANE_GANTRY.y + 3, 14, CRANE_GANTRY.h - 6, '#7c5a45')
-    }
-    box(CRANE_GANTRY.x, CRANE_GANTRY.y, CRANE_GANTRY.w, 4, '#9a7656')
-    box(CRANE_GANTRY.x, CRANE_GANTRY.y + CRANE_GANTRY.h - 4, CRANE_GANTRY.w, 4, '#2e2028')
-
-    // Sea-lock chamber & lock tower floor
-    box(LOCK_GATE_X, -242, 1025, 484, '#1d2236')
-    box(LOCK_GATE_X, -230, 1012, 460, '#343f55')
-    for (let x = LOCK_GATE_X + 8; x < 2525; x += 64) {
-      for (let y = -222; y < 222; y += 48) {
-        box(x + 2, y + 2, 60, 44, (x / 64 + y / 48) & 1 ? '#414f66' : '#39465c')
-      }
-    }
-    // Chamber walkways (north & south)
-    box(1615, -222, 690, 48, '#53657b')
-    box(1615, 174, 690, 48, '#53657b')
-
-    // Active water polygons from Tide (puddles level 0, harbour tide 1-3, flooded lock chamber)
-    if (game.tide) {
-      const bodies = game.tide.activeBodies()
-      for (let i = bodies.length - 1; i >= 0; i--) {
-        const body = bodies[i]
-        const pts = body.points
-        if (pts.length < 3) continue
-        c.save()
-        c.beginPath()
-        c.moveTo(pts[0].x, pts[0].y)
-        for (let k = 1; k < pts.length; k++) c.lineTo(pts[k].x, pts[k].y)
-        c.closePath()
-        const isPuddle = body.id.startsWith('causeway')
-        const isChamber = body.id === 'lock-chamber'
-        const depthFill = isPuddle
-          ? '#255068c8'
-          : isChamber
-            ? '#1b3a50d4'
-            : body.level >= 3
-              ? '#14293ddb'
-              : body.level === 2
-                ? '#1b3a50cc'
-                : '#255068b8'
-        c.fillStyle = depthFill
-        c.fill()
-        c.lineWidth = isPuddle ? 3 : 5
-        c.strokeStyle = isPuddle ? '#5a95a5cc' : '#93c6c999'
-        c.stroke()
-        c.clip()
-        // Subtle water shimmer bands
-        const minX = Math.min(...pts.map((pt) => pt.x))
-        const maxX = Math.max(...pts.map((pt) => pt.x))
-        const minY = Math.min(...pts.map((pt) => pt.y))
-        const maxY = Math.max(...pts.map((pt) => pt.y))
-        for (let wy = minY + 12; wy < maxY; wy += 28) {
-          for (let wx = minX + 14; wx < maxX; wx += 74) {
-            const ox = wx + Math.sin(time * 2.1 + wy * 0.08) * 14
-            box(ox, wy, 30, 2, '#93c6c966')
-          }
-        }
-        // Subtle eastward current streaks in lock chamber during phase 3
-        const boss = game.enemies.find((e) => e.lockkeeper)
-        if (isChamber && boss && boss.phase >= 3) {
-          for (let cy = minY + 18; cy < maxY - 12; cy += 30) {
-            const cx = minX + ((time * 140 + cy * 7) % (maxX - minX))
-            box(cx, cy, 42, 3, '#d4efec88')
-          }
-        }
-        c.restore()
-      }
+    // Bay, ground, then the tide over the ground and the low curbs of the lock basin.
+    if (art) {
+      art.drawWater(c, game, time, vw)
+      art.drawGround(c, vw)
+      art.drawTide(c, game, time, vw)
+      art.drawCurbs(c, game, vw)
+    } else {
+      box(left - 20, top - 20, w + 40, h + 40, '#102131')
     }
 
     // Golden ground arrows
     if (!travel && game.stage !== 'boat') drawGuide(c, game, time, reduce, imgs.chevron)
 
-    // Sea-lock outer timber gate
-    if (!game.gateOpen) {
-      box(LOCK_GATE_X - 10, -225, 22, 450, '#2e2028')
-      box(LOCK_GATE_X - 6, -220, 14, 440, '#5e4237')
-      for (let gy = -180; gy <= 180; gy += 60) {
-        box(LOCK_GATE_X - 12, gy, 26, 8, '#7a7882')
-      }
-      glow(LOCK_GATE_X, 0, 56, '#ff913b', 0.25)
-    } else {
-      // Open gate leaves swung back against walls
-      box(LOCK_GATE_X - 8, -225, 58, 18, '#5e4237')
-      box(LOCK_GATE_X - 8, 207, 58, 18, '#5e4237')
-    }
-
-    // Lockkeeper chain-hung platforms inside sea-lock chamber
-    if (game.stage === 'lock' || game.chamberFlooded) {
-      for (const plat of game.lockPlatforms || []) {
-        c.save()
-        if (plat.dropped) {
-          box(plat.x - 44, plat.y - 22, 88, 44, '#242a3d99')
-          box(plat.x - 40, plat.y - 18, 80, 36, '#3a4860aa')
-          line(plat.chainX, plat.chainY - 28, plat.chainX, plat.chainY - 4, '#56545f', 4)
-        } else {
-          // Elevated hanging platform with glowing cyan chain target
-          oval(plat.x, plat.y + 18, 44, 16, '#0d152299')
-          line(plat.x, plat.y - 78, plat.x, plat.y - 22, '#aaf4ff', 4)
-          line(plat.x, plat.y - 78, plat.x, plat.y - 22, '#d0cfd4', 2)
-          box(plat.x - 46, plat.y - 26, 92, 48, '#2e2028')
-          box(plat.x - 42, plat.y - 22, 84, 40, '#7c5a45')
-          box(plat.x - 42, plat.y - 22, 84, 4, '#d99a52')
-          glow(plat.x, plat.y - 46, 28, '#56d0f0', 0.4 + 0.15 * Math.sin(time * 5))
-        }
-        c.restore()
-      }
-    }
-
-    // Three sea-lock chains in lower harbour (warehouse, crane yard, east quay)
-    for (const site of CHAIN_SITES) {
-      const cut = game.chainsCut.includes(site.id)
-      const hp = game.chainHp[site.id] ?? 3
-      oval(site.x, site.y + 6, 22, 9, '#16142788')
-      // Stone anchor bollard
-      box(site.x - 10, site.y - 14, 20, 22, '#242a3d')
-      box(site.x - 8, site.y - 12, 16, 16, '#6a8096')
-      if (!cut) {
-        line(site.x, site.y - 68, site.x, site.y - 6, '#14131d', 9)
-        line(site.x, site.y - 68, site.x, site.y - 6, '#d0cfd4', 5)
-        for (let ly = -60; ly <= -12; ly += 12) {
-          box(site.x - 4, site.y + ly, 8, 5, '#a3a1aa')
-        }
-        glow(site.x, site.y - 36, 36, '#ffda88', 0.25 + 0.1 * Math.sin(time * 4))
-        // Chain HP pips
-        for (let k = 0; k < 3; k++) {
-          box(site.x - 14 + k * 10, site.y - 82, 8, 5, k < hp ? '#ffda88' : '#262531')
-        }
-      } else {
-        // Broken stub
-        line(site.x - 6, site.y - 10, site.x + 8, site.y + 2, '#56545f', 4)
-      }
-    }
-
-    // Single-use crane chain metal conductor in crane yard
-    if (game.craneMetal) {
-      const spent = game.craneMetal.used
-      line(CRANE_METAL.x, CRANE_METAL.y - 115, CRANE_METAL.x, CRANE_METAL.y - 8, spent ? '#3b3a47' : '#aaf4ff', 5)
-      box(CRANE_METAL.x - 9, CRANE_METAL.y - 18, 18, 16, spent ? '#3b3a47' : '#7a7882')
-      if (!spent) {
-        glow(CRANE_METAL.x, CRANE_METAL.y - 38, 42, '#56d0f0', 0.45 + 0.2 * Math.sin(time * 6))
-      }
-    }
-
-    // Coast road return signpost
-    box(IRONHOLD_ENTRY.x - 4, IRONHOLD_ENTRY.y - 52, 8, 54, '#5e4237')
-    box(IRONHOLD_ENTRY.x - 22, IRONHOLD_ENTRY.y - 46, 44, 14, '#7c5a45')
-    box(IRONHOLD_ENTRY.x - 20, IRONHOLD_ENTRY.y - 44, 40, 10, '#9a7656')
-
-    // Lock tower winch crank
-    box(LOCK_WINCH.x - 14, LOCK_WINCH.y - 46, 28, 48, '#262531')
-    box(LOCK_WINCH.x - 10, LOCK_WINCH.y - 42, 20, 40, '#56545f')
-    c.beginPath()
-    c.arc(LOCK_WINCH.x, LOCK_WINCH.y - 26, 16, 0, TAU)
-    c.strokeStyle = game.lockkeeperDefeated && !game.lockOpen ? '#ffda88' : '#a3a1aa'
-    c.lineWidth = 4
-    c.stroke()
-    if (game.lockkeeperDefeated && !game.lockOpen) {
-      glow(LOCK_WINCH.x, LOCK_WINCH.y - 26, 48, '#ffda88', 0.45 + 0.2 * Math.sin(time * 5))
-    }
-
-    // King's Ship silhouette with three stern lanterns (distant open bay, drawn behind boat)
-    const sx = KING_SHIP.x, sy = KING_SHIP.y
-    c.save()
-    c.translate(sx, sy + Math.sin(time * 1.4) * 3)
-    // Hull silhouette
-    c.beginPath()
-    c.moveTo(-125, -24)
-    c.lineTo(130, -36)
-    c.lineTo(118, 22)
-    c.lineTo(-98, 26)
-    c.closePath()
-    c.fillStyle = '#0d1522'
-    c.fill()
-    // Subtle rim highlight so silhouette reads clearly against the dark bay
-    c.strokeStyle = '#243a4f'
-    c.lineWidth = 2
-    c.stroke()
-    // Masts & furled sails
-    box(-42, -138, 8, 114, '#0d1522')
-    box(46, -152, 8, 118, '#0d1522')
-    box(-88, -108, 96, 16, '#141d2c')
-    box(4, -122, 92, 18, '#141d2c')
-    // Three glowing stern lanterns
-    for (const [lx, ly] of [
-      [108, -28],
-      [94, -16],
-      [120, -14],
-    ]) {
-      box(lx - 3, ly - 4, 6, 8, '#ffc46a')
-      glow(lx, ly, 36, '#ff913b', 0.72 + 0.12 * Math.sin(time * 5 + lx))
-    }
-    c.restore()
-
-    // Obstacles (crates, barrels, crane post)
-    const drawList = []
-    for (const o of IRONHOLD_OBSTACLES) {
-      if (o.name === 'crate' || o.name === 'barrel') {
-        drawList.push({ y: o.y, kind: 'prop', o })
-      }
-    }
-
-    // Memorial wall (with 13 plaques + title + wax candles)
-    drawList.push({ y: MEMORIAL_WALL.y, kind: 'wall' })
-    // Chalked harbour building (silent, no prompt)
-    drawList.push({ y: CHALKED_DOOR.y, kind: 'chalkBuilding' })
-    // Notice board
-    drawList.push({ y: NOTICE_BOARD.y, kind: 'notice' })
-    // Ferry house
-    drawList.push({ y: FERRY_HOUSE.y, kind: 'ferryhouse' })
-    // Lock tower
-    drawList.push({ y: LOCK_TOWER.y - 35, kind: 'tower' })
-    // Harbour crane mast
-    drawList.push({ y: CRANE_BASE.y - 45, kind: 'crane' })
-    // Rowboat at the ferry steps
-    drawList.push({ y: BOAT_SPOT.y, kind: 'boat' })
-    // Candle seller glow on ground
-    drawList.push({ y: CANDLE_SELLER.y, kind: 'candles' })
-    // Ferrywoman / Ilse
-    if (game.stage !== 'boat') drawList.push({ y: ILSE_SPOT.y, kind: 'ilse', x: ILSE_SPOT.x })
-    // Defeated Lockkeeper sitting in the water
-    if (game.lockkeeperDefeated && game.lockkeeperBody) {
-      drawList.push({ y: game.lockkeeperBody.y, kind: 'lockDown', ...game.lockkeeperBody })
-    }
-
-    // Actors
+    // Actors: their shadows and warning circles go on the ground, the bodies join the depth sort.
+    const items = []
     const actors = game.stage === 'boat' ? [] : [p, ...game.enemies]
     for (const a of actors) {
       oval(a.x, a.y, 23, 8, '#16142777')
@@ -901,184 +638,63 @@ export function makeScene(canvas) {
         c.lineWidth = 4
         c.stroke()
       }
-      drawList.push({ y: a.y, kind: 'actor', a })
+      items.push({
+        y: a.y + (a.onPlatform ? 3 : 0),
+        draw() {
+          c.save()
+          if (travel && a === p) c.globalAlpha = travel.opacity
+          actor(a, a === p)
+          c.restore()
+        },
+      })
+    }
+    // The beaten Lockkeeper sits in the water where he fell.
+    if (game.lockkeeperDefeated && game.lockkeeperBody && imgs.lockkeeper) {
+      const { x, y } = game.lockkeeperBody
+      items.push({
+        y,
+        draw() {
+          c.fillStyle = '#16142766'
+          c.beginPath()
+          c.ellipse(x, y, 30, 10, 0, 0, TAU)
+          c.fill()
+          c.save()
+          c.translate(x, y)
+          c.scale(1.2, 1.2)
+          c.drawImage(imgs.lockkeeper, (Math.floor(time * 3) % 8) * 144, 8 * 144, 144, 144, -72, -110, 144, 144)
+          c.restore()
+        },
+      })
     }
 
-    drawList.sort((a, b) => a.y - b.y)
+    // Everything standing on the ground, cut into strips and sorted with the actors.
+    const list = art ? art.collect(game, time, vw, p, dt, items) : items
+    for (const o of list) if (o.shadow) o.draw(c)
+    const sorted = list.filter((o) => !o.shadow).sort((a, b) => a.y - b.y)
+    for (const o of sorted) o.draw(c)
 
-    for (const item of drawList) {
-      if (item.kind === 'prop') {
-        const { o } = item
-        if (o.name === 'crate') {
-          oval(o.x, o.y + 10, o.rx, o.ry * 0.5, '#16142766')
-          box(o.x - o.rx, o.y - 34, o.rx * 2, 46, '#2e2028')
-          box(o.x - o.rx + 3, o.y - 31, o.rx * 2 - 6, 40, '#7c5a45')
-          line(o.x - o.rx + 4, o.y - 30, o.x + o.rx - 4, o.y + 8, '#44302f', 3)
-          line(o.x + o.rx - 4, o.y - 30, o.x - o.rx + 4, o.y + 8, '#44302f', 3)
-          box(o.x - o.rx + 3, o.y - 31, o.rx * 2 - 6, 5, '#9a7656')
-        } else {
-          oval(o.x, o.y + 6, 18, 8, '#16142766')
-          box(o.x - 14, o.y - 26, 28, 34, '#44302f')
-          box(o.x - 12, o.y - 24, 24, 30, '#5e4237')
-          box(o.x - 14, o.y - 18, 28, 4, '#262531')
-          box(o.x - 14, o.y - 4, 28, 4, '#262531')
-        }
-      } else if (item.kind === 'wall') {
-        const wx = MEMORIAL_WALL.x - MEMORIAL_WALL.w / 2
-        const wy = MEMORIAL_WALL.y - MEMORIAL_WALL.h
-        box(wx - 4, wy - 4, MEMORIAL_WALL.w + 8, MEMORIAL_WALL.h + 10, '#161427')
-        box(wx, wy, MEMORIAL_WALL.w, MEMORIAL_WALL.h, '#343f55')
-        box(wx, wy, MEMORIAL_WALL.w, 12, '#6a8096')
-        // Thirteen bronze/stone plaques along the wall face
-        for (const plaque of WALL_NAMES) {
-          const read = game.wallRead?.has(plaque.id)
-          box(plaque.x - 10, MEMORIAL_WALL.y - 44, 20, 28, '#1d2236')
-          box(plaque.x - 8, MEMORIAL_WALL.y - 42, 16, 24, plaque.id === 'kael' ? '#c6d8dc' : read ? '#93a9b8' : '#6a8096')
-          box(plaque.x - 6, MEMORIAL_WALL.y - 34, 12, 2, '#161427')
-          box(plaque.x - 6, MEMORIAL_WALL.y - 28, 12, 2, '#161427')
-        }
-        // Title carved along top when approaching
-        if (Math.hypot(p.x - MEMORIAL_WALL.x, p.y - MEMORIAL_WALL.y) < 360) {
-          c.save()
-          c.font = 'bold 11px "Onest Variable", sans-serif'
-          c.textAlign = 'center'
-          c.fillStyle = '#ffda88'
-          c.strokeStyle = '#161427'
-          c.lineWidth = 3
-          c.strokeText(WALL_TITLE, MEMORIAL_WALL.x, wy - 10)
-          c.fillText(WALL_TITLE, MEMORIAL_WALL.x, wy - 10)
-          c.restore()
-        }
-        // Nearest plaque name preview when standing right at a name
-        let nearPlaque = null
-        let bestD = 42
-        for (const pl of WALL_NAMES) {
-          const d = Math.hypot(p.x - pl.x, (p.y - pl.y) * 1.55)
-          if (d < bestD) {
-            bestD = d
-            nearPlaque = pl
-          }
-        }
-        if (nearPlaque) {
-          c.save()
-          c.font = 'bold 11px "Onest Variable", sans-serif'
-          c.textAlign = 'center'
-          c.fillStyle = '#fff5d4'
-          c.strokeStyle = '#161427'
-          c.lineWidth = 3
-          c.strokeText(nearPlaque.name, nearPlaque.x, MEMORIAL_WALL.y - 52)
-          c.fillText(nearPlaque.name, nearPlaque.x, MEMORIAL_WALL.y - 52)
-          c.restore()
-        }
-      } else if (item.kind === 'chalkBuilding') {
-        const bx = CHALKED_DOOR.x, by = CHALKED_DOOR.y
-        box(bx - 48, by - 116, 96, 118, '#161427')
-        box(bx - 44, by - 112, 88, 110, '#343f55')
-        box(bx - 52, by - 122, 104, 20, '#242a3d')
-        // Door leaf
-        box(bx - 16, by - 54, 32, 52, '#2e2028')
-        box(bx - 13, by - 51, 26, 46, '#44302f')
-        // Silent chalk mark on the door
-        if (imgs.narrative_chalk) {
-          c.drawImage(imgs.narrative_chalk, bx - 7, by - 36, 14, 16)
-        } else {
-          line(bx - 4, by - 32, bx + 4, by - 22, '#e8e4d8', 2)
-          line(bx + 4, by - 32, bx - 4, by - 22, '#e8e4d8', 2)
-        }
-      } else if (item.kind === 'notice') {
-        const nx = NOTICE_BOARD.x, ny = NOTICE_BOARD.y
-        box(nx - 24, ny - 54, 48, 36, '#44302f')
-        box(nx - 20, ny - 50, 40, 28, '#5e4237')
-        box(nx - 14, ny - 46, 28, 20, '#e8dcc0')
-        box(nx - 6, ny - 18, 5, 22, '#2e2028')
-        box(nx + 4, ny - 18, 5, 22, '#2e2028')
-      } else if (item.kind === 'ferryhouse') {
-        const fx = FERRY_HOUSE.x, fy = FERRY_HOUSE.y
-        box(fx - 70, fy - 116, 140, 120, '#2e2028')
-        box(fx - 66, fy - 112, 132, 112, '#44302f')
-        box(fx - 78, fy - 132, 156, 28, '#242a3d')
-        box(fx - 18, fy - 54, 36, 54, '#2e2028')
-        // Warm glowing windows
-        box(fx - 52, fy - 76, 24, 24, '#ffc46a')
-        box(fx + 28, fy - 76, 24, 24, '#ffc46a')
-        glow(fx - 40, fy - 64, 52, '#ff913b', 0.35)
-        glow(fx + 40, fy - 64, 52, '#ff913b', 0.35)
-      } else if (item.kind === 'tower') {
-        const tx = LOCK_TOWER.x + 55, ty = LOCK_TOWER.y - 35
-        box(tx - 46, ty - 170, 92, 180, '#242a3d')
-        box(tx - 42, ty - 166, 84, 172, '#4a5b72')
-        box(tx - 52, ty - 182, 104, 20, '#343f55')
-        box(tx - 10, ty - 122, 20, 28, '#ffc46a')
-        glow(tx, ty - 108, 60, '#ff913b', 0.45)
-      } else if (item.kind === 'crane') {
-        const cx = CRANE_BASE.x, cy = CRANE_BASE.y - 68
-        // Timber gantry crane tower & angled jib arm
-        box(cx - 12, cy - 118, 24, 128, '#2e2028')
-        box(cx - 8, cy - 114, 16, 120, '#5e4237')
-        line(cx, cy - 108, cx + 112, cy - 72, '#44302f', 12)
-        line(cx, cy - 108, cx + 112, cy - 72, '#9a7656', 6)
-        line(cx + 108, cy - 72, cx + 108, cy + 40, '#a3a1aa', 2)
-      } else if (item.kind === 'boat') {
-        const bx = BOAT_SPOT.x, by = BOAT_SPOT.y + Math.sin(time * 1.9) * 2
-        oval(bx, by + 10, 56, 18, '#0b152199')
-        c.beginPath()
-        c.ellipse(bx, by, 52, 16, 0, 0, TAU)
-        c.fillStyle = '#44302f'
-        c.fill()
-        c.strokeStyle = '#9a7656'
-        c.lineWidth = 3
-        c.stroke()
-        box(bx - 34, by - 5, 68, 4, '#5e4237')
-        // Oars
-        line(bx - 16, by, bx - 44, by + 18, '#7c5a45', 3)
-        line(bx + 16, by, bx + 44, by + 18, '#7c5a45', 3)
-        if (game.stage === 'boat') {
-          // Draw Ilse and Kael seated in the rowboat facing the ship
-          oval(bx - 16, by - 16, 9, 10, '#3a4860')
-          box(bx - 24, by - 10, 16, 16, '#4a5b72')
-          oval(bx + 16, by - 18, 9, 10, '#503730')
-          box(bx + 8, by - 12, 16, 18, '#853445')
-          glow(bx + 26, by - 8, 28, blue, 0.45 + 0.25 * Math.sin(time * 8))
-        }
-      } else if (item.kind === 'candles') {
-        for (const [dx, dy] of [
-          [-20, 4],
-          [-6, -2],
-          [10, 6],
-          [22, 0],
-        ]) {
-          box(CANDLE_SELLER.x + dx - 2, CANDLE_SELLER.y + dy - 7, 4, 8, '#e8dcc0')
-          box(CANDLE_SELLER.x + dx - 1, CANDLE_SELLER.y + dy - 10, 2, 3, '#ffc46a')
-          glow(CANDLE_SELLER.x + dx, CANDLE_SELLER.y + dy - 8, 18, '#ff913b', 0.45)
-        }
-      } else if (item.kind === 'ilse') {
-        const ix = item.x, iy = item.y
-        oval(ix, iy, 18, 6, '#16142766')
-        if (imgs.ilse) {
-          c.drawImage(imgs.ilse, 0, 0, Math.min(144, imgs.ilse.width), Math.min(144, imgs.ilse.height), ix - 48, iy - 92, 96, 96)
-        } else {
-          // Hooded ferrywoman placeholder
-          box(ix - 12, iy - 48, 24, 46, '#242a3d')
-          box(ix - 10, iy - 44, 20, 38, '#343f55')
-          oval(ix, iy - 52, 10, 11, '#242a3d')
-          box(ix - 5, iy - 54, 10, 8, '#cbbd9c')
-          line(ix + 14, iy - 64, ix + 14, iy - 2, '#7c5a45', 3)
-        }
-      } else if (item.kind === 'lockDown') {
-        const lx = item.x, ly = item.y
-        oval(lx, ly + 4, 26, 10, '#16142788')
-        box(lx - 18, ly - 32, 36, 34, '#301531')
-        box(lx - 14, ly - 28, 28, 24, '#572158')
-        oval(lx, ly - 36, 11, 10, '#503333')
-      } else if (item.kind === 'actor') {
-        c.save()
-        if (travel && item.a === p) c.globalAlpha = travel.opacity
-        actor(item.a, item.a === p)
-        c.restore()
-      }
+    // Lights: windows, lanterns, candles. The art paints only lit pixels, the glow is added here.
+    for (const [x, y, r, col] of art ? art.lights : [])
+      if (visible(x, y, r)) glow(x, y, r, col, ((r > 65 ? 0.5 : 0.26) + 0.04 * Math.sin(time * 6 + x)) * 0.8)
+    // Things the player can hit glow faintly cyan so they read as strikeable
+    for (const site of CHAIN_SITES) {
+      if (game.chainsCut.includes(site.id)) continue
+      const hp = game.chainHp[site.id] ?? 3
+      glow(site.x, site.y - 14, 44, '#ffda88', 0.14 + 0.05 * (3 - hp) + 0.04 * Math.sin(time * 4))
     }
+    if (game.craneMetal && !game.craneMetal.used) {
+      glow(CRANE_METAL.x, CRANE_METAL.y - 110, 56, '#56d0f0', 0.28 + 0.12 * Math.sin(time * 6))
+    }
+    if (game.stage === 'lock' && !game.lockkeeperDefeated && game.chamberFlooded) {
+      for (const plat of game.lockPlatforms || [])
+        if (!plat.dropped) glow(plat.x, plat.y - 112, 40, '#56d0f0', 0.3 + 0.12 * Math.sin(time * 5))
+    }
+    if (game.lockkeeperDefeated && !game.lockOpen) {
+      glow(LOCK_TOWER.x - 36, LOCK_TOWER.y - 143, 62, '#ffda88', 0.5 + 0.2 * Math.sin(time * 5))
+    }
+    void LOCK_WINCH
 
-    // Ironhold baseline overcast tint + rain drizzle
+    // Ironhold baseline overcast tint
     const wash = c.createLinearGradient(left, top, right, bottom)
     wash.addColorStop(0, '#5d7c9826')
     wash.addColorStop(0.55, '#2b3a4f1c')
@@ -1086,21 +702,7 @@ export function makeScene(canvas) {
     c.fillStyle = wash
     c.fillRect(left, top, w, h)
 
-    if (!reduce) {
-      const count = game.stage === 'boat' ? 110 : 62
-      c.save()
-      c.strokeStyle = game.stage === 'boat' ? '#b8d7e888' : '#9ab4c855'
-      c.lineWidth = 1
-      for (let i = 0; i < count; i++) {
-        const rx = left + ((i * 137 - time * (game.stage === 'boat' ? 320 : 190)) % (w + 140) + w + 140) % (w + 140) - 70
-        const ry = top + ((i * 97 + time * (game.stage === 'boat' ? 540 : 390)) % (h + 120) + h + 120) % (h + 120) - 60
-        c.beginPath()
-        c.moveTo(rx, ry)
-        c.lineTo(rx - 8, ry + (game.stage === 'boat' ? 22 : 14))
-        c.stroke()
-      }
-      c.restore()
-    }
+    if (art) art.drawDrizzle(c, vw, time, reduce, game.stage === 'boat')
 
     drawEffects(dt)
     if (travel) drawPassage(c, travel, time)
@@ -1438,8 +1040,13 @@ export function makeScene(canvas) {
     canvas.width = canvas.height = 48
     const ctx = canvas.getContext('2d')
     ctx.clearRect(0, 0, 48, 48)
-    const x = name === 'mira' ? 49 : 50
-    const y = name === 'mira' ? 43 : 33
+    if (name === 'ilse' && imgs.ilse_portrait) {
+      // the 48 x 48 crop of the idle frame, offset (49, 43) like Mira
+      ctx.drawImage(imgs.ilse_portrait, 0, 0)
+      return true
+    }
+    const at = { mira: [49, 43], ilse: [49, 43], lockkeeper: [50, 27] }[name] ?? [50, 33]
+    const [x, y] = at
     if (imgs[name].width >= 144 && imgs[name].height >= 144) {
       ctx.drawImage(imgs[name], x, y, 48, 48, 0, 0, 48, 48)
     } else {
