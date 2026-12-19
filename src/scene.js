@@ -165,17 +165,52 @@ export function makeScene(canvas) {
     c.strokeStyle = col
     c.stroke()
   }
+  const glowCache = new Map()
+  function glowSprite(color, radius, innerStop = 0.35, centerAlpha = '', outerColor = null) {
+    const bucket = Math.max(16, Math.min(256, 1 << Math.ceil(Math.log2(Math.max(1, radius)))))
+    const key = color + '|' + bucket + '|' + innerStop + '|' + centerAlpha + '|' + (outerColor ?? '')
+    let cached = glowCache.get(key)
+    if (!cached) {
+      const size = bucket * 2
+      cached = document.createElement('canvas')
+      cached.width = size
+      cached.height = size
+      const gc = cached.getContext('2d')
+      const g = gc.createRadialGradient(bucket, bucket, 0, bucket, bucket, bucket)
+      g.addColorStop(0, color + centerAlpha)
+      if (innerStop > 0 && innerStop < 1) g.addColorStop(innerStop, color + '80')
+      g.addColorStop(1, outerColor ?? color + '00')
+      gc.fillStyle = g
+      gc.fillRect(0, 0, size, size)
+      glowCache.set(key, cached)
+    }
+    return cached
+  }
+  const mistSprite = glowSprite('#a0ddff', 256, 0, '26', '#80beff00')
+  const fireflyGlow = glowSprite('#2dfdb7', 16, 0.35, '')
+  const flashCache = new WeakMap()
+  function getFlash(im) {
+    let cached = flashCache.get(im)
+    if (!cached) {
+      cached = document.createElement('canvas')
+      cached.width = im.width
+      cached.height = im.height
+      const fc = cached.getContext('2d')
+      fc.filter = 'brightness(1.65)'
+      fc.drawImage(im, 0, 0)
+      flashCache.set(im, cached)
+    }
+    return cached
+  }
   function glow(x, y, r, color, power = 1) {
-    const g = c.createRadialGradient(x, y, 0, x, y, r)
-    g.addColorStop(0, color)
-    g.addColorStop(0.35, color + '80')
-    g.addColorStop(1, color + '00')
-    c.save()
+    const sprite = glowSprite(color, r)
+    const prevComp = c.globalCompositeOperation
+    const prevAlpha = c.globalAlpha
     c.globalCompositeOperation = 'lighter'
     c.globalAlpha = Math.min(power, 1)
-    c.fillStyle = g
-    c.fillRect(x - r, y - r, 2 * r, 2 * r)
-    c.restore()
+    c.drawImage(sprite, x - r, y - r, 2 * r, 2 * r)
+    c.globalAlpha = prevAlpha
+    c.globalCompositeOperation = prevComp
   }
   function bolt(x, y, a, b, thick = 2) {
     const len = Math.max(1, Math.ceil(Math.hypot(a - x, b - y) / 12))
@@ -419,8 +454,19 @@ export function makeScene(canvas) {
         )
       c.globalAlpha = 1
     }
-    if (a.hit > 0 || (hero && a.invuln > 0 && a.dash <= 0)) c.filter = 'brightness(1.65)'
-    c.drawImage(sheetFor(imgs), frame * 144, row * 144, 144, 144, -72, -110, 144, 144)
+    const spriteSheet = sheetFor(imgs)
+    const useFlash = a.hit > 0 || (hero && a.invuln > 0 && a.dash <= 0)
+    c.drawImage(
+      useFlash ? getFlash(spriteSheet) : spriteSheet,
+      frame * 144,
+      row * 144,
+      144,
+      144,
+      -72,
+      -110,
+      144,
+      144,
+    )
     c.restore()
     if (hero) {
       glow(x + 34 * s.dir, y - 44, 30, blue, 0.28 + 0.07 * Math.sin(6 * t))
@@ -1129,26 +1175,29 @@ export function makeScene(canvas) {
         const x = ((i * 419 + time * 12) % 2800) - 1100,
           y = Math.sin(i * 13) * 1560
         if (!visible(x, y * 0.21, 320)) continue
-        const mist = c.createRadialGradient(x, y, 0, x, y, 310)
-        mist.addColorStop(0, '#a0ddff26')
-        mist.addColorStop(1, '#80beff00')
-        c.fillStyle = mist
-        c.fillRect(x - 310, y - 310, 620, 620)
+        c.drawImage(mistSprite, x - 310, y - 310, 620, 620)
       }
       c.restore()
       glow(p.x, p.y - 42, 105, '#238aff', 0.18)
     }
     for (const [x, y, r, col = warm] of activeLights)
       if (visible(x, y, r)) glow(x, y, r, col, (r > 65 ? 0.6 : 0.26) + 0.045 * Math.sin(time * 6 + x))
+    const prevComp = c.globalCompositeOperation
     for (let i = 0; i < 100; i++) {
       const u = (i * 731.44 + time * 9) % 1300,
         v = (i * 577.43 + time * 5) % 850
       let x = u + Math.floor((left + 1300 - u) / 1300) * 1300,
         y = v + Math.floor((top + 850 - v) / 850) * 850
       if (!visible(x, y)) continue
-      c.globalAlpha = 0.55 + Math.sin(time * 2 + i) * 0.4
+      const alpha = 0.55 + Math.sin(time * 2 + i) * 0.4
+      c.globalAlpha = alpha
       box(x, y, 2, 2, forest ? '#acfff2' : '#fff5b4')
-      if (forest) glow(x, y, 10, '#2dfdb7', 0.3 * c.globalAlpha)
+      if (forest) {
+        c.globalCompositeOperation = 'lighter'
+        c.globalAlpha = 0.3 * alpha
+        c.drawImage(fireflyGlow, x - 10, y - 10, 20, 20)
+        c.globalCompositeOperation = prevComp
+      }
     }
     c.globalAlpha = 1
     for (const o of forest ? [] : foliage) {

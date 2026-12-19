@@ -250,6 +250,21 @@ export function makeIronholdArt(imgs, shade) {
   const patterns = {}
   for (const [k, cv] of Object.entries(tilesets)) patterns[k] = patternCtx.createPattern(cv, 'repeat')
   const waterPatterns = water.map((row) => row.map((cv) => patternCtx.createPattern(cv, 'repeat')))
+  // Pre-composite the 4-layer bay water shimmer once per animation frame (f = 0..3)
+  // so drawWater paints the visible bay in a single fillRect instead of 4 full-viewport passes.
+  const bayPatterns = [0, 1, 2, 3].map((f) => {
+    const cv = canvasOf(256, 128)
+    const bc = cv.getContext('2d')
+    bc.fillStyle = '#102131'
+    bc.fillRect(0, 0, 256, 128)
+    bc.drawImage(water[2][f], 0, 0)
+    bc.fillStyle = '#10213166'
+    bc.fillRect(0, 0, 256, 128)
+    bc.globalAlpha = 0.3
+    bc.drawImage(water[2][(f + 2) % 4], 0, 0)
+    bc.globalAlpha = 1
+    return patternCtx.createPattern(cv, 'repeat')
+  })
 
   // ------------------------------------------------------------------ ground
   const ground = canvasOf(GROUND.w, GROUND.h)
@@ -1271,18 +1286,21 @@ export function makeIronholdArt(imgs, shade) {
 
   // ---------------------------------------------------------------- the water
   const bodyLevel = (body) => (body.level <= 1 ? 0 : body.level - 1)
+  // Solid ground rectangle inside the lower harbour yard where bay water is never visible.
+  const SOLID_HARBOUR = { x0: 520, y0: -576, x1: 1550, y1: 576 }
   function drawWater(c, game, time, view) {
+    // Skip bay water entirely when the entire viewport lies inside opaque lower-harbour ground.
+    if (
+      view.left >= SOLID_HARBOUR.x0 &&
+      view.right <= SOLID_HARBOUR.x1 &&
+      view.top >= SOLID_HARBOUR.y0 &&
+      view.bottom <= SOLID_HARBOUR.y1
+    ) {
+      return
+    }
     const f = Math.floor(time * 5) % 4
-    c.fillStyle = '#102131'
+    c.fillStyle = bayPatterns[f]
     c.fillRect(view.left - 4, view.top - 4, view.right - view.left + 8, view.bottom - view.top + 8)
-    c.fillStyle = waterPatterns[2][f]
-    c.fillRect(view.left - 4, view.top - 4, view.right - view.left + 8, view.bottom - view.top + 8)
-    c.fillStyle = '#10213166'
-    c.fillRect(view.left - 4, view.top - 4, view.right - view.left + 8, view.bottom - view.top + 8)
-    c.fillStyle = waterPatterns[2][(f + 2) % 4]
-    c.globalAlpha = 0.3
-    c.fillRect(view.left - 4, view.top - 4, view.right - view.left + 8, view.bottom - view.top + 8)
-    c.globalAlpha = 1
   }
   function drawGround(c, view) {
     const sx = Math.max(0, view.left - GROUND.x)
