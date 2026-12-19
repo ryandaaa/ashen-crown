@@ -1,48 +1,44 @@
-# Ashen Crown — serah terima 19 Desember 2026, malam
+# Ashen Crown — serah terima 20 Desember 2026, dini hari
 
 Buka [AGENTS.md](AGENTS.md), [DECISIONS.md](DECISIONS.md) dan [GAME_DESIGN.md](GAME_DESIGN.md) sebelum melanjutkan. Jika berpindah harness, cukup minta agen membaca AGENTS.md dari root proyek. Repo ada di GitHub (`ryandaaa/ashen-crown`, privat). Setiap pekerjaan di-commit setelah dicek dengan tes dan screenshot.
 
 ## Arah saat ini
 
-Iterasi skala naik Bab 3 hampir selesai. Setelah itu **jeda polish**: tidak ada konten baru sampai Bab 1 sampai 3 dan Selingan 1 dipolish dan dimainkan pemilik. Bab 4 baru dimulai setelah polish (lihat `DECISIONS.md`).
+Iterasi skala naik Bab 3 sudah selesai. Sekarang **jeda polish**: tidak ada konten baru sampai Bab 1 sampai 3 dan Selingan 1 dipolish dan dimainkan pemilik. Bab 4 baru dimulai setelah polish (lihat `DECISIONS.md`). Jumlah gelombang tidak diubah sebelum pemilik playtest.
 
 ## Yang sudah bisa dimainkan
 
-- **Bab 1, The King's Road** dan **Bab 2, The Broken Oath:** revisi naratif lengkap. Kapur Mira sekarang tergambar di daun pintu (4 dari 5 pintu dicek di layar; pintu kelima tertutup pohon pinus).
-- **Selingan 1, Bread Before Midnight:** dimainkan sebagai Odile. Jalan otomatis sekali setelah Bab 1, tidak dipaksakan ke simpanan lama, bisa diputar ulang dari menu Esc `Interludes`. Tidak pernah menyimpan di tengah selingan. Aset final dari Kiro sudah di-commit; pemasangan sisa aset (kerucut lentera, Odile merunduk, barisan penjaga, isi latar) sedang dikerjakan.
-- **Bab 3, The Ferryman's Price:** dari jalan pesisir Eastwatch sampai kartu judul `Chapter IV · The One Ship`. Isinya causeway dengan pos tol, dinding 13 nama, Ilse, tiga lokasi rantai dalam urutan bebas dengan tugas bertahan (engkol pos tol, lingkaran pintu air gudang, dua engkol derek, papan titian kapal), air pasang naik per rantai, boss The Lockkeeper tiga fase, lari pulang lewat pelabuhan banjir, dan adegan perahu. Aset final Ironhold terpasang.
+- **Bab 1, The King's Road** dan **Bab 2, The Broken Oath:** revisi naratif lengkap. Penanaman ulang dari bible bagian 9 sudah dipasang (naskah draf, menunggu tinjauan pemilik): kurir melihat dua pedang Kael, Kael bisa menaruh pedang Odile di pintu rumah roti setelah Bab 1 (`swordLeft`), dan baris terakhir Mira *"Everyone in Emberfall knows which doors to knock on."*
+- **Selingan 1, Bread Before Midnight:** dimainkan sebagai Odile, kini tiga gang dengan bayangan, satu patroli lentera per gang, dan barisan pasukan yang harus ditunggu di persimpangan pasar sebelum momen Kael. Robot 65 sampai 98 detik.
+- **Bab 3, The Ferryman's Price:** dari jalan pesisir Eastwatch sampai kartu judul `Chapter IV · The One Ship`, lalu layar kredit sekali. Semua aset final terpasang, termasuk Tarshield, Rodbearer dengan batang besi, Crossbowman di atap pos tol, loteng, gantry, dek kapal dan bibir kolam. Palang tol, papan titian dan pintu air berubah gambar sesuai kemajuan tugas. Prompt dinding peringatan menampilkan nama yang dibaca. Tepi halaman pelabuhan kini mengikuti diagonal peta.
+- **Audio:** `src/audio.js` memutar berkas dari `public/audio/bgm/` dan `public/audio/sfx/` (nama di `docs/AUDIO.md`) dengan crossfade, juga saat game dibuka sebagai berkas lokal (`file://`, lewat elemen audio biasa). Berkas yang belum ada memakai suara sintetis.
+- **Kredit:** menu Esc `Credits`, teks dari `docs/CREDITS.md`.
 
-Sistem baru: `src/weather.js` (enam langit), `src/tide.js` (air, sambaran menjalar, status basah, logam sekali pakai), `src/harbor.js` (Netter, Hookman, Guard Sergeant, Tarshield, Rodbearer dengan batang besi, Crossbowman dengan perch), `src/lockkeeper.js`, `src/ironhold.js`, `src/ironholdart.js`, `src/interlude.js`, `src/interludeScene.js`. `src/travel.js` kini punya daftar area dan dua mode perpindahan (`portal`, `road`).
+Kunci simpanan `ashen-v1` (semua opsional, simpanan lama tetap jalan): `area`, `ironholdStage`, `chainsCut`, tugas Ironhold, `interludes`, `interludePending`, `bakehouseRevisited`, `swordLeft`, dan (jika pemasangan Kiro di bawah sudah di-commit) `shutterClosed`.
 
-Kunci simpanan `ashen-v1` yang baru (opsional, simpanan lama tetap jalan): `area`, `ironholdStage`, `chainsCut`, tugas Ironhold, `interludes`, `interludePending`.
+## Hasil pengecekan terakhir (20 Desember 2026)
 
-## Hasil pengecekan terakhir (19 Desember 2026)
-
-- `npm test`: 126 tes lulus, termasuk pemain robot (`test/ironhold-playthrough.test.js`, `test/interlude-playthrough.test.js`).
-- `npm run build`: berhasil.
-- `npm run test:browser`: lulus. Pemeriksaan simpanan sekarang membuka tab baru yang diisi simpanan terakhir game, karena `page.reload()` di Chromium headless kadang kembali dengan localStorage kosong. Itu masalah alat uji, bukan bug game.
-- Pemain robot menamatkan Bab 3 dalam **245 sampai 329 detik** di keenam urutan rantai, tanpa macet, teleport darurat, atau musuh terjebak. Selingan 1 sekitar 20 sampai 25 detik.
-- Screenshot terakhir dicek koordinator: Bab 3 per segmen, versi diperluas, dan Selingan 1.
+- `npm test`: 137 tes lulus, termasuk pemain robot Bab 3 dan Selingan 1.
+- `npm run build`: berhasil. `npm run test:browser`: lulus berulang kali, termasuk audio lewat `file://` dengan berkas MP3 sunyi.
+- `npm run perf` (alat baru, Chromium tanpa GPU, jadi angka relatif): setelah cache cahaya dan kilat pukulan, Hutan 45 ke 60 fps di laptop normal dan 12 ke 16 fps pada simulasi CPU 4x lebih lambat. Emberfall, pasang air dan Lockkeeper sekitar 23 sampai 25 fps pada simulasi itu. Hasil ada di `/tmp/ashen-perf-*.json` saat dijalankan.
+- Pekerjaan worker yang selesai saat worker lain masih mengedit diuji di salinan repo bersih (`git worktree`) sebelum di-commit.
 
 ## Masalah yang diketahui
 
-1. **Gelombang Bab 3 terlalu banyak dan mirip.** Untuk mencapai target robot 240 detik, gudang punya 9 gelombang, derek 5, dermaga 6, dengan isi hampir sama. Kemungkinan terasa seperti grinding. Kurangi dan variasikan setelah playtest pemilik.
-2. Musuh baru masih tampil dengan sprite loyalis sampai aset Kiro (sedang dikerjakan) dipasang di `src/scene.js`.
-3. Kanvas tanah Ironhold sekarang 5376x1536. Tes browser makin lambat (sekitar 90 detik per putaran). Cek performa di laptop lemah dan ponsel.
-4. Notifikasi `Crossbows on the gantry.` juga muncul di ruang boss, padahal di sana tidak ada gantry.
-5. Tepi halaman dan dermaga pelabuhan masih lurus mengikuti layar. Nama di dinding peringatan terlalu kecil. Lockkeeper belum punya perisai patah untuk fase 3. Simbol kapur di rumah yang dicerminkan ikut terbalik.
-6. Selingan 1 baru sekitar 20 detik untuk robot. Rencana tiga gang di `docs/CHAPTER_3.md` belum dikerjakan.
-7. Belum ada manusia yang menamatkan Bab 3. Rasio waktu robot ke manusia belum diketahui.
-8. Belum diverifikasi di layar: `narrative_window_peek` (tahap `defend`) dan efek ketukan.
+1. **Gelombang Bab 3 terlalu banyak dan mirip** (gudang 9, derek 5, dermaga 6). Kurangi dan variasikan setelah playtest pemilik.
+2. **Hutan masih area terberat** di laptop lemah (sekitar 16 fps pada simulasi). Biang berikutnya: potongan goyangan pohon 12 px dan sorot cahaya penuh layar di `src/scene.js`. Kanvas tanah Ironhold 31,5 MB, berat untuk ponsel.
+3. Nama di gambar dinding peringatan masih kecil (prompt sudah menampilkan nama). Lockkeeper belum punya perisai patah untuk fase 3. Simbol kapur di rumah yang dicerminkan ikut terbalik.
+4. Tiga gang Selingan 1 memakai gambar jalan yang sama, jadi rumah roti berkapur terlihat di tiap gang.
+5. Belum ada manusia yang menamatkan Bab 3. Rasio waktu robot ke manusia belum diketahui.
+6. Belum diverifikasi di layar: `narrative_window_peek` (tahap `defend`) dan efek ketukan.
+7. Naskah penanaman ulang Bab 1 adalah draf koordinator; pemilik belum meninjau.
 
 ## Lanjut dari sini
 
-1. Tunggu Kiro selesai (aset Tarshield, Rodbearer, Crossbowman, pos tol, loteng, tangga, kapal tambat, papan titian, pintu air, plus sisa pemasangan aset selingan). Cek lembar kontak dan screenshot, lalu commit.
-2. Pasang sprite musuh baru dan bangunan di `src/scene.js` dan `src/ironholdart.js`.
-3. Pemilik memainkan Bab 1 sampai 3 dan Selingan 1, mencatat waktu tanpa dialog serta bagian yang membosankan atau membingungkan.
-4. Polish berdasarkan playtest, dengan urutan usulan: gelombang Bab 3, bug dan rasa main, visual di daftar masalah, suara, penanaman ulang cerita Bab 1 dan 2 (bible bagian 9), lalu opsional subtitle bahasa Indonesia.
-5. Audio: pemilik membuat musik dengan Suno dan efek suara dengan ElevenLabs sesuai `docs/AUDIO.md`, ke `public/audio/bgm/` dan `public/audio/sfx/`. Buat pemutar berkas dengan fallback ke suara sintetis, dan muat musik sebagai berkas terpisah supaya build satu-berkas tidak membengkak.
-6. Layar kredit di game memakai teks `docs/CREDITS.md`.
+1. Pemilik meninjau naskah penanaman ulang di `docs/WEST_GATE_NIGHT.md` bagian 9.
+2. Pemilik memainkan Bab 1 sampai 3 dan Selingan 1, mencatat waktu tanpa dialog serta bagian yang membosankan atau membingungkan.
+3. Polish berdasarkan playtest: gelombang Bab 3, rasa main, visual di daftar masalah, performa hutan, lalu opsional subtitle bahasa Indonesia.
+4. Pemilik membuat musik (Suno) dan efek suara (ElevenLabs) sesuai `docs/AUDIO.md`; cukup taruh berkasnya, game langsung memakainya.
 
 ## Dokumen
 
@@ -54,6 +50,7 @@ Kunci simpanan `ashen-v1` yang baru (opsional, simpanan lama tetap jalan): `area
 | `docs/WEATHER_POWER.md` | Angka sistem cuaca |
 | `docs/AUDIO.md` | Daftar musik dan efek suara, prompt, nama berkas, kredit |
 | `docs/CREDITS.md` | Teks kredit jujur: model dan alat AI yang dipakai |
+| `scripts/perf.mjs` | `npm run perf`: waktu frame per lokasi, desktop dan ponsel, dengan dan tanpa perlambatan CPU |
 | `art/*.md` | Spesifikasi aset per kelompok (`narrative`, `ironhold`, `interlude`) |
 
 ## Peta kode
@@ -65,6 +62,7 @@ Kunci simpanan `ashen-v1` yang baru (opsional, simpanan lama tetap jalan): `area
 | Bab 3 | `src/ironhold.js` (peta, tahap, tugas, gelombang), `src/ironholdart.js` (gambar Ironhold), `src/lockkeeper.js`, `src/harbor.js`, `src/tide.js` |
 | Selingan | `src/interlude.js` (logika), `src/interludeScene.js` (gambar) |
 | Pertempuran | `src/engine.js`, `src/weather.js`, `src/warden.js`, `src/boss.js` |
+| Audio dan kredit | `src/audio.js`, `src/credits.js` |
 | Presentasi | `src/scene.js`, `src/guidance.js`, `src/portal.js`, `src/travel.js` |
 | Progres | `src/main.js`: dialog, perpindahan area, simpanan `ashen-v1`. Pertahankan simpanan lama. |
 
