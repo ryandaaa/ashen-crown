@@ -2,20 +2,33 @@ import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { chromium } from 'playwright'
 
-// Chromium commits localStorage for file:// pages asynchronously, and an instant reload
-// sometimes reads the store from before the last save. Give the write time to land.
-async function reloadAfterSave(page) {
-  await page.waitForTimeout(1000)
-  await page.reload()
-}
-
 const path =
   process.env.CHROMIUM_PATH || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined)
 const browser = await chromium.launch({ executablePath: path })
 try {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, offline: true })
+  let page = await browser.newPage({ viewport: { width: 1280, height: 800 }, offline: true })
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
+  // "Reload" by reopening the game in a fresh tab that starts from the save the game just wrote.
+  // A real page.reload() here sometimes came back with an empty localStorage in headless
+  // Chromium, which made these checks fail at random without any game bug behind it.
+  const reloadAfterSave = async (old, options = { viewport: { width: 1280, height: 800 } }) => {
+    await old.waitForTimeout(500)
+    const data = await old.evaluate(() => localStorage.getItem('ashen-v1'))
+    const url = old.url()
+    await old.close()
+    const next = await browser.newPage({ ...options, offline: true })
+    next.on('pageerror', (error) => errors.push(error.message))
+    next.setDefaultTimeout(10000)
+    if (data !== null)
+      await next.addInitScript((value) => {
+        if (window.name === 'seeded') return
+        window.name = 'seeded'
+        localStorage.setItem('ashen-v1', value)
+      }, data)
+    await next.goto(url)
+    return next
+  }
   page.setDefaultTimeout(8000)
   await page.goto(new URL('../dist/Ashen-Crown.html', import.meta.url).href)
   await page.waitForSelector('#hud')
@@ -47,12 +60,12 @@ try {
   await page.waitForFunction(() =>
     document.querySelector('#mission span').textContent.includes('courier'),
   )
-  await reloadAfterSave(page)
+  page = await reloadAfterSave(page)
   await page.waitForSelector('#hud')
   assert.equal(await page.locator('#location span').textContent(), 'Emberfall')
   await page.close()
   // Open a separate page with a save produced before the woods expansion.
-  const saved = await browser.newPage({
+  let saved = await browser.newPage({
     viewport: { width: 390, height: 844 },
     offline: true,
     hasTouch: true,
@@ -61,7 +74,8 @@ try {
   saved.on('pageerror', (error) => errors.push(error.message))
   saved.setDefaultTimeout(10000)
   await saved.addInitScript(() => {
-    if (!localStorage.getItem('ashen-v1')) {
+    if (window.name !== 'seeded') {
+      window.name = 'seeded'
       localStorage.setItem(
         'ashen-v1',
         JSON.stringify({ x: 1260, y: 0, cleared: true, finished: true }),
@@ -81,7 +95,11 @@ try {
       document.querySelector('#location span').textContent === 'Whispering Woods' &&
       !document.querySelector('#hud').hidden,
   )
-  await reloadAfterSave(saved)
+  saved = await reloadAfterSave(saved, {
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  })
   await saved.waitForSelector('#hud')
   assert.equal(await saved.locator('#location span').textContent(), 'Whispering Woods')
   await saved.tap('[aria-label="Storm Dominion"]')
@@ -91,8 +109,12 @@ try {
   await saved.close()
   // The sixth door: the bakehouse stays shut until Kael knocks, then the bell stage begins.
   const seed = (save) => (page) =>
+    // Seed once per tab. window.name survives reloads; localStorage read this early sometimes
+    // comes back empty in Chromium, which used to overwrite the game's newer save on reload.
     page.addInitScript((data) => {
-      if (!localStorage.getItem('ashen-v1')) localStorage.setItem('ashen-v1', JSON.stringify(data))
+      if (window.name === 'seeded') return
+      window.name = 'seeded'
+      localStorage.setItem('ashen-v1', JSON.stringify(data))
     }, save)
   const open = async (save) => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, offline: true })
@@ -145,7 +167,7 @@ try {
   await hilt.close()
 
   // The grave marker can be pulled after the signet, and the pull survives a reload.
-  const grave = await open({
+  let grave = await open({
     x: 470,
     y: -40,
     woods: true,
@@ -160,7 +182,7 @@ try {
   await grave.waitForFunction(() =>
     document.querySelector('#notice').textContent.includes('Grave marker pulled up'),
   )
-  await reloadAfterSave(grave)
+  grave = await reloadAfterSave(grave)
   await grave.waitForSelector('#hud')
   assert.equal(
     JSON.parse(await grave.evaluate(() => localStorage.getItem('ashen-v1'))).markerPulled,
@@ -183,7 +205,7 @@ try {
   await coast.close()
 
   // Chapter 3: ferry house checkpoint -> Look at her hands -> speaker switches Ferrywoman -> Ilse -> chains stage.
-  const ferry = await open({
+  let ferry = await open({
     x: 345,
     y: -48,
     area: 'ironhold',
@@ -213,7 +235,7 @@ try {
   await ferry.waitForFunction(() =>
     document.querySelector('#mission span').textContent.includes('Cut the three chains on the sea-lock'),
   )
-  await reloadAfterSave(ferry)
+  ferry = await reloadAfterSave(ferry)
   await ferry.waitForSelector('#hud')
   assert.equal(
     JSON.parse(await ferry.evaluate(() => localStorage.getItem('ashen-v1'))).ironholdStage,
@@ -257,7 +279,7 @@ try {
   await runPage.close()
 
   // Interlude 1: finishing Chapter 1 triggers Bread Before Midnight automatically.
-  const ch1Done = await open({
+  let ch1Done = await open({
     x: 967,
     y: 10,
     road: 'orders',
@@ -278,7 +300,7 @@ try {
     timeout: 6000,
   })
   // Reloading mid-interlude never saves mid-interlude: returns to the present and offers it again.
-  await reloadAfterSave(ch1Done)
+  ch1Done = await reloadAfterSave(ch1Done)
   await ch1Done.waitForSelector('#hud')
   assert.equal(await ch1Done.evaluate(() => document.body.classList.contains('interlude')), false)
   const midSave = JSON.parse(await ch1Done.evaluate(() => localStorage.getItem('ashen-v1')))
@@ -313,7 +335,7 @@ try {
   await ch1Done.keyboard.up('d')
   assert.equal(await ch1Done.evaluate(() => document.body.classList.contains('interlude')), false)
   assert.equal(await ch1Done.locator('#notice').textContent(), '')
-  await reloadAfterSave(ch1Done)
+  ch1Done = await reloadAfterSave(ch1Done)
   await ch1Done.waitForSelector('#hud')
   const afterInterlude = JSON.parse(await ch1Done.evaluate(() => localStorage.getItem('ashen-v1')))
   assert.deepEqual(afterInterlude.interludes, ['bread'])
