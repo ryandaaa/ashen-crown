@@ -6,7 +6,7 @@ Teks ini dipakai untuk layar kredit di game dan untuk halaman rilis di itch.io d
 ASHEN CROWN
 
 Created and directed by
-  [nama pemilik]
+  ryandaaa
 
 Made with AI
   Story planning, design docs, coordination and review
