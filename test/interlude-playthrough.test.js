@@ -4,6 +4,7 @@ import {
   GATE_HEAP,
   INTERLUDE_ID,
   InterludeGame,
+  MARKET_SHADOW_ZONE,
   MAX_LOAVES,
   ODILE_SPEED,
   SEGMENTS,
@@ -15,8 +16,8 @@ import {
 } from '../src/interlude.js'
 
 const DT = 1 / 60
-const MAX_SIM_SECONDS = 180 // generous budget per full playthrough
-const MAX_SEG_SECONDS = 60 // generous budget per segment
+const MAX_SIM_SECONDS = 240 // generous budget per full playthrough
+const MAX_SEG_SECONDS = 90 // generous budget per segment
 
 function runInterludePlaythrough({ useF = false, hideInShadow = false } = {}) {
   const g = new InterludeGame('kitchen')
@@ -43,21 +44,44 @@ function runInterludePlaythrough({ useF = false, hideInShadow = false } = {}) {
     const input = { x: 1, y: 0, space: false, f: false }
 
     if (hideInShadow && g.segment === 'streets') {
-      const targetZone = SHADOW_ZONES[shadowIndex]
-      const activePatrol = g.patrols.find((p) => !p.tookLoaf && p.id === shadowIndex + 1)
-      if (targetZone && activePatrol) {
-        const zx = targetZone.x + targetZone.w / 2
-        const zy = targetZone.y + targetZone.h / 2
-        if (Math.hypot(g.player.x - zx, g.player.y - zy) > 10 && g.player.x < zx + 20) {
-          input.x = Math.sign(zx - g.player.x)
-          input.y = Math.sign(zy - g.player.y)
-        } else if (canSeeOdile({ ...activePatrol, tookLoaf: false }, { ...g.player, crouching: false })) {
-          input.x = 0
-          input.y = 0
-          input.space = true
-        } else {
-          shadowIndex++
+      const threat = g.patrols.find((p) => {
+        if (p.tookLoaf) return false
+        const dx = g.player.x - p.x
+        const dist = Math.abs(dx)
+        const facingPlayer = dx === 0 || Math.sign(dx) === p.dir
+        return dist < 210 && (facingPlayer || dist < 110)
+      })
+      if (threat) {
+        const targetZone = SHADOW_ZONES.reduce((best, z) => {
+          const cx = z.x + z.w / 2
+          const d = Math.abs(cx - g.player.x)
+          if (!best || d < best.d) return { z, cx, d }
+          return best
+        }, null)?.z
+        if (targetZone) {
+          const zx = targetZone.x + targetZone.w / 2
+          const zy = targetZone.y + targetZone.h / 2
+          if (Math.hypot(g.player.x - zx, g.player.y - zy) > 10) {
+            input.x = Math.sign(zx - g.player.x)
+            input.y = Math.sign(zy - g.player.y)
+          } else {
+            input.x = 0
+            input.y = 0
+            input.space = true
+          }
         }
+      }
+    }
+    if (hideInShadow && g.segment === 'market' && g.marketState === 'crowd') {
+      const zx = MARKET_SHADOW_ZONE.x + MARKET_SHADOW_ZONE.w / 2
+      const zy = MARKET_SHADOW_ZONE.y + MARKET_SHADOW_ZONE.h / 2
+      if (Math.hypot(g.player.x - zx, g.player.y - zy) > 10) {
+        input.x = Math.sign(zx - g.player.x)
+        input.y = Math.sign(zy - g.player.y)
+      } else {
+        input.x = 0
+        input.y = 0
+        input.space = true
       }
     }
 
@@ -155,6 +179,7 @@ test('Interlude 1 playthrough completes using only movement input (no F presses)
   assert.ok(!dialogueTags.includes('callName'))
   assert.ok(dialogueTags.includes('river'))
   assert.ok(dialogueTags.includes('gate'))
+  assert.ok(totalTime >= 60, `expected >= 60s bot time, got ${totalTime.toFixed(1)}s`)
   assert.ok(totalTime < MAX_SIM_SECONDS)
 
   // Verify loaf count stayed >= 2 before river/gate even if patrols spotted Odile
@@ -205,6 +230,6 @@ test('Interlude 1 shadow hiding with Space reaches the end without losing loaves
   }
   const loafEvents = events.filter((e) => e.type === 'loafTaken')
   console.log(
-    `[interlude shadow] total=${totalTime.toFixed(1)}s speed=${ODILE_SPEED.toFixed(2)}px/s loavesTaken=${loafEvents.length}`,
+    `[interlude shadow] total=${totalTime.toFixed(1)}s segments=${SEGMENTS.map((s) => `${s}:${res.segmentTimes[s].toFixed(1)}s`).join(' ')} speed=${ODILE_SPEED.toFixed(2)}px/s loavesTaken=${loafEvents.length}`,
   )
 })

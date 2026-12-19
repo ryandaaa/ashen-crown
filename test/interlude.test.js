@@ -1,10 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  ALLEYS,
+  CROWD_DURATION,
   INTERLUDE_DIALOGUE,
   INTERLUDE_ID,
   InterludeGame,
   KAEL_SPEED,
+  MARKET_SHADOW_ZONE,
   MAX_LOAVES,
   MAX_PATROLS,
   ODILE_SPEED,
@@ -131,18 +134,25 @@ test('loaves never hit zero even if caught by all four patrols', () => {
   assert.ok(g.loaves > 0)
 })
 
-test('F at the market is optional and the bell rings either way', () => {
+test('F at the market is optional, crowd column passes first, and the bell rings either way', () => {
   // Without pressing F
   const silent = new InterludeGame('market')
-  const silentEvents = stepMany(silent, 500, { x: 1, y: 0 })
+  const silentEvents = stepMany(silent, 1200, { x: 1, y: 0 })
   assert.equal(silent.calledName, false)
   assert.equal(silent.bellRang, true)
   assert.ok(silentEvents.some((e) => e.type === 'chime'))
   assert.ok(!silentEvents.some((e) => e.type === 'dialogue' && e.tag === 'callName'))
 
-  // With pressing F
+  // With pressing F: wait through the crowd column before the Kael moment arrives
   const called = new InterludeGame('market')
   stepMany(called, 90, { x: 1, y: 0 })
+  assert.equal(called.marketState, 'crowd')
+  assert.equal(called.prompt(), null)
+  assert.equal(
+    inShadow(MARKET_SHADOW_ZONE.x + MARKET_SHADOW_ZONE.w / 2, MARKET_SHADOW_ZONE.y + 20, 'market'),
+    true,
+  )
+  stepMany(called, Math.ceil((CROWD_DURATION + 0.5) / DT), { x: 0, y: 0, space: true })
   assert.equal(called.marketState, 'passing')
   assert.equal(called.prompt()?.name, 'Call his name')
   const callEvents = []
@@ -152,6 +162,22 @@ test('F at the market is optional and the bell rings either way', () => {
   assert.ok(callEvents.some((e) => e.type === 'chime'))
   const callDlg = callEvents.find((e) => e.type === 'dialogue' && e.tag === 'callName')
   assert.deepEqual(callDlg.lines, [['Odile', 'Kael—']])
+})
+
+test('three alleys each have shadows and lantern patrols stay at most four', () => {
+  assert.equal(ALLEYS.length, 3)
+  const g = new InterludeGame('streets')
+  assert.ok(g.patrols.length <= MAX_PATROLS && MAX_PATROLS <= 4)
+  for (const alley of ALLEYS) {
+    assert.ok(
+      SHADOW_ZONES.some((z) => z.alley === alley.id),
+      `expected shadow alcoves in alley ${alley.id}`,
+    )
+    assert.ok(
+      g.patrols.some((p) => p.alley === alley.id),
+      `expected at least one lantern patrol in alley ${alley.id}`,
+    )
+  }
 })
 
 test('Varric last two lines depend on remaining loaves', () => {
@@ -186,7 +212,7 @@ test('Varric last two lines depend on remaining loaves', () => {
 test('segment order runs kitchen -> streets -> market -> river -> gate using movement only', () => {
   const g = new InterludeGame('kitchen')
   const seen = [g.segment]
-  stepMany(g, 3600, { x: 1, y: 0 }, (e) => {
+  stepMany(g, 5400, { x: 1, y: 0 }, (e) => {
     if (e.type === 'segment') seen.push(e.segment)
   })
   assert.deepEqual(seen, SEGMENTS)

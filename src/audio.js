@@ -7,8 +7,11 @@ import { woodsStyles, chime } from './music.js'
 
 const MIN_GAIN = 0.0001
 const LOOKAHEAD_S = 0.6
-const TICK_MS = 100
+const TICK_MS = 50
 const MAX_VOICES = 24
+const MUSIC_BUS_LEVEL = 0.5
+const SFX_BUS_LEVEL = 0.9
+const SFX_POOL_SIZE = 4
 export const CROSSFADE_S = 1.5
 export const BGM_BASE_PATH = 'audio/bgm/'
 export const SFX_BASE_PATH = 'audio/sfx/'
@@ -102,6 +105,50 @@ export function selectBgmTrack(state = {}) {
 
 export function chooseAudioSource(status) {
   return status === 'ready' ? 'recorded' : 'synth'
+}
+
+export function shouldUseMediaElement({
+  protocol = '',
+  fetchFailed = false,
+  hasAudioElement = false,
+} = {}) {
+  if (!hasAudioElement) return false
+  return protocol === 'file:' || !!fetchFailed
+}
+
+export function chooseRecordedBackend({
+  protocol = '',
+  hasFetch = true,
+  fetchFailed = false,
+  hasAudioElement = false,
+} = {}) {
+  if (shouldUseMediaElement({ protocol, fetchFailed, hasAudioElement })) return 'element'
+  if (hasFetch && !fetchFailed) return 'webaudio'
+  return 'synth'
+}
+
+export function computeMediaVolume({
+  gain = 1,
+  busLevel = MUSIC_BUS_LEVEL,
+  muted = false,
+} = {}) {
+  if (muted) return 0
+  return Math.max(0, Math.min(1, gain * busLevel))
+}
+
+export function evaluateMediaFade({
+  startGain = 0,
+  targetGain = 1,
+  startTime = 0,
+  now = 0,
+  duration = CROSSFADE_S,
+} = {}) {
+  if (duration <= 0) return { gain: targetGain, done: true }
+  const p = Math.max(0, Math.min(1, (now - startTime) / duration))
+  if (p >= 1) return { gain: targetGain, done: true }
+  const { inGain, outGain } = crossfadeGains(p)
+  const ease = targetGain >= startGain ? inGain : 1 - outGain
+  return { gain: startGain + (targetGain - startGain) * ease, done: false }
 }
 
 export function crossfadeGains(progress) {
@@ -289,12 +336,21 @@ export class Soundtrack {
     this._bgmBase = options.bgmBase ?? BGM_BASE_PATH
     this._sfxBase = options.sfxBase ?? SFX_BASE_PATH
     this._fetch = options.fetch ?? (typeof fetch === 'function' ? fetch : null)
+    this._protocol =
+      options.protocol ?? (typeof location !== 'undefined' ? location.protocol : '')
+    this._createAudio =
+      options.createAudio ??
+      (typeof Audio === 'function' ? (src) => new Audio(src) : null)
+    this._clock = options.clock ?? (() => (this._ctx ? this._ctx.currentTime : performance.now() / 1000))
     this._bgmCache = new Map()
     this._sfxCache = new Map()
     this._currentTrack = null
     this._activeRecordedTrack = null
     this._activeLoop = null
     this._pendingLoop = null
+    this._mediaActive = null
+    this._mediaFadingOut = []
+    this._activeSfxElements = new Set()
     this._synthMutedForBgm = false
   }
 
@@ -338,13 +394,13 @@ export class Soundtrack {
     comp.connect(ctx.destination)
     this._master = master
 
-    this._musicBus = this._g(0.5)
+    this._musicBus = this._g(MUSIC_BUS_LEVEL)
     this._musicBus.connect(master)
     this._synthBus = this._g(1)
     this._synthBus.connect(this._musicBus)
     this._recordedBus = this._g(1)
     this._recordedBus.connect(this._musicBus)
-    this._sfxBus = this._g(0.9)
+    this._sfxBus = this._g(SFX_BUS_LEVEL)
     this._sfxBus.connect(master)
 
     this._noiseBuf = this._makeBuffer(2, false)
@@ -363,6 +419,7 @@ export class Soundtrack {
     if (this._master) {
       this._master.gain.setTargetAtTime(this._muted ? 0 : 1, this._ctx.currentTime, 0.05)
     }
+    this._syncMediaVolumes()
   }
 
   battle(on) {
@@ -393,9 +450,13 @@ export class Soundtrack {
 
     const entry = this._ensureBgm(desired)
     const source = chooseAudioSource(entry.status)
-    if (source === 'recorded' && entry.buffer) {
+    if (source === 'recorded' && entry.kind === 'buffer' && entry.buffer) {
       if (changed || this._activeRecordedTrack !== desired) {
         this._switchToRecorded(desired, entry.buffer)
+      }
+    } else if (source === 'recorded' && entry.kind === 'element' && entry.url) {
+      if (changed || this._activeRecordedTrack !== desired) {
+        this._switchToRecordedMedia(desired, entry)
       }
     } else if (changed || this._activeRecordedTrack) {
       this._switchToSynth()
@@ -405,15 +466,36 @@ export class Soundtrack {
   _ensureBgm(name) {
     let entry = this._bgmCache.get(name)
     if (entry) return entry
-    entry = { status: 'loading', buffer: null }
+    const url = bgmUrl(name, this._bgmBase)
+    entry = { status: 'loading', kind: null, buffer: null, url, element: null }
     this._bgmCache.set(name, entry)
-    this._loadBuffer(bgmUrl(name, this._bgmBase)).then((buffer) => {
-      if (buffer) {
+
+    const backend = chooseRecordedBackend({
+      protocol: this._protocol,
+      hasFetch: !!this._fetch,
+      fetchFailed: false,
+      hasAudioElement: !!this._createAudio,
+    })
+
+    if (backend === 'element') {
+      this._loadMediaBgm(name, entry)
+      return entry
+    }
+    if (backend !== 'webaudio') {
+      entry.status = 'missing'
+      return entry
+    }
+
+    this._loadBuffer(url).then((result) => {
+      if (result.ok) {
         entry.status = 'ready'
-        entry.buffer = buffer
+        entry.kind = 'buffer'
+        entry.buffer = result.buffer
         if (this._ctx && this._currentTrack === name && this._activeRecordedTrack !== name) {
-          this._switchToRecorded(name, buffer)
+          this._switchToRecorded(name, result.buffer)
         }
+      } else if (result.fetchFailed && this._createAudio) {
+        this._loadMediaBgm(name, entry)
       } else {
         entry.status = 'missing'
       }
@@ -424,12 +506,33 @@ export class Soundtrack {
   _ensureSfx(fileName) {
     let entry = this._sfxCache.get(fileName)
     if (entry) return entry
-    entry = { status: 'loading', buffer: null }
+    const url = sfxUrl(fileName, this._sfxBase)
+    entry = { status: 'loading', kind: null, buffer: null, url, pool: [] }
     this._sfxCache.set(fileName, entry)
-    this._loadBuffer(sfxUrl(fileName, this._sfxBase)).then((buffer) => {
-      if (buffer) {
+
+    const backend = chooseRecordedBackend({
+      protocol: this._protocol,
+      hasFetch: !!this._fetch,
+      fetchFailed: false,
+      hasAudioElement: !!this._createAudio,
+    })
+
+    if (backend === 'element') {
+      this._loadMediaSfx(fileName, entry)
+      return entry
+    }
+    if (backend !== 'webaudio') {
+      entry.status = 'missing'
+      return entry
+    }
+
+    this._loadBuffer(url).then((result) => {
+      if (result.ok) {
         entry.status = 'ready'
-        entry.buffer = buffer
+        entry.kind = 'buffer'
+        entry.buffer = result.buffer
+      } else if (result.fetchFailed && this._createAudio) {
+        this._loadMediaSfx(fileName, entry)
       } else {
         entry.status = 'missing'
       }
@@ -438,16 +541,322 @@ export class Soundtrack {
   }
 
   async _loadBuffer(url) {
-    if (!this._ctx || !this._fetch) return null
+    if (!this._ctx || !this._fetch) return { ok: false, missing: true }
+    let res
     try {
-      const res = await this._fetch(url)
-      if (!res || !res.ok) return null
-      const bytes = await res.arrayBuffer()
-      if (!bytes || !bytes.byteLength) return null
-      const decoded = await this._ctx.decodeAudioData(bytes)
-      return decoded || null
+      res = await this._fetch(url)
     } catch {
-      return null
+      return { ok: false, fetchFailed: true }
+    }
+    if (!res || !res.ok) return { ok: false, missing: true }
+    try {
+      const bytes = await res.arrayBuffer()
+      if (!bytes || !bytes.byteLength) return { ok: false, missing: true }
+      const decoded = await this._ctx.decodeAudioData(bytes)
+      return decoded ? { ok: true, buffer: decoded } : { ok: false, missing: true }
+    } catch {
+      return { ok: false, missing: true }
+    }
+  }
+
+  _attachMediaListeners(el, events, handler) {
+    for (const evt of events) {
+      if (typeof el.addEventListener === 'function') {
+        el.addEventListener(evt, handler, { once: true })
+      }
+    }
+  }
+
+  _mountMediaElement(el, role) {
+    if (typeof document === 'undefined' || !document.body) return
+    if (el && typeof el.setAttribute === 'function' && !el.isConnected) {
+      el.setAttribute('data-ashen-audio', role)
+      el.hidden = true
+      document.body.appendChild(el)
+    }
+  }
+
+  _unmountMediaElement(el) {
+    if (el && typeof el.remove === 'function' && el.isConnected) {
+      el.remove()
+    }
+  }
+
+  _loadMediaBgm(name, entry) {
+    if (!this._createAudio) {
+      entry.status = 'missing'
+      return
+    }
+    let el
+    try {
+      el = this._createAudio(entry.url)
+    } catch {
+      entry.status = 'missing'
+      return
+    }
+    el.preload = 'auto'
+    el.loop = false
+    el.muted = this._muted
+    el.volume = 0
+    entry.element = el
+
+    let settled = false
+    const onReady = () => {
+      if (settled) return
+      settled = true
+      entry.status = 'ready'
+      entry.kind = 'element'
+      if (this._ctx && this._currentTrack === name && this._activeRecordedTrack !== name) {
+        this._switchToRecordedMedia(name, entry)
+      }
+    }
+    const onError = () => {
+      if (settled) return
+      settled = true
+      entry.status = 'missing'
+      entry.element = null
+      this._unmountMediaElement(el)
+    }
+
+    this._attachMediaListeners(el, ['canplay', 'loadeddata', 'canplaythrough'], onReady)
+    this._attachMediaListeners(el, ['error'], onError)
+    if (typeof el.load === 'function') {
+      try {
+        el.load()
+      } catch {
+        onError()
+      }
+    }
+  }
+
+  _loadMediaSfx(_fileName, entry) {
+    if (!this._createAudio) {
+      entry.status = 'missing'
+      return
+    }
+    let el
+    try {
+      el = this._createAudio(entry.url)
+    } catch {
+      entry.status = 'missing'
+      return
+    }
+    el.preload = 'auto'
+    el.loop = false
+    el.muted = this._muted
+    el.volume = computeMediaVolume({ gain: 1, busLevel: SFX_BUS_LEVEL, muted: this._muted })
+    entry.pool.push(el)
+
+    let settled = false
+    const onReady = () => {
+      if (settled) return
+      settled = true
+      entry.status = 'ready'
+      entry.kind = 'element'
+    }
+    const onError = () => {
+      if (settled) return
+      settled = true
+      entry.status = 'missing'
+      entry.pool = []
+    }
+
+    this._attachMediaListeners(el, ['canplay', 'loadeddata', 'canplaythrough'], onReady)
+    this._attachMediaListeners(el, ['error'], onError)
+    if (typeof el.load === 'function') {
+      try {
+        el.load()
+      } catch {
+        onError()
+      }
+    }
+  }
+
+  _startMediaBgmItem(name, url, preloadedEl, now, fadeIn) {
+    let el = preloadedEl
+    if (!el || (!el.paused && !el.ended)) {
+      if (!this._createAudio) return null
+      try {
+        el = this._createAudio(url)
+      } catch {
+        return null
+      }
+    }
+    el.preload = 'auto'
+    el.loop = false
+    el.muted = this._muted
+    try {
+      if (el.currentTime > 0) el.currentTime = 0
+    } catch {}
+    const startGain = fadeIn > 0 ? 0 : 1
+    el.volume = computeMediaVolume({ gain: startGain, busLevel: MUSIC_BUS_LEVEL, muted: this._muted })
+    this._mountMediaElement(el, 'bgm')
+
+    const item = {
+      name,
+      url,
+      el,
+      gain: startGain,
+      fade:
+        fadeIn > 0
+          ? { startGain: 0, targetGain: 1, startTime: now, duration: fadeIn }
+          : null,
+      loopStarted: false,
+      ended: false,
+    }
+
+    if (typeof el.addEventListener === 'function') {
+      el.addEventListener(
+        'ended',
+        () => {
+          item.ended = true
+          this._unmountMediaElement(el)
+        },
+        { once: true },
+      )
+    }
+
+    if (typeof el.play === 'function') {
+      const promise = el.play()
+      if (promise && typeof promise.catch === 'function') {
+        promise.catch((err) => {
+          if (err && err.name === 'NotSupportedError') {
+            const cached = this._bgmCache.get(name)
+            if (cached) cached.status = 'missing'
+            item.ended = true
+            this._unmountMediaElement(el)
+            if (this._currentTrack === name) this._switchToSynth()
+          }
+        })
+      }
+    }
+    return item
+  }
+
+  _fadeOutMediaItem(item, now, duration) {
+    if (!item || item.ended) return
+    item.fade = {
+      startGain: item.gain,
+      targetGain: 0,
+      startTime: now,
+      duration,
+    }
+    this._mediaFadingOut.push(item)
+  }
+
+  _syncMediaVolumes() {
+    if (this._mediaActive && this._mediaActive.el) {
+      this._mediaActive.el.muted = this._muted
+      this._mediaActive.el.volume = computeMediaVolume({
+        gain: this._mediaActive.gain,
+        busLevel: MUSIC_BUS_LEVEL,
+        muted: this._muted,
+      })
+    }
+    for (const item of this._mediaFadingOut) {
+      if (!item.el) continue
+      item.el.muted = this._muted
+      item.el.volume = computeMediaVolume({
+        gain: item.gain,
+        busLevel: MUSIC_BUS_LEVEL,
+        muted: this._muted,
+      })
+    }
+    for (const el of this._activeSfxElements) {
+      el.muted = this._muted
+      el.volume = computeMediaVolume({
+        gain: 1,
+        busLevel: SFX_BUS_LEVEL,
+        muted: this._muted,
+      })
+    }
+  }
+
+  _updateMediaElements(now) {
+    if (this._mediaActive) {
+      const item = this._mediaActive
+      if (item.fade) {
+        const res = evaluateMediaFade({ ...item.fade, now })
+        item.gain = res.gain
+        if (res.done) item.fade = null
+      }
+      if (item.el) {
+        item.el.muted = this._muted
+        item.el.volume = computeMediaVolume({
+          gain: item.gain,
+          busLevel: MUSIC_BUS_LEVEL,
+          muted: this._muted,
+        })
+        const dur = Number.isFinite(item.el.duration) ? item.el.duration : 0
+        if (!item.loopStarted && dur > 0 && this._activeRecordedTrack === item.name) {
+          const plan = planLoopCrossfade({ duration: dur, startTime: 0, overlap: CROSSFADE_S })
+          if (item.el.currentTime >= plan.nextStartTime) {
+            item.loopStarted = true
+            this._fadeOutMediaItem(item, now, plan.overlap)
+            this._mediaActive = this._startMediaBgmItem(item.name, item.url, null, now, plan.overlap)
+          }
+        }
+      }
+      if (item.ended) {
+        this._unmountMediaElement(item.el)
+        if (this._mediaActive === item) this._mediaActive = null
+      }
+    }
+
+    const stillFading = []
+    for (const item of this._mediaFadingOut) {
+      if (item.fade) {
+        const res = evaluateMediaFade({ ...item.fade, now })
+        item.gain = res.gain
+        if (res.done) item.fade = null
+      }
+      if (item.el) {
+        item.el.muted = this._muted
+        item.el.volume = computeMediaVolume({
+          gain: item.gain,
+          busLevel: MUSIC_BUS_LEVEL,
+          muted: this._muted,
+        })
+      }
+      if (item.ended || (!item.fade && item.gain <= 0.001)) {
+        try {
+          item.el?.pause?.()
+        } catch {}
+        this._unmountMediaElement(item.el)
+      } else {
+        stillFading.push(item)
+      }
+    }
+    this._mediaFadingOut = stillFading
+  }
+
+  _switchToRecordedMedia(name, entry) {
+    const now = this._clock()
+    if (this._pendingLoop) {
+      this._stopLoopEntry(this._pendingLoop, now, CROSSFADE_S)
+      this._pendingLoop = null
+    }
+    if (this._activeLoop) {
+      this._stopLoopEntry(this._activeLoop, now, CROSSFADE_S)
+      this._activeLoop = null
+    }
+    if (this._mediaActive) {
+      this._fadeOutMediaItem(this._mediaActive, now, CROSSFADE_S)
+      this._mediaActive = null
+    }
+
+    const next = this._startMediaBgmItem(name, entry.url, entry.element, now, CROSSFADE_S)
+    entry.element = null
+    if (!next) {
+      entry.status = 'missing'
+      this._switchToSynth()
+      return
+    }
+    this._activeRecordedTrack = name
+    this._mediaActive = next
+    this._synthMutedForBgm = true
+    if (this._synthBus) {
+      this._rampGain(this._synthBus.gain, this._ctx.currentTime + 0.02, 0, CROSSFADE_S)
     }
   }
 
@@ -553,6 +962,10 @@ export class Soundtrack {
       this._stopLoopEntry(this._activeLoop, now, fade.duration)
       this._activeLoop = null
     }
+    if (this._mediaActive) {
+      this._fadeOutMediaItem(this._mediaActive, this._clock(), fade.duration)
+      this._mediaActive = null
+    }
 
     this._activeRecordedTrack = name
     this._activeLoop = this._startRecordedInstance(name, buffer, fade.startTime, fade.duration)
@@ -571,6 +984,10 @@ export class Soundtrack {
     if (this._activeLoop) {
       this._stopLoopEntry(this._activeLoop, now, fade.duration)
       this._activeLoop = null
+    }
+    if (this._mediaActive) {
+      this._fadeOutMediaItem(this._mediaActive, this._clock(), fade.duration)
+      this._mediaActive = null
     }
 
     this._activeRecordedTrack = null
@@ -594,7 +1011,7 @@ export class Soundtrack {
 
     const fileName = SFX_FILES[key]
     const entry = this._ensureSfx(fileName)
-    if (chooseAudioSource(entry.status) === 'recorded' && entry.buffer) {
+    if (chooseAudioSource(entry.status) === 'recorded' && entry.kind === 'buffer' && entry.buffer) {
       const start = now + 0.005
       const src = this._ctx.createBufferSource()
       src.buffer = entry.buffer
@@ -603,6 +1020,52 @@ export class Soundtrack {
       src.start(start)
       this._voiceEnds.push(now + Math.max(0.05, entry.buffer.duration))
       return
+    }
+    if (chooseAudioSource(entry.status) === 'recorded' && entry.kind === 'element' && this._createAudio) {
+      let el = entry.pool.find((item) => item.paused || item.ended)
+      if (!el && entry.pool.length < SFX_POOL_SIZE) {
+        try {
+          el = this._createAudio(entry.url)
+          el.preload = 'auto'
+          el.loop = false
+          entry.pool.push(el)
+        } catch {
+          el = null
+        }
+      }
+      if (!el && entry.pool.length) el = entry.pool[0]
+      if (el) {
+        try {
+          el.currentTime = 0
+        } catch {}
+        el.muted = this._muted
+        el.volume = computeMediaVolume({ gain: 1, busLevel: SFX_BUS_LEVEL, muted: this._muted })
+        this._activeSfxElements.add(el)
+        if (typeof el.addEventListener === 'function') {
+          el.addEventListener(
+            'ended',
+            () => this._activeSfxElements.delete(el),
+            { once: true },
+          )
+        }
+        const dur = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : 0.4
+        this._voiceEnds.push(now + Math.max(0.05, dur))
+        if (typeof el.play === 'function') {
+          const p = el.play()
+          if (p && typeof p.catch === 'function') {
+            p.catch((err) => {
+              this._activeSfxElements.delete(el)
+              if (err && err.name === 'NotSupportedError') {
+                entry.status = 'missing'
+                if (Object.prototype.hasOwnProperty.call(SFX_METHODS, key)) {
+                  this[SFX_METHODS[key]](now + 0.005)
+                }
+              }
+            })
+          }
+        }
+        return
+      }
     }
 
     if (!Object.prototype.hasOwnProperty.call(SFX_METHODS, key)) return
@@ -616,6 +1079,8 @@ export class Soundtrack {
     const ctx = this._ctx
     if (!ctx) return
     const now = ctx.currentTime
+
+    this._updateMediaElements(this._clock())
 
     if (this._activeLoop && this._activeRecordedTrack) {
       const { name, buffer, plan } = this._activeLoop

@@ -52,22 +52,36 @@ function normalizeAngle(a) {
   return a
 }
 
+export const ALLEY_WIDTH = 1680
+export const ALLEYS = [
+  { id: 1, startX: 0, endX: 1680 },
+  { id: 2, startX: 1680, endX: 3360 },
+  { id: 3, startX: 3360, endX: 5040 },
+]
+export const CROWD_DURATION = 9.0
+
 export const SEGMENT_BOUNDS = {
   kitchen: { minX: 46, maxX: 330, minY: -30, maxY: 52, exitX: 292, startX: 84, startY: 16 },
-  streets: { minX: 44, maxX: 960, minY: -54, maxY: 56, exitX: 916, startX: 72, startY: 14 },
-  market: { minX: 44, maxX: 480, minY: -48, maxY: 56, exitX: 432, startX: 74, startY: 12 },
+  streets: { minX: 44, maxX: 5000, minY: -54, maxY: 56, exitX: 4960, startX: 72, startY: 14 },
+  market: { minX: 44, maxX: 620, minY: -48, maxY: 56, exitX: 572, startX: 74, startY: 12 },
   river: { minX: 44, maxX: 440, minY: -48, maxY: 54, exitX: 386, startX: 74, startY: 12 },
   gate: { minX: 44, maxX: 390, minY: -44, maxY: 52, exitX: null, startX: 74, startY: 14 },
 }
 
-// Dark alcove shadow zones along the north wall of the town streets.
+// Dark alcove shadow zones along the north wall of the three alleys.
 // Holding Space (crouch / hold still) inside any shadow hides Odile and the cart.
-export const SHADOW_ZONES = [
-  { x: 145, y: -56, w: 96, h: 52 },
-  { x: 365, y: -56, w: 96, h: 52 },
-  { x: 585, y: -56, w: 96, h: 52 },
-  { x: 795, y: -56, w: 96, h: 52 },
-]
+const ALLEY_LOCAL_SHADOWS = [145, 365, 585, 795, 1180, 1410]
+export const SHADOW_ZONES = ALLEYS.flatMap((alley) =>
+  ALLEY_LOCAL_SHADOWS.map((lx) => ({
+    alley: alley.id,
+    x: alley.startX + lx,
+    y: -56,
+    w: 96,
+    h: 52,
+  })),
+)
+
+export const MARKET_SHADOW_ZONE = { x: 140, y: -56, w: 96, h: 52 }
 
 export const MARKET_CROSSING_X = 278
 export const VARRIC_SPOT = { x: 288, y: 6 }
@@ -77,12 +91,13 @@ export function createPatrols() {
   return [
     {
       id: 1,
-      x: 245,
+      alley: 1,
+      x: 680,
       y: 18,
       homeY: 18,
-      minX: 135,
-      maxX: 320,
-      speed: 48,
+      minX: 250,
+      maxX: 1460,
+      speed: 50,
       dir: -1,
       range: 136,
       halfAngle: 0.44,
@@ -94,12 +109,13 @@ export function createPatrols() {
     },
     {
       id: 2,
-      x: 470,
+      alley: 2,
+      x: 2420,
       y: 18,
       homeY: 18,
-      minX: 350,
-      maxX: 545,
-      speed: 50,
+      minX: 1920,
+      maxX: 3140,
+      speed: 52,
       dir: 1,
       range: 136,
       halfAngle: 0.44,
@@ -111,12 +127,13 @@ export function createPatrols() {
     },
     {
       id: 3,
-      x: 685,
+      alley: 3,
+      x: 3980,
       y: 18,
       homeY: 18,
-      minX: 575,
-      maxX: 760,
-      speed: 46,
+      minX: 3560,
+      maxX: 4320,
+      speed: 48,
       dir: -1,
       range: 136,
       halfAngle: 0.44,
@@ -128,11 +145,12 @@ export function createPatrols() {
     },
     {
       id: 4,
-      x: 875,
+      alley: 3,
+      x: 4720,
       y: 18,
       homeY: 18,
-      minX: 770,
-      maxX: 930,
+      minX: 4440,
+      maxX: 4920,
       speed: 48,
       dir: 1,
       range: 136,
@@ -146,7 +164,11 @@ export function createPatrols() {
   ]
 }
 
-export function inShadow(x, y) {
+export function inShadow(x, y, segment = 'streets') {
+  if (segment === 'market') {
+    const z = MARKET_SHADOW_ZONE
+    return x >= z.x && x <= z.x + z.w && y >= z.y && y <= z.y + z.h
+  }
   return SHADOW_ZONES.some(
     (z) => x >= z.x && x <= z.x + z.w && y >= z.y && y <= z.y + z.h,
   )
@@ -183,8 +205,10 @@ export class InterludeGame {
 
     // Segment flags
     this.kitchenSpoke = false
-    this.marketState = 'enter' // enter | passing | open
+    this.marketState = 'enter' // enter | crowd | passing | open
     this.marketElapsed = 0
+    this.crowdElapsed = 0
+    this.crowdY = 190
     this.calledName = false
     this.bellRang = false
     this.bellPulse = 0
@@ -218,7 +242,10 @@ export class InterludeGame {
   }
 
   get hidden() {
-    return this.player.crouching && this.segment === 'streets' && inShadow(this.player.x, this.player.y)
+    if (!this.player.crouching) return false
+    if (this.segment === 'streets') return inShadow(this.player.x, this.player.y, 'streets')
+    if (this.segment === 'market') return inShadow(this.player.x, this.player.y, 'market')
+    return false
   }
 
   get speed() {
@@ -248,6 +275,8 @@ export class InterludeGame {
     if (name === 'market') {
       this.marketState = 'enter'
       this.marketElapsed = 0
+      this.crowdElapsed = 0
+      this.crowdY = 190
       this.calledName = false
       this.bellRang = false
       this.bellPulse = 0
@@ -415,7 +444,10 @@ export class InterludeGame {
       p.moving = true
       let nx = clamp(p.x + ix * ODILE_SPEED * dt, b.minX, b.maxX)
       let ny = clamp(p.y + iy * ODILE_SPEED * 0.72 * dt, b.minY, b.maxY)
-      if (this.segment === 'market' && this.marketState === 'passing') {
+      if (
+        this.segment === 'market' &&
+        (this.marketState === 'crowd' || this.marketState === 'passing')
+      ) {
         nx = Math.min(nx, 204)
       }
       if (this.segment === 'river' && this.riverState === 'approach') {
@@ -492,13 +524,24 @@ export class InterludeGame {
       return events
     }
 
-    // Segment 3: Market crossing
+    // Segment 3: Market crossing (crowd column passes first, then the Kael moment)
     if (this.segment === 'market') {
       if (this.marketState === 'enter' && p.x >= 165) {
-        this.marketState = 'passing'
-        this.marketElapsed = 0
-        this.dialogueLock = true
-        events.push({ type: 'dialogue', lines: INTERLUDE_DIALOGUE.market, tag: 'market' })
+        this.marketState = 'crowd'
+        this.crowdElapsed = 0
+        this.crowdY = 190
+        return events
+      }
+      if (this.marketState === 'crowd') {
+        this.crowdElapsed += dt
+        this.crowdY -= 58 * dt
+        if (this.crowdElapsed >= CROWD_DURATION) {
+          this.marketState = 'passing'
+          this.marketElapsed = 0
+          this.columnY = 128
+          this.dialogueLock = true
+          events.push({ type: 'dialogue', lines: INTERLUDE_DIALOGUE.market, tag: 'market' })
+        }
         return events
       }
       if (this.marketState === 'passing') {

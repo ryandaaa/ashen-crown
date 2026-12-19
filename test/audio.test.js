@@ -8,12 +8,16 @@ import {
   Soundtrack,
   bgmUrl,
   chooseAudioSource,
+  chooseRecordedBackend,
+  computeMediaVolume,
   crossfadeGains,
+  evaluateMediaFade,
   planCrossfade,
   planLoopCrossfade,
   resolveSfxKey,
   selectBgmTrack,
   sfxUrl,
+  shouldUseMediaElement,
 } from '../src/audio.js'
 import { CREDITS_TEXT, parseCredits } from '../src/credits.js'
 
@@ -306,4 +310,174 @@ test('CREDITS_TEXT matches docs/CREDITS.md fenced text block verbatim', () => {
   const blocks = parseCredits(CREDITS_TEXT)
   assert.equal(blocks[0].isTitle, true)
   assert.equal(blocks[0].lines[0].text, 'ASHEN CROWN')
+})
+
+test('media element backend decision handles file://, fetch failure, volume and fades', () => {
+  assert.equal(
+    shouldUseMediaElement({ protocol: 'file:', fetchFailed: false, hasAudioElement: true }),
+    true,
+  )
+  assert.equal(
+    shouldUseMediaElement({ protocol: 'https:', fetchFailed: true, hasAudioElement: true }),
+    true,
+  )
+  assert.equal(
+    shouldUseMediaElement({ protocol: 'https:', fetchFailed: false, hasAudioElement: true }),
+    false,
+  )
+  assert.equal(
+    shouldUseMediaElement({ protocol: 'file:', fetchFailed: true, hasAudioElement: false }),
+    false,
+  )
+
+  assert.equal(
+    chooseRecordedBackend({ protocol: 'file:', hasFetch: true, hasAudioElement: true }),
+    'element',
+  )
+  assert.equal(
+    chooseRecordedBackend({ protocol: 'http:', hasFetch: true, fetchFailed: true, hasAudioElement: true }),
+    'element',
+  )
+  assert.equal(
+    chooseRecordedBackend({ protocol: 'http:', hasFetch: true, fetchFailed: false, hasAudioElement: true }),
+    'webaudio',
+  )
+  assert.equal(
+    chooseRecordedBackend({ protocol: 'http:', hasFetch: false, fetchFailed: false, hasAudioElement: false }),
+    'synth',
+  )
+
+  assert.equal(computeMediaVolume({ gain: 1, busLevel: 0.5, muted: false }), 0.5)
+  assert.equal(computeMediaVolume({ gain: 1, busLevel: 0.9, muted: false }), 0.9)
+  assert.equal(computeMediaVolume({ gain: 1, busLevel: 0.9, muted: true }), 0)
+  assert.equal(computeMediaVolume({ gain: 2, busLevel: 0.9, muted: false }), 1)
+
+  const start = evaluateMediaFade({ startGain: 0, targetGain: 1, startTime: 10, now: 10, duration: 1.5 })
+  assert.equal(start.gain, 0)
+  assert.equal(start.done, false)
+  const mid = evaluateMediaFade({ startGain: 0, targetGain: 1, startTime: 10, now: 10.75, duration: 1.5 })
+  approx(mid.gain, Math.SQRT1_2)
+  assert.equal(mid.done, false)
+  const end = evaluateMediaFade({ startGain: 0, targetGain: 1, startTime: 10, now: 11.5, duration: 1.5 })
+  assert.equal(end.gain, 1)
+  assert.equal(end.done, true)
+})
+
+function makeFakeMediaElement(src, missingPaths = new Set()) {
+  const listeners = new Map()
+  return {
+    src,
+    preload: '',
+    loop: false,
+    muted: false,
+    volume: 1,
+    currentTime: 0,
+    duration: 4.0,
+    paused: true,
+    ended: false,
+    playCalls: 0,
+    pauseCalls: 0,
+    addEventListener(type, fn) {
+      if (!listeners.has(type)) listeners.set(type, [])
+      listeners.get(type).push(fn)
+    },
+    emit(type) {
+      for (const fn of listeners.get(type) ?? []) fn()
+      listeners.delete(type)
+    },
+    load() {
+      queueMicrotask(() => {
+        if (missingPaths.has(src)) this.emit('error')
+        else this.emit('canplay')
+      })
+    },
+    play() {
+      this.paused = false
+      this.playCalls++
+      return Promise.resolve()
+    },
+    pause() {
+      this.paused = true
+      this.pauseCalls++
+    },
+  }
+}
+
+test('Soundtrack uses HTMLAudioElement on file:// without fetch, crossfades, pools SFX and mutes', async () => {
+  const prevAudioContext = globalThis.AudioContext
+  const { FakeAudioContext } = makeFakeAudioContext()
+  globalThis.AudioContext = FakeAudioContext
+  let now = 0
+  let fetchCalls = 0
+  const createdElements = []
+  const missing = new Set(['audio/bgm/bgm_ironhold.mp3'])
+
+  try {
+    const soundtrack = new Soundtrack({
+      protocol: 'file:',
+      clock: () => now,
+      fetch: async () => {
+        fetchCalls++
+        throw new Error('must not fetch on file://')
+      },
+      createAudio: (src) => {
+        const el = makeFakeMediaElement(src, missing)
+        createdElements.push(el)
+        return el
+      },
+    })
+
+    soundtrack.start()
+    clearInterval(soundtrack._timer)
+    await new Promise((r) => setTimeout(r, 15))
+
+    assert.equal(fetchCalls, 0, 'file:// must skip fetch and use HTMLAudioElement')
+    assert.equal(soundtrack._activeRecordedTrack, 'bgm_emberfall')
+    assert.equal(soundtrack._synthMutedForBgm, true)
+    assert.ok(soundtrack._mediaActive?.el.src.includes('bgm_emberfall.mp3'))
+    assert.equal(soundtrack._mediaActive.el.paused, false)
+
+    // Crossfade progress updates element.volume up to MUSIC_BUS_LEVEL (0.5)
+    now = 0.75
+    soundtrack._updateMediaElements(now)
+    assert.ok(soundtrack._mediaActive.el.volume > 0.25 && soundtrack._mediaActive.el.volume < 0.5)
+    now = 1.6
+    soundtrack._updateMediaElements(now)
+    approx(soundtrack._mediaActive.el.volume, 0.5)
+
+    // Trigger loop crossfade before end (duration 4.0, overlap 1.5 -> next starts at 2.5)
+    const firstEl = soundtrack._mediaActive.el
+    firstEl.currentTime = 2.6
+    now = 2.6
+    soundtrack._updateMediaElements(now)
+    assert.notEqual(soundtrack._mediaActive.el, firstEl)
+    assert.equal(soundtrack._mediaFadingOut.length, 1)
+    assert.equal(soundtrack._mediaFadingOut[0].el, firstEl)
+
+    // Mute sets muted=true and volume=0 on active & fading elements
+    soundtrack.mute(true)
+    assert.equal(soundtrack._mediaActive.el.muted, true)
+    assert.equal(soundtrack._mediaActive.el.volume, 0)
+    assert.equal(firstEl.volume, 0)
+    soundtrack.mute(false)
+
+    // Missing file falls back to synth cleanly
+    soundtrack.setContext({ area: 'ironhold', battle: false })
+    await new Promise((r) => setTimeout(r, 15))
+    assert.equal(soundtrack._activeRecordedTrack, null)
+    assert.equal(soundtrack._synthMutedForBgm, false)
+
+    // SFX pool plays via HTMLAudioElement at SFX_BUS_LEVEL (0.9)
+    soundtrack.play('slash')
+    await new Promise((r) => setTimeout(r, 15))
+    assert.equal(soundtrack._sfxCache.get('sfx_slash').status, 'ready')
+    assert.equal(soundtrack._sfxCache.get('sfx_slash').kind, 'element')
+    soundtrack._ctx.currentTime = 1.0
+    soundtrack.play('slash')
+    const sfxEl = soundtrack._sfxCache.get('sfx_slash').pool[0]
+    assert.equal(sfxEl.playCalls, 1)
+    approx(sfxEl.volume, 0.9)
+  } finally {
+    globalThis.AudioContext = prevAudioContext
+  }
 })

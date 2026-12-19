@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, rmSync } from 'node:fs'
 import { chromium } from 'playwright'
 
 const path =
@@ -328,7 +328,7 @@ try {
   await ch1Done.waitForFunction(() => document.body.classList.contains('interlude'))
 
   await ch1Done.keyboard.down('d')
-  const deadline = Date.now() + 45000
+  const deadline = Date.now() + 95000
   while (Date.now() < deadline) {
     const inInterlude = await ch1Done.evaluate(() => document.body.classList.contains('interlude'))
     if (!inInterlude) break
@@ -376,6 +376,36 @@ try {
   await oldSave.waitForSelector('#story[open]')
   assert.equal(await oldSave.locator('#speaker').textContent(), 'Odile')
   await oldSave.close()
+
+  // file:// HTMLAudioElement playback check using a temporary silent fixture MP3 copied into dist/audio/bgm/.
+  const fixtureSrc = new URL('../test/fixtures/silent.mp3', import.meta.url)
+  const fixtureDir = new URL('../dist/audio/bgm/', import.meta.url)
+  const fixtureDst = new URL('../dist/audio/bgm/bgm_emberfall.mp3', import.meta.url)
+  mkdirSync(fixtureDir, { recursive: true })
+  copyFileSync(fixtureSrc, fixtureDst)
+  try {
+    const audioPage = await browser.newPage({ viewport: { width: 1280, height: 800 }, offline: true })
+    audioPage.on('pageerror', (error) => errors.push(error.message))
+    audioPage.setDefaultTimeout(10000)
+    await audioPage.goto(new URL('../dist/Ashen-Crown.html', import.meta.url).href)
+    await audioPage.waitForSelector('#hud')
+    // User gesture triggers audio.start() -> HTMLAudioElement playback over file://.
+    await audioPage.keyboard.press('d')
+    await audioPage.waitForFunction(() => {
+      const el = document.querySelector('audio[data-ashen-audio="bgm"]')
+      return !!el && !el.paused && !el.error && el.src.includes('bgm_emberfall.mp3')
+    })
+    const playingInfo = await audioPage.evaluate(() => {
+      const el = document.querySelector('audio[data-ashen-audio="bgm"]')
+      return { paused: el.paused, hasError: !!el.error, src: el.src }
+    })
+    assert.equal(playingInfo.paused, false)
+    assert.equal(playingInfo.hasError, false)
+    assert.ok(playingInfo.src.includes('bgm_emberfall.mp3'))
+    await audioPage.close()
+  } finally {
+    rmSync(fixtureDst, { force: true })
+  }
 
   assert.deepEqual(errors, [])
   console.log('Standalone game passed offline Chromium checks.')

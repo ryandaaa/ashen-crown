@@ -4,8 +4,10 @@
 // reads as part of the game world rather than flat boxes.
 
 import {
+  ALLEYS,
   GATE_HEAP,
   MARKET_CROSSING_X,
+  MARKET_SHADOW_ZONE,
   SEGMENT_BOUNDS,
   SHADOW_ZONES,
   VARRIC_SPOT,
@@ -19,6 +21,9 @@ export const INTERLUDE_OPTIONAL_FILES = [
   'interlude_patrol',
   'interlude_kitchen',
   'interlude_street',
+  'interlude_night_cottage',
+  'interlude_night_bakehouse',
+  'interlude_night_tavern',
   'interlude_market',
   'interlude_river',
   'interlude_gate',
@@ -561,30 +566,96 @@ export function createInterludeRenderer(imgs) {
   function drawStreets(c, game, left, top, w, h, time) {
     drawCobbles(c, left, top, w, h, '#141826', '#23293c', '#1c2132', '#3a4460')
 
-    // Night-tinted Emberfall houses lining the north edge
-    const houses = [
-      ['cottage', 65, -242, 180, 214, false],
-      ['tavern', 278, -280, 200, 250, true],
-      ['bakehouse', 485, -242, 182, 214, false],
-      ['cottage', 690, -240, 180, 212, true],
-      ['tavern', 875, -280, 200, 250, false],
+    // Distinct extension building layouts per alley using existing night-regraded houses.
+    // Keep the unique chalk-stroked bakehouse out of Alley 2 and 3 wings so it stays distinctive.
+    const alleyWings = [
+      [
+        ['interlude_night_cottage', 980, -252, 210, 224, false],
+        ['interlude_night_bakehouse', 1200, -238, 198, 218, false],
+        ['interlude_night_tavern', 1430, -286, 232, 260, true],
+      ],
+      [
+        ['interlude_night_tavern', 980, -286, 232, 260, false],
+        ['interlude_night_cottage', 1215, -252, 210, 224, true],
+        ['interlude_night_cottage', 1440, -248, 204, 220, false],
+      ],
+      [
+        ['interlude_night_cottage', 985, -250, 206, 222, true],
+        ['interlude_night_tavern', 1200, -286, 232, 260, true],
+        ['interlude_night_cottage', 1438, -252, 210, 224, false],
+      ],
     ]
-    if (imgs.interlude_street) {
-      c.drawImage(imgs.interlude_street, 0, -220, 1020, 320)
-    } else {
-      for (const [key, hx, hy, hw, hh, flip] of houses) {
-        const useKey = imgs[key] ? key : 'cottage'
-        drawTinted(c, useKey, hx - hw / 2, hy, hw, hh, 'brightness(0.42) saturate(0.55) hue-rotate(-16deg)', flip)
+
+    // Anchor the west edge of Alley 1 so the player does not start beside bare cobbles.
+    drawTinted(c, 'interlude_night_cottage', -65, -252, 210, 224, '', false)
+    drawTinted(c, 'lamp', 82, -108, 24, 96, 'brightness(0.66) saturate(0.75)')
+    glow(c, 94, -88, 72, '#ffae48', 0.32 + 0.04 * Math.sin(time * 5 + 94))
+
+    for (let i = 0; i < ALLEYS.length; i++) {
+      const alley = ALLEYS[i]
+      const ax = alley.startX
+      if (ax + 1720 < left - 120 || ax > left + w + 120) continue
+
+      if (imgs.interlude_street) {
+        c.drawImage(imgs.interlude_street, ax, -220, 1020, 320)
+      } else {
+        const houses = [
+          ['cottage', 65, -242, 180, 214, false],
+          ['tavern', 278, -280, 200, 250, true],
+          ['bakehouse', 485, -242, 182, 214, false],
+          ['cottage', 690, -240, 180, 212, true],
+          ['tavern', 875, -280, 200, 250, false],
+        ]
+        for (const [key, hx, hy, hw, hh, flip] of houses) {
+          const useKey = imgs[key] ? key : 'cottage'
+          drawTinted(
+            c,
+            useKey,
+            ax + hx - hw / 2,
+            hy,
+            hw,
+            hh,
+            'brightness(0.42) saturate(0.55) hue-rotate(-16deg)',
+            flip,
+          )
+        }
       }
-      // Subtle night street lamps between shadows
-      for (const lx of [100, 320, 540, 750, 935]) {
-        drawTinted(c, 'lamp', lx - 12, -96, 24, 96, 'brightness(0.62) saturate(0.75)')
-        glow(c, lx, -78, 72, '#ffae48', 0.34 + 0.04 * Math.sin(time * 5 + lx))
+
+      // Extension frontage joining each alley seamlessly into the next lane
+      for (const [key, lx, ly, lw, lh, flip] of alleyWings[i]) {
+        const fallback = key.replace('interlude_night_', '')
+        const useKey = imgs[key] ? key : imgs[fallback] ? fallback : 'cottage'
+        const filter = imgs[key]
+          ? ''
+          : 'brightness(0.42) saturate(0.55) hue-rotate(-16deg)'
+        drawTinted(c, useKey, ax + lx, ly, lw, lh, filter, flip)
+      }
+
+      // Warm lamps marking the extension & lane turns
+      for (const lx of [1065, 1345, 1615]) {
+        drawTinted(c, 'lamp', ax + lx - 12, -108, 24, 96, 'brightness(0.66) saturate(0.75)')
+        glow(c, ax + lx, -88, 76, '#ffae48', 0.34 + 0.04 * Math.sin(time * 5 + ax + lx))
+      }
+
+      // Night-tinted watch tower framing the turn into Alley 2 and Alley 3
+      if (i > 0) {
+        drawTinted(
+          c,
+          'tower',
+          ax - 68,
+          -256,
+          144,
+          224,
+          'brightness(0.42) saturate(0.5) hue-rotate(-16deg)',
+          false,
+        )
+        glow(c, ax + 4, -84, 70, '#ffae48', 0.28 + 0.03 * Math.sin(time * 4 + ax))
       }
     }
 
     // Soft eaves shadow alcoves where Space hides Odile & the cart (no harsh rectangular edges)
     for (const z of SHADOW_ZONES) {
+      if (z.x + z.w < left - 60 || z.x > left + w + 60) continue
       const cx = z.x + z.w / 2
       const cy = z.y + z.h * 0.56
       c.save()
@@ -616,13 +687,20 @@ export function createInterludeRenderer(imgs) {
     for (const a of actors) a.draw()
 
     // South foreground silhouettes for alley framing
-    for (const [key, sx, sw, sh, flip] of [
-      ['barrel', 150, 34, 42, false],
-      ['crate', 410, 42, 46, true],
-      ['barrel', 630, 34, 42, false],
-      ['crate', 840, 42, 46, false],
-    ]) {
-      drawTinted(c, key, sx, 58, sw, sh, 'brightness(0.32) saturate(0.5)', flip, 0.92)
+    for (const alley of ALLEYS) {
+      const ax = alley.startX
+      for (const [key, sx, sw, sh, flip] of [
+        ['barrel', 150, 34, 42, false],
+        ['crate', 410, 42, 46, true],
+        ['barrel', 630, 34, 42, false],
+        ['crate', 840, 42, 46, false],
+        ['barrel', 1120, 34, 42, true],
+        ['crate', 1420, 42, 46, false],
+      ]) {
+        const px = ax + sx
+        if (px + sw < left - 20 || px > left + w + 20) continue
+        drawTinted(c, key, px, 58, sw, sh, 'brightness(0.32) saturate(0.5)', flip, 0.92)
+      }
     }
 
     // Cool night atmosphere wash
@@ -665,9 +743,64 @@ export function createInterludeRenderer(imgs) {
       drawTinted(c, 'barrel', 152, -46, 34, 42, 'brightness(0.5) saturate(0.65)')
     }
 
+    // Shadow alcove west of the crossing where Odile can wait while the column marches past
+    const mz = MARKET_SHADOW_ZONE
+    c.save()
+    c.translate(mz.x + mz.w / 2, mz.y + mz.h * 0.56)
+    c.scale(1, 0.58)
+    const mgrad = c.createRadialGradient(0, 0, 10, 0, 0, mz.w * 0.68)
+    mgrad.addColorStop(0, '#04060ed9')
+    mgrad.addColorStop(0.62, '#0609169c')
+    mgrad.addColorStop(1, '#06091600')
+    c.fillStyle = mgrad
+    c.beginPath()
+    c.arc(0, 0, mz.w * 0.68, 0, TAU)
+    c.fill()
+    c.restore()
+    if (imgs.interlude_shadow) {
+      c.save()
+      c.globalAlpha = 0.72
+      c.drawImage(imgs.interlude_shadow, mz.x, mz.y, mz.w, mz.h)
+      c.restore()
+    }
+
     // Watch column + Kael (ALWAYS back frames only, NEVER show Kael's face!)
     const actors = [{ y: game.player.y, draw: () => drawOdileAndCart(c, game, time) }]
-    if (game.marketState === 'passing' || game.marketState === 'open') {
+    if (game.marketState === 'crowd') {
+      const cy = game.crowdY
+      for (let row = 0; row < 6; row++) {
+        for (const ox of [-26, 22]) {
+          const gx = MARKET_CROSSING_X + ox
+          const gy = cy + row * 48
+          if (gy < top - 80 || gy > top + h + 120) continue
+          actors.push({
+            y: gy,
+            draw() {
+              oval(c, gx, gy + 1, 17, 6, '#090714a8')
+              const frame = Math.floor(time * 9 + gx * 0.05 + row) % 8
+              if (imgs.interlude_watch || imgs.guard) {
+                c.save()
+                c.translate(Math.round(gx), Math.round(gy))
+                c.drawImage(
+                  imgs.interlude_watch
+                    ? getTinted('interlude_watch', 'brightness(0.9)')
+                    : getTinted('guard', 'brightness(0.56) saturate(0.75)'),
+                  frame * 144,
+                  4 * 144,
+                  144,
+                  144,
+                  -72,
+                  -110,
+                  144,
+                  144,
+                )
+                c.restore()
+              }
+            },
+          })
+        }
+      }
+    } else if (game.marketState === 'passing' || game.marketState === 'open') {
       const cy = game.columnY
       // Lead guards marching away (back walk row 4)
       const formations = [
