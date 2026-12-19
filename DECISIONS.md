@@ -1,0 +1,33 @@
+# Ashen Crown — keputusan pemilik
+
+Baca [progres](PROGRESS.md) untuk kondisi build dan [desain](GAME_DESIGN.md) untuk detail dunia. Catatan ini memisahkan arahan pemilik dari pilihan implementasi yang masih bisa berubah.
+
+## Arah permainan
+
+- RPG dunia terbuka berskala besar untuk browser. Latar fantasi abad pertengahan, pixel art 2.5D dengan pencahayaan dinamis. Pemain boleh menjelajah. Urutan cerita utama dan akhirnya tetap linear.
+- Pertahankan rasa santai saat membabat musuh. Kael sejak awal cukup kuat. Tambah sedikit tuntutan mekanik melalui gerakan, timing dan cara membuka pertahanan musuh. Hindari kewajiban grinding.
+- Seluruh dialog, objektif dan antarmuka game memakai bahasa Inggris. Komunikasi dengan pemilik memakai bahasa Indonesia yang santai.
+- Pemilik meminta transisi portal yang terasa istimewa, panah di tanah dan misi pembuka yang lebih panjang. Versi pertama dari ketiganya sudah bisa dimainkan.
+- Setelah mencoba versi tersebut, pemilik menilai cerita tiap bab masih terlalu singkat dan terasa hampa. Evaluasi lagi pembukaan dan hubungan antartokoh. Durasi ideal per bab masih terbuka.
+- Pemilik menyetujui revisi naratif bab pertama dan kedua (lihat GAME_DESIGN.md). Duel dengan Varric selalu terjadi. Guard bersifat opsional setelah Varric kalah. Kedua jalur mendapat cincin yang sama.
+
+## Cara kerja
+
+Pemilik mengizinkan kerja mandiri dan ingin menghemat kuota ChatGPT. Preferensi terbaru menggantikan saran awal memakai Astra. Utamakan Kiro headless untuk pemrograman dan Claude Code Sonnet dengan effort high untuk aset. Terapkan skill antialgorithm pada kerja kreatif semua agen. Ikuti [AGENTS.md](AGENTS.md) untuk perintah, aturan sesi dan pembagian kerja. Simpan memori proyek dalam berkas bersama agar pekerjaan bisa dilanjutkan dari harness lain.
+
+## Kampanye penuh (disetujui 19 Desember 2026)
+
+Pemilik menyetujui tulang punggung di [docs/MEGA_PLAN.md](docs/MEGA_PLAN.md):
+
+- Kampanye **12 bab**, satu bab untuk tiap orang dari "dua belas yang tahu". Kedua belas anak buah Kael masih hidup dan memalsukan kematian mereka.
+- Enam bulan Kael menghilang memakai **opsi A**. Kael berjalan dari desa ke desa mengantar pedang anak buahnya ke keluarga mereka. Ia membiarkan orang mengira dirinya mati karena raja yang ia layani dikira sudah mati.
+- **Mira diam-diam mata-mata raja.** Kapur di lima pintu adalah tanda darinya untuk orang-orang raja.
+- Ada **selingan yang dimainkan sebagai tokoh lain yang lebih lemah**. Pemilik sangat setuju.
+- Pemilik setuju memperdalam rencana, bukan memperluasnya. Urutannya: [bible malam gerbang barat](docs/WEST_GATE_NIGHT.md), [beat sheet Bab 3](docs/CHAPTER_3.md), [angka sistem cuaca](docs/WEATHER_POWER.md), lalu pemilik mengukur durasi Bab 1 dan 2.
+- **Target durasi: minimal 15 menit main murni per bab, dihitung tanpa dialog.** Dialog dan momen tenang menjadi tambahan di atasnya. Disetujui setelah pemilik mengukur Bab 1 dan 2 sekitar 4 menit total dengan dialog di-skip.
+
+Detail di luar poin di atas, termasuk nama tokoh baru, isi bab 4 sampai 12, dan angka, masih usulan dan boleh berubah.
+
+## Masih berupa usulan
+
+Judul The Drowned Kingdom, sistem perlengkapan, finisher dan urutan pengerjaannya pernah diusulkan. Pemilik belum memilihnya. Bab ketiga diusulkan berlatar Ironhold. Perlakukan draf adegan di [GAME_DESIGN.md](GAME_DESIGN.md) sebagai bahan pengembangan.

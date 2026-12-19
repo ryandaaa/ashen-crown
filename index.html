@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#191425" />
+    <title>Ashen Crown · The Storm Knight</title>
+    <link rel="icon" href="/crest.svg" />
+  </head>
+  <body>
+    <canvas
+      id="game"
+      aria-label="Ashen Crown. Use WASD to move. Cross the bridge to the east. Press Escape for controls."
+    ></canvas>
+    <main id="hud" hidden>
+      <div id="vitals">
+        <div id="portrait"><canvas width="34" height="34"></canvas></div>
+        <div id="meters">
+          <strong>Kael Veyr</strong>
+          <div class="bar" id="hp"><i></i><span></span></div>
+          <div class="bar" id="mana"><i></i><span></span></div>
+        </div>
+      </div>
+      <div id="location"><span>Emberfall</span></div>
+      <div id="actions">
+        <button id="audio" aria-label="Mute sound" title="Sound (M)">
+          <svg viewBox="0 0 24 24">
+            <path d="M3 9h4l5-4v14l-5-4H3z" />
+            <path id="waves" d="M16 8q4 4 0 8m3-11q7 7 0 14" />
+          </svg>
+        </button>
+        <button id="pause" aria-label="Pause and show controls" title="Pause (Esc)">
+          <svg viewBox="0 0 24 24"><path stroke-width="4" d="M8 5v14M16 5v14" /></svg>
+        </button>
+      </div>
+      <div id="mission" aria-live="polite">
+        <img src="/crest.svg" alt="" />
+        <div><strong>The King's Road</strong><span>Cross the eastern bridge</span></div>
+      </div>
+      <div id="boss" hidden role="meter" aria-label="Lord Varric" aria-valuemin="0" aria-valuemax="32">
+        <strong>Lord Varric</strong>
+        <div><i></i></div>
+      </div>
+      <div id="marker"><img src="/crest.svg" alt="" /></div>
+      <button id="interact" hidden></button>
+      <div id="skills"></div>
+      <div id="joystick"><i></i></div>
+      <div id="notice" role="status"></div>
+    </main>
+    <div id="loading">Ashen Crown</div>
+    <dialog id="story" aria-labelledby="speaker">
+      <canvas id="speakerArt" width="48" height="48" aria-hidden="true"></canvas>
+      <strong id="speaker"></strong>
+      <p></p>
+      <button id="next">Continue</button>
+    </dialog>
+    <dialog id="menu" aria-labelledby="menutitle">
+      <h1 id="menutitle">Ashen Crown</h1>
+      <h2>Controls</h2>
+      <dl>
+        <dt>Move</dt>
+        <dd>W A S D</dd>
+        <dt>Interact</dt>
+        <dd>F</dd>
+        <dt>Sprint</dt>
+        <dd>Shift</dd>
+        <dt>Sword combo</dt>
+        <dd>Left click / J</dd>
+        <dt>Guard / parry</dt>
+        <dd>Right click / K</dd>
+        <dt>Flash Step</dt>
+        <dd>Space</dd>
+        <dt>Thunder Cleave</dt>
+        <dd>Q</dd>
+        <dt>Chain Lightning</dt>
+        <dd>E</dd>
+        <dt>Storm Dominion</dt>
+        <dd>R</dd>
+      </dl>
+      <p id="help">Hold attack to chain strikes. Guard just before impact to parry.</p>
+      <button id="resume">Resume</button><button id="restart">Restart encounter</button>
+    </dialog>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

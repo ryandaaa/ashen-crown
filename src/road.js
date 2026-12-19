@@ -1,0 +1,272 @@
+import { Game } from './engine.js'
+import { scout, storyAt } from './story.js'
+import { blocked, river, onBridge } from './world.js'
+import { updateWarden, shieldHit } from './warden.js'
+
+export const courier = { x: -350, y: 103 }
+export const bell = { x: 155, y: 116 }
+// The sixth house. The courier was bandaged with its linen, and its door stays shut until Kael knocks.
+export const bakehouse = { x: -511, y: 80 }
+// The village well, matching the prop placed in world.js.
+const well = { x: -110, y: 140 }
+export const wardRadius = 160
+export const chargeTime = 16
+const checkpoints = {
+  mira: [0, 0],
+  rescue: [-155, 48],
+  courier: [-266, 73],
+  doors: [-400, 120],
+  bell: [45, 82],
+  bridge: [282, 67],
+  captain: [845, -20],
+  orders: [967, 10],
+}
+const dist = (p, q) => Math.hypot(p.x - q.x, (p.y - q.y) * 1.55)
+const warning = [
+  ['Mira', 'Kael! A courier just rode in from the capital, barely upright in his saddle.'],
+  ['Kael', 'Who followed him, and how many?'],
+  [
+    'Mira',
+    'Men in royal colors. I hid him behind the apple cart, west of the well, with a warm loaf in his hands.',
+  ],
+  ['Kael', 'When the storm bell rings, get everyone indoors. I’ll cover the bridge.'],
+]
+const account = [
+  ['Courier', 'They took the royal orders. The captain holds them across the bridge.'],
+  ['Kael', 'That’s bakehouse linen. Press it hard against the wound.'],
+  ['Courier', 'Coming in, I counted six doors. Mira only knocked on five.'],
+  ['Kael', 'Then I check the sixth before the bell.'],
+  [
+    'Courier',
+    'Ring the storm bell to break the seal. Stay in its circle for sixteen seconds. Watch for arrow marks.',
+  ],
+]
+const knockArmed = [
+  ['Kael', 'Three knocks with the hilt. Open up.'],
+  ['Voice behind the door', 'Only one man knocks like that. They said he died in the south.'],
+  ['Kael', 'They were lied to. Open the door.'],
+  ['Voice behind the door', 'Bread first. Then we see who else is out there.'],
+]
+// Without Guard the door still opens, after a harder conversation.
+const knockBare = [
+  ['Voice behind the door', 'Nobody opens to a drawn blade. Not with Crown steel in the street.'],
+  ['Kael', 'Then I knock with the hilt.'],
+  ['Voice behind the door', 'Bread first. Then we see who else is out there.'],
+]
+// Overheard at the well while the sixth door is still in play. Optional, and it can be repeated.
+const wellTalk = [
+  ['Voice at the well', 'Bucket’s heavy today. Half the street has bolted their shutters.'],
+  ['Voice at the well', 'The tavern shut at dusk. Nobody pours for royal men anymore.'],
+  [
+    'Voice at the well',
+    'They say a knight of the Guard died in the south. My boy swears he saw the same banner on the bridge.',
+  ],
+]
+const shutterTalk = [
+  ['Voice at the window', 'Kael! Up here, behind the shutter. Did the bell hold?'],
+  ['Kael', 'It held. Keep the shutter closed a while longer.'],
+  [
+    'Voice at the window',
+    'The courier is awake and asking who rang it. I told him a stubborn man.',
+  ],
+]
+const revisit = [
+  [
+    'Voice behind the door',
+    'We know that royal coat. Everyone on this street has seen it at a door.',
+  ],
+  ['Kael', 'Now I know what it meant to them.'],
+  ['Voice behind the door', 'Go east by the main road. The back lanes are full of royal men.'],
+]
+
+export class RoadGame extends Game {
+  constructor(stage = 'mira') {
+    super(blocked, (x, y) => x > river(y))
+    this.road = Object.hasOwn(checkpoints, stage) ? stage : 'mira'
+    this.blocked = (x, y) => blocked(x, y) || (!this.open && onBridge(x, y) && x >= 430)
+    this.checkpoint()
+  }
+  get open() {
+    return ['bridge', 'captain', 'orders'].includes(this.road)
+  }
+  get savedRoad() {
+    return this.road === 'defend' ? 'bell' : this.road
+  }
+  checkpoint() {
+    this.road = this.savedRoad
+    this.wave = this.road === 'orders' ? 3 : 0
+    const [x, y] = checkpoints[this.road]
+    Object.assign(this.player, { x, y })
+    this.charge = 0
+    this.volley = null
+    this.pulse = 0
+  }
+  _respawn(events) {
+    super._respawn(events)
+    this.checkpoint()
+    Object.assign(events.at(-1), { x: this.player.x, y: this.player.y })
+  }
+  _updateEnemy(e, m, h, events) {
+    if (e.warden) updateWarden(this, e, m, h, events)
+    else super._updateEnemy(e, m, h, events)
+  }
+  _hitEnemy(e, damage, knock, dir, events) {
+    if (e.warden) {
+      damage = shieldHit(this, e, damage, events)
+      if (!damage) return
+      knock = 0
+    }
+    super._hitEnemy(e, damage, knock, dir, events)
+  }
+  _beginWave(n, events) {
+    if (this.road === 'captain') {
+      this.wave = 2
+      this._spawnEnemy(1110, 6)
+      Object.assign(this.enemies.at(-1), { warden: true, hp: 14, maxHp: 14, shield: 3, shielded: true })
+      this._spawnEnemy(1155, -64)
+      this._spawnEnemy(1155, 64)
+      events.push({ type: 'captain' })
+    } else if (n === 2) {
+      // Keep the original ambush, then give the captain a separate checkpoint.
+      this.road = 'captain'
+      this._beginWave(2, events)
+    } else super._beginWave(n, events)
+  }
+  takeAction(action) {
+    if (action === 'rescue') this.road = 'rescue'
+    if (action === 'bandage') {
+      this.road = 'doors'
+      this.player.hp = this.player.mana = 100
+    }
+    if (action === 'knock') this.road = 'bell'
+    if (action === 'ring') {
+      this.road = 'defend'
+      this.charge = 0
+      this.pulse = 0
+      this.salvoIn = 2.5
+    }
+  }
+  _defend(dt, events) {
+    const p = this.player
+    if (dist(p, bell) <= wardRadius) this.charge = Math.min(chargeTime, this.charge + dt)
+    if (this.pulse < 3 && this.charge >= this.pulse * 5.5) {
+      const packs = [
+        [
+          [-44, 32],
+          [262, -21],
+          [287, 78],
+        ],
+        [
+          [-37, 83],
+          [0, -37],
+          [278, 130],
+        ],
+        [
+          [-26, 9],
+          [21, 156],
+          [290, 34],
+          [207, -42],
+        ],
+      ]
+      for (const [x, y] of packs[this.pulse++]) this._spawnEnemy(x, y)
+      events.push({ type: 'chime', ...bell })
+    }
+    if (this.charge < chargeTime && (this.salvoIn -= dt) <= 0) {
+      this.volley = { x: p.x, y: p.y, radius: 64, progress: 0 }
+      this.salvoIn = 3.2
+    }
+    if (this.volley) {
+      const v = this.volley
+      v.progress += dt / 1.1
+      if (v.progress >= 1) {
+        events.push({ type: 'impact', ...v })
+        if (dist(v, p) < v.radius && !p.invuln) {
+          if (this._s.parryTimer > 0) events.push({ type: 'parry', x: p.x, y: p.y })
+          else this._hurtPlayer(p.guard ? 4 : 15, events)
+        }
+        this.volley = null
+      }
+    }
+    if (p.hp <= 0) this._respawn(events)
+    else if (this.charge >= chargeTime && !this.enemies.length) {
+      this.road = 'bridge'
+      this.volley = null
+      p.mana = 100
+      p.hp = Math.min(100, p.hp + 22)
+      events.push({ type: 'unseal', ...bell })
+    }
+  }
+  step(dt, input) {
+    const wasFighting = this.enemies.length > 0
+    const events = super.step(dt, input)
+    if (events.some((e) => e.type === 'respawn')) return events
+    if (this.road === 'rescue') {
+      if (wasFighting && !this.enemies.length) {
+        this.road = 'courier'
+        events.push({ type: 'rescued' })
+      } else if (!wasFighting && dist(this.player, courier) < 150) {
+        for (const [x, y] of [
+          [-410, 96],
+          [-390, 143],
+          [-303, 71],
+          [-270, 103],
+        ])
+          this._spawnEnemy(x, y)
+        events.push({ type: 'raid' })
+      }
+    }
+    if (this.road === 'defend') this._defend(dt, events)
+    if (this.wave === 3) this.road = 'orders'
+    return events
+  }
+}
+
+export function roadAction(g) {
+  if (g.enemies.length || g.road === 'defend') return null
+  const atHouse = dist(g.player, bakehouse) < 105
+  if (g.road === 'mira' && dist(g.player, scout) < 102)
+    return { name: 'Talk to Mira', lines: warning, action: 'rescue' }
+  if (g.road === 'courier' && dist(g.player, courier) < 105)
+    return { name: 'Help the courier', lines: account, action: 'bandage' }
+  if (g.road === 'doors' && atHouse) {
+    const armed = !!g.player.guard
+    return {
+      name: armed ? 'Knock with the hilt' : 'Knock on the sixth door',
+      lines: armed ? knockArmed : knockBare,
+      action: 'knock',
+      effect: { type: 'knock', x: bakehouse.x, y: bakehouse.y, row: 0 },
+    }
+  }
+  if ((g.road === 'doors' || g.road === 'bell') && dist(g.player, well) < 105)
+    return { name: 'Listen at the well', lines: wellTalk }
+  if (g.road === 'bell' && dist(g.player, bell) < 110)
+    return { name: 'Ring the storm bell', action: 'ring' }
+  if (g.road === 'bridge' && atHouse) return { name: 'Answer the window', lines: shutterTalk }
+  if (g.road === 'orders' && g.finished && atHouse)
+    return { name: 'Knock on the bakehouse door', lines: revisit }
+  if (g.road === 'orders') return storyAt(g.player, g.wave, g.finished)
+  return null
+}
+export function roadGoal(g) {
+  switch (g.road) {
+    case 'mira':
+      return ['Speak to Mira', scout]
+    case 'rescue':
+      return ['Find the wounded courier', courier]
+    case 'courier':
+      return ['Help the wounded courier', courier]
+    case 'doors':
+      return ['Find out who is behind the sixth door', bakehouse]
+    case 'bell':
+      return ['Ring the storm bell', bell]
+    case 'defend': {
+      const remaining = Math.ceil(chargeTime - g.charge)
+      if (!remaining) return ['Clear the remaining guards · ' + g.enemies.length, g.enemies[0]]
+      const outside = dist(g.player, bell) > wardRadius
+      return [
+        (outside ? 'Return to the circle' : 'Hold the circle') + ' · ' + remaining + 's',
+        outside ? bell : null,
+      ]
+    }
+  }
+}
