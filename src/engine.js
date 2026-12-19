@@ -11,6 +11,7 @@ import {
   isSky,
   lerpWeather,
 } from './weather.js'
+import { NET_SLOW_MULT, drySteer, harborHit, updateHarborEnemy } from './harbor.js'
 
 const MAX_HP = 100
 const MAX_MANA = 100
@@ -135,12 +136,17 @@ function setFacing(obj, dir) {
 }
 
 export class Game {
-  constructor(blocked, isEast = () => true, { sky = 'baseline', lightningDisabled = false } = {}) {
+  constructor(
+    blocked,
+    isEast = () => true,
+    { sky = 'baseline', lightningDisabled = false, tide = null } = {},
+  ) {
     this.isEast = isEast
     this.blocked = typeof blocked === 'function' ? blocked : () => false
     this.sky = isSky(sky) ? sky : 'baseline'
     this.weather = getWeather(this.sky)
     this.lightningDisabled = !!lightningDisabled
+    this.tide = tide || null
     this._weatherRamp = null
 
     this.player = {
@@ -156,6 +162,7 @@ export class Game {
       dash: 0,
       guard: false,
       invuln: 0,
+      netted: 0,
     }
     this.enemies = []
     this.cooldowns = { q: 0, e: 0, r: 0, space: 0 }
@@ -224,7 +231,60 @@ export class Game {
   }
 
   _lightningDamage(e, base) {
-    return e.boss || e.elite || e.warden ? base * this.weather.eliteDamageMult : base
+    const scaled = e.boss || e.elite || e.warden ? base * this.weather.eliteDamageMult : base
+    return this.tide ? scaled + this.tide.wetBonus(e) : scaled
+  }
+
+  _conductAndMetals(directHits, struckMetals, events) {
+    const tide = this.tide
+    if (!tide) return
+    const hitEnemies = new Set(directHits.map((h) => h.enemy))
+    const conductedBodies = new Set()
+    const seeds = []
+
+    for (const h of directHits) {
+      if (h.body && h.dealt) seeds.push({ x: h.x, y: h.y, body: h.body, base: h.base })
+    }
+
+    for (const metal of struckMetals) {
+      const affected = tide.strikeMetal(metal, this.enemies, events)
+      for (const e of affected) {
+        if (this._meta(e).dead || hitEnemies.has(e)) continue
+        hitEnemies.add(e)
+        const sx = e.x
+        const sy = e.y
+        const body = tide.bodyAt(sx, sy)
+        const beforeHp = e.hp
+        const dmg = this._lightningDamage(e, metal.damage)
+        this._hitEnemy(e, dmg, BOLT_KNOCK, unit(sx - metal.x, sy - metal.y), events, {
+          lightning: true,
+        })
+        if (body && e.hp < beforeHp) seeds.push({ x: sx, y: sy, body, base: metal.damage })
+      }
+    }
+
+    for (const seed of seeds) {
+      if (conductedBodies.has(seed.body)) continue
+      conductedBodies.add(seed.body)
+      const others = tide.conductTargets(seed.body, this.enemies, hitEnemies)
+      for (const o of others) {
+        if (this._meta(o).dead || hitEnemies.has(o)) continue
+        hitEnemies.add(o)
+        const dmg = this._lightningDamage(o, seed.base)
+        events.push({
+          type: 'conduct',
+          x: seed.x,
+          y: seed.y,
+          tx: o.x,
+          ty: o.y,
+          body: seed.body.id,
+          amount: dmg,
+        })
+        this._hitEnemy(o, dmg, BOLT_KNOCK, unit(o.x - seed.x, o.y - seed.y), events, {
+          lightning: true,
+        })
+      }
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -245,6 +305,7 @@ export class Game {
     p.attack = Math.max(0, p.attack - h)
     p.dash = Math.max(0, p.dash - h)
     p.invuln = Math.max(0, p.invuln - h)
+    p.netted = Math.max(0, (p.netted || 0) - h)
     s.parryTimer = Math.max(0, s.parryTimer - h)
     s.comboTimer = Math.max(0, s.comboTimer - h)
     s.attackBuffer = Math.max(0, s.attackBuffer - h)
@@ -294,6 +355,10 @@ export class Game {
       p.invuln = Math.max(p.invuln, DASH_INVULN)
       p.attack = 0
       cd.space = DASH_COOLDOWN
+      if (p.netted > 0) {
+        p.netted = 0
+        events.push({ type: 'netBreak', x: p.x, y: p.y })
+      }
       events.push({ type: 'dash', x: p.x, y: p.y })
     }
 
@@ -308,6 +373,7 @@ export class Game {
       if (sprinting) speed *= SPRINT_MULT
       if (guardHeld) speed *= GUARD_MOVE_MULT
       if (p.attack > 0) speed *= ATTACK_MOVE_MULT
+      if (p.netted > 0) speed *= NET_SLOW_MULT
       const moved = mlen > 0 ? this.moveBody(p, mx * speed * h, my * speed * h, ACTOR_RADIUS) : 0
       p.moving = moved > 1e-3
       p.sprinting = sprinting && p.moving
@@ -435,7 +501,10 @@ export class Game {
       if (isoDist(p.x, p.y, e.x, e.y) > reach) continue
       const to = { x: e.x - p.x, y: e.y - p.y }
       if (angleBetween(dir, to) > arc) continue
-      this._hitEnemy(e, MELEE_DAMAGE, knock, unit(to.x, to.y), events)
+      this._hitEnemy(e, MELEE_DAMAGE, knock, unit(to.x, to.y), events, {
+        lightning: false,
+        combo: s.combo,
+      })
       p.mana = Math.min(MAX_MANA, p.mana + MANA_PER_HIT)
     }
   }
@@ -459,12 +528,31 @@ export class Game {
       ty: p.y + dir.y * THUNDER_RANGE,
     })
 
+    const directHits = []
     for (const e of this.enemies) {
       if (this._meta(e).dead) continue
       if (isoDist(p.x, p.y, e.x, e.y) > THUNDER_RANGE) continue
       const to = { x: e.x - p.x, y: e.y - p.y }
       if (angleBetween(dir, to) > THUNDER_HALF_ARC) continue
-      this._hitEnemy(e, this._lightningDamage(e, THUNDER_DAMAGE), THUNDER_KNOCK, unit(to.x, to.y), events)
+      const sx = e.x
+      const sy = e.y
+      const body = this.tide ? this.tide.bodyAt(sx, sy) : null
+      const beforeHp = e.hp
+      this._hitEnemy(e, this._lightningDamage(e, THUNDER_DAMAGE), THUNDER_KNOCK, unit(to.x, to.y), events, {
+        lightning: true,
+      })
+      directHits.push({ enemy: e, x: sx, y: sy, body, base: THUNDER_DAMAGE, dealt: e.hp < beforeHp })
+    }
+
+    if (this.tide) {
+      const struckMetals = this.tide
+        .usableMetals()
+        .filter(
+          (metal) =>
+            isoDist(p.x, p.y, metal.x, metal.y) <= THUNDER_RANGE &&
+            angleBetween(dir, { x: metal.x - p.x, y: metal.y - p.y }) <= THUNDER_HALF_ARC,
+        )
+      this._conductAndMetals(directHits, struckMetals, events)
     }
   }
 
@@ -475,18 +563,36 @@ export class Game {
     const cd = this.cooldowns
     if (cd.e > 0 || p.mana < BOLT_COST) return
     const first = this._nearestEnemy(p.x, p.y, BOLT_RANGE, null)
-    if (!first) return
+    const firstMetal = !first && this.tide ? this._nearestMetal(p.x, p.y, BOLT_RANGE) : null
+    if (!first && !firstMetal) return
     p.mana -= BOLT_COST
     cd.e = BOLT_COOLDOWN * cooldownMultiplier(this.weather, 'e')
 
+    if (!first && firstMetal) {
+      events.push({
+        type: 'bolt',
+        x: p.x,
+        y: p.y,
+        tx: firstMetal.x,
+        ty: firstMetal.y,
+        amount: BOLT_DAMAGE,
+      })
+      this._conductAndMetals([], [firstMetal], events)
+      return
+    }
+
     const maxTargets = Math.round(this.weather.boltTargets)
     const hit = new Set()
+    const directHits = []
+    const struckMetals = new Set()
     let from = { x: p.x, y: p.y }
     let target = first
     while (target && hit.size < maxTargets) {
       hit.add(target)
       const tx = target.x
       const ty = target.y
+      const body = this.tide ? this.tide.bodyAt(tx, ty) : null
+      const beforeHp = target.hp
       events.push({ type: 'bolt', x: from.x, y: from.y, tx, ty, amount: BOLT_DAMAGE })
       this._hitEnemy(
         target,
@@ -494,10 +600,19 @@ export class Game {
         BOLT_KNOCK,
         unit(tx - from.x, ty - from.y),
         events,
+        { lightning: true },
       )
+      directHits.push({ enemy: target, x: tx, y: ty, body, base: BOLT_DAMAGE, dealt: target.hp < beforeHp })
+      if (this.tide) {
+        for (const metal of this.tide.usableMetals()) {
+          if (isoDist(tx, ty, metal.x, metal.y) <= BOLT_LINK_RANGE) struckMetals.add(metal)
+        }
+      }
       from = { x: tx, y: ty }
       target = this._nearestEnemy(tx, ty, BOLT_LINK_RANGE, hit)
     }
+
+    if (this.tide) this._conductAndMetals(directHits, [...struckMetals], events)
   }
 
   // Storm AoE. Centers on the cursor (capped at STORM_RANGE), otherwise on
@@ -538,16 +653,30 @@ export class Game {
     cd.r = STORM_COOLDOWN * cooldownMultiplier(this.weather, 'r')
     events.push({ type: 'storm', x: cx, y: cy, amount: STORM_DAMAGE })
 
+    const directHits = []
     for (const e of this.enemies) {
       if (this._meta(e).dead) continue
       if (isoDist(cx, cy, e.x, e.y) > stormRadius) continue
+      const sx = e.x
+      const sy = e.y
+      const body = this.tide ? this.tide.bodyAt(sx, sy) : null
+      const beforeHp = e.hp
       this._hitEnemy(
         e,
         this._lightningDamage(e, STORM_DAMAGE),
         STORM_KNOCK,
-        unit(e.x - cx, e.y - cy),
+        unit(sx - cx, sy - cy),
         events,
+        { lightning: true },
       )
+      directHits.push({ enemy: e, x: sx, y: sy, body, base: STORM_DAMAGE, dealt: e.hp < beforeHp })
+    }
+
+    if (this.tide) {
+      const struckMetals = this.tide
+        .usableMetals()
+        .filter((metal) => isoDist(cx, cy, metal.x, metal.y) <= stormRadius)
+      this._conductAndMetals(directHits, struckMetals, events)
     }
   }
 
@@ -555,9 +684,13 @@ export class Game {
   // Damage
   // ---------------------------------------------------------------------------
 
-  _hitEnemy(e, damage, knock, dir, events) {
+  _hitEnemy(e, damage, knock, dir, events, meta) {
     const m = this._meta(e)
     if (m.dead) return
+    if (e.sergeant || e.netter || e.hookman) {
+      damage = harborHit(this, e, damage, events, meta)
+      if (!damage) return
+    }
     e.hp -= damage
     e.hit = HIT_FLASH
     e.windup = 0
@@ -598,6 +731,7 @@ export class Game {
     p.attack = 0
     p.dash = 0
     p.invuln = RESPAWN_INVULN
+    p.netted = 0
     p.moving = false
     p.sprinting = false
     for (const k of Object.keys(cd)) cd[k] = 0
@@ -642,8 +776,24 @@ export class Game {
     return best
   }
 
+  _nearestMetal(x, y, range) {
+    if (!this.tide) return null
+    let best = null
+    let bestDist = Infinity
+    for (const metal of this.tide.usableMetals()) {
+      const d = isoDist(x, y, metal.x, metal.y)
+      if (d <= range && d < bestDist) {
+        best = metal
+        bestDist = d
+      }
+    }
+    return best
+  }
+
   _updateEnemy(e, m, h, events) {
     if (m.dead) return
+    if (this.tide) this.tide.updateWet(e, h)
+    if (updateHarborEnemy(this, e, m, h, events)) return
     const p = this.player
     const dist = isoDist(e.x, e.y, p.x, p.y)
     const toP = unit(p.x - e.x, p.y - e.y)
@@ -695,6 +845,11 @@ export class Game {
     if (speed > ENEMY_MAX_SPEED) {
       vx *= ENEMY_MAX_SPEED / speed
       vy *= ENEMY_MAX_SPEED / speed
+    }
+    if (this.tide && !e.warden && !e.boss) {
+      const steered = drySteer(this, e, vx, vy, h, ENEMY_RADIUS)
+      vx = steered.vx
+      vy = steered.vy
     }
     const moved = this.moveBody(e, vx * h, vy * h, ENEMY_RADIUS)
     e.moving = moved > 1e-3
