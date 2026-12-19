@@ -33,6 +33,7 @@ let passage = null
 let woodsMarker = false
 let bakehouseRevisited = false
 let swordLeft = false
+let shutterClosed = false
 let ironholdMeta = { stage: null, chainsCut: [], tasks: {} }
 let interludes = []
 let interludePending = false
@@ -263,6 +264,7 @@ function save(force = false) {
   if (creditsSeen) payload.creditsSeen = true
   if (bakehouseRevisited || game.bakehouseRevisited) payload.bakehouseRevisited = true
   if (swordLeft || game.swordLeft) payload.swordLeft = true
+  if (shutterClosed || game.shutterClosed) payload.shutterClosed = true
   try {
     localStorage.setItem('ashen-v1', JSON.stringify(payload))
   } catch {}
@@ -278,6 +280,7 @@ function restore() {
     woodsMarker = data?.markerPulled === true
     bakehouseRevisited = data?.bakehouseRevisited === true
     swordLeft = data?.swordLeft === true
+    shutterClosed = data?.shutterClosed === true
     creditsSeen = data?.creditsSeen === true
     interludes = Array.isArray(data?.interludes)
       ? data.interludes.filter((v) => typeof v === 'string')
@@ -317,6 +320,7 @@ function restore() {
       game.finished = !!(data.cleared && data.finished)
       game.bakehouseRevisited = bakehouseRevisited
       game.swordLeft = swordLeft
+      game.shutterClosed = shutterClosed
       if (!data.encounter && !game.blocked(data.x, data.y) && (game.open || !isEast(data.x, data.y))) {
         Object.assign(game.player, { x: data.x, y: data.y })
       }
@@ -482,6 +486,7 @@ function execute(action, data) {
       east.woodsStage = game.savedStage
       east.bakehouseRevisited = bakehouseRevisited
       east.swordLeft = swordLeft
+      east.shutterClosed = shutterClosed
       east.player.x = 1185
       east.player.y = 0
       beginPassage(east, 'portal')
@@ -506,6 +511,7 @@ function execute(action, data) {
       east.woodsStage = 'complete'
       east.bakehouseRevisited = bakehouseRevisited
       east.swordLeft = swordLeft
+      east.shutterClosed = shutterClosed
       east.player.x = 1080
       east.player.y = -340
       beginPassage(east, 'road')
@@ -811,6 +817,7 @@ function controls() {
       replay.woodsStage = game.woodsStage
       replay.bakehouseRevisited = bakehouseRevisited
       replay.swordLeft = swordLeft
+      replay.shutterClosed = shutterClosed
       changeArea(replay)
     }
     resume()
@@ -1180,6 +1187,13 @@ function frame(now) {
     accumulator -= 1 / 60
   }
   camera = scene.draw(game, dt)
+  // The scene closes the cottage shutter while drawing. Keep that across area changes and reloads.
+  if (game.shutterClosed && !shutterClosed) {
+    shutterClosed = true
+    save()
+  }
+  const layers = scene.narrative()
+  if (canvas.dataset.narrative !== layers) canvas.dataset.narrative = layers
   hud()
 }
 async function init() {

@@ -9,6 +9,14 @@ import { makeIronholdArt, PLATFORM_ELEVATION } from './ironholdart.js'
 import { HOOK_WINDUP, NET_WINDUP, SPIN_WINDUP } from './lockkeeper.js'
 import { COAST_ROAD, BOAT_SPOT, KING_SHIP, CRANE_METAL, CHAIN_SITES, LOCK_TOWER, LOCK_WINCH } from './ironhold.js'
 import { createInterludeRenderer, INTERLUDE_OPTIONAL_FILES } from './interludeScene.js'
+import {
+  houseOverlays,
+  shutterWindow,
+  shutterNear,
+  createShutter,
+  stepShutter,
+  shutterLight,
+} from './narrative.js'
 const TAU = Math.PI * 2
 const anchors = {
   willow: 22,
@@ -48,7 +56,7 @@ const narrativeSprites = {
 }
 const narrativeFallback = { bakehouse: 'cottage', grave: 'rock', gravePulled: '' }
 const narrativeFiles =
-  'narrative_house narrative_house_gap narrative_house_open narrative_window_peek narrative_window_open narrative_chalk narrative_knock narrative_grave narrative_grave_pulled narrative_patch'
+  'narrative_house narrative_house_gap narrative_house_open narrative_window_peek narrative_window_open narrative_chalk narrative_knock narrative_grave narrative_grave_pulled narrative_patch narrative_sword_door narrative_shutter_close'
 const ironholdFiles =
   'ironhold_causeway ironhold_buildings ironhold_tide ironhold_puddle ironhold_lock ironhold_platform ironhold_tower ironhold_chain ironhold_crane ironhold_wall ironhold_notice ironhold_boat ironhold_ship ilse ilse_portrait lockkeeper netter hookman guard_sergeant fx_net fx_drizzle fx_conduct tarshield rodbearer crossbowman ironhold_rod_anim ironhold_toll ironhold_toll_boom ironhold_loft ironhold_gantry ironhold_moored ironhold_sluice_gate'
 const chalked = [
@@ -108,22 +116,6 @@ function measure(p) {
   p.ax = p.name === 'standard' ? Math.round(13 * s) : Math.floor(p.w / 2)
   p.ay = p.h - Math.round((anchors[p.name] || 0) * s)
 }
-// The bakehouse door and window layers, chosen from the chapter stage.
-function houseOverlays(game) {
-  if (game.woods) return []
-  switch (game.road) {
-    case 'bell':
-      return ['narrative_house_gap']
-    case 'defend':
-      return ['narrative_house_gap', 'narrative_window_peek']
-    case 'bridge':
-    case 'captain':
-    case 'orders':
-      return ['narrative_house_open', 'narrative_window_open']
-    default:
-      return []
-  }
-}
 
 export function makeScene(canvas) {
   const drawGuide = makeGuide()
@@ -139,6 +131,11 @@ export function makeScene(canvas) {
   let art = null // Ironhold art, built the first time that area is drawn
   let perches = [] // raised standing places of the Ironhold area being drawn
   const rodFx = new Map() // rod id -> when its last bolt landed
+  const shutter = createShutter()
+  let shutterProp = null // the chalked cottage whose window closes after the raid
+  let shutterLamp = null // that window's entry in the light list
+  let drawnSword = false,
+    drawnShutter = -1
   let left,
     top,
     right,
@@ -235,6 +232,10 @@ export function makeScene(canvas) {
     const im = imgs[p.sprite]
     if (chalked.some(([cx, cy]) => cx === x && cy === y) && (n === 'cottage' || n === 'tavern'))
       p.chalk = true
+    if (n === 'cottage' && x === 127 && y === -125 && !p.absent) {
+      shutterProp = p
+      p.window = shutterWindow(p)
+    }
     if (n === 'brazier') forestLights.push([x, y - 46 * s, 96, warm])
     if (n === 'shrine') forestLights.push([x, y - 94 * s, 108, '#20dffe'])
     if (n === 'cap' && s > 0.72) forestLights.push([x, y - 20 * s, 34, '#22e6c2'])
@@ -258,7 +259,9 @@ export function makeScene(canvas) {
             [68, 201],
             [68, 138],
           ]) {
-        lights.push([x + (dx - im.width / 2) * s * (flip ? -1 : 1), y - p.h + dy * s, 54])
+        const lamp = [x + (dx - im.width / 2) * s * (flip ? -1 : 1), y - p.h + dy * s, 54]
+        lights.push(lamp)
+        if (p === shutterProp && dx === 164) shutterLamp = lamp
       }
     }
   }
@@ -886,6 +889,8 @@ export function makeScene(canvas) {
   }
   function draw(game, dt, instant = false, travel = null) {
     t += dt
+    drawnSword = false
+    drawnShutter = -1
     if (game.interlude) return drawInterlude(c, game, dt, instant)
     if (game.ironhold) return drawIronhold(game, dt, instant, travel)
     const p = travel?.actor ?? game.player,
@@ -906,6 +911,8 @@ export function makeScene(canvas) {
     activeLights = forest ? forestLights : lights
     c.drawImage(terrain, -terrain.width / 2, -terrain.height / 2)
     let time = reduce ? 0 : t
+    const near = !travel && !!shutterProp && shutterNear(game.player, shutterProp.window)
+    const shut = forest ? null : stepShutter(shutter, game, near, dt, reduce)
     for (const [x, y, s] of forest ? [] : ripples) {
       if (!visible(x, y) || onBridge(x, y)) continue
       let u = (time * 0.38 + s) % 1
@@ -1126,7 +1133,17 @@ export function makeScene(canvas) {
       } else c.drawImage(imgs[o.sprite], -ax, -ay, w, h)
       if (o.sprite === 'narrative_house') {
         for (const layer of houseOverlays(game))
-          if (imgs[layer]) c.drawImage(imgs[layer], -ax, -ay, w, h)
+          if (imgs[layer]) {
+            c.drawImage(imgs[layer], -ax, -ay, w, h)
+            if (layer === 'narrative_sword_door') drawnSword = true
+          }
+      }
+      if (o === shutterProp && shut && imgs.narrative_shutter_close) {
+        // Same transform as the cottage; one 230x275 frame of the sheet covers the whole canvas.
+        c.globalAlpha = o.opacity * shut.alpha
+        c.drawImage(imgs.narrative_shutter_close, shut.frame * 230, 0, 230, 275, -ax, -ay, w, h)
+        c.globalAlpha = o.opacity
+        drawnShutter = shut.frame
       }
       if (o.chalk && imgs.narrative_chalk && doorMark[name]) {
         // Already inside the flip transform, so the mark follows a mirrored door.
@@ -1180,8 +1197,12 @@ export function makeScene(canvas) {
       c.restore()
       glow(p.x, p.y - 42, 105, '#238aff', 0.18)
     }
-    for (const [x, y, r, col = warm] of activeLights)
-      if (visible(x, y, r)) glow(x, y, r, col, (r > 65 ? 0.6 : 0.26) + 0.045 * Math.sin(time * 6 + x))
+    for (const lamp of activeLights) {
+      const [x, y, r, col = warm] = lamp
+      if (!visible(x, y, r)) continue
+      const power = (r > 65 ? 0.6 : 0.26) + 0.045 * Math.sin(time * 6 + x)
+      glow(x, y, r, col, lamp === shutterLamp ? power * shutterLight(shut) : power)
+    }
     const prevComp = c.globalCompositeOperation
     for (let i = 0; i < 100; i++) {
       const u = (i * 731.44 + time * 9) % 1300,
@@ -1249,6 +1270,9 @@ export function makeScene(canvas) {
     emit,
     portrait,
     inset,
+    // What the last frame drew of the after-the-raid layers, for the browser check.
+    narrative: () =>
+      [drawnSword && 'sword', drawnShutter >= 0 && 'shutter' + drawnShutter].filter(Boolean).join(' '),
     reset() {
       dust.length = effects.length = 0
       shake = 0

@@ -240,7 +240,54 @@ try {
   assert.equal(swordSave.swordLeft, true)
   await swordPage.waitForTimeout(200)
   assert.equal(await swordPage.locator('#interact').isVisible(), false)
+  // With the sword left, the bakehouse is drawn shut with the sword layer on top.
+  await swordPage.waitForFunction(() =>
+    document.querySelector('canvas').dataset.narrative?.split(' ').includes('sword'),
+  )
   await swordPage.close()
+
+  // Chapter 1 replants: after the raid the chalked cottage window closes once Kael comes near.
+  const near = {
+    x: 40,
+    y: -40,
+    road: 'orders',
+    woods: false,
+    woodsStage: 'complete',
+    finished: true,
+    cleared: true,
+  }
+  let shutterPage = await open(near)
+  await shutterPage.waitForTimeout(600)
+  assert.equal(
+    await shutterPage.evaluate(() => document.querySelector('canvas').dataset.narrative),
+    '',
+  )
+  assert.equal(
+    JSON.parse(await shutterPage.evaluate(() => localStorage.getItem('ashen-v1'))).shutterClosed,
+    undefined,
+  )
+  await shutterPage.keyboard.down('w')
+  await shutterPage.waitForFunction(() =>
+    document.querySelector('canvas').dataset.narrative?.includes('shutter'),
+  )
+  await shutterPage.keyboard.up('w')
+  await shutterPage.waitForFunction(
+    () => document.querySelector('canvas').dataset.narrative === 'shutter3',
+  )
+  await shutterPage.waitForFunction(
+    () => JSON.parse(localStorage.getItem('ashen-v1')).shutterClosed === true,
+  )
+  shutterPage = await reloadAfterSave(shutterPage)
+  await shutterPage.waitForSelector('#hud')
+  assert.equal(
+    JSON.parse(await shutterPage.evaluate(() => localStorage.getItem('ashen-v1'))).shutterClosed,
+    true,
+  )
+  // Shut after a reload from the first drawn frame, without playing again.
+  await shutterPage.waitForFunction(
+    () => document.querySelector('canvas').dataset.narrative === 'shutter3',
+  )
+  await shutterPage.close()
 
   // Chapter 1 replants: Mira's post-orders dialogue ends with the doors line.
   const miraAfter = await open({
