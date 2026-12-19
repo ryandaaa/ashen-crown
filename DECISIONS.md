@@ -25,6 +25,7 @@ Pemilik menyetujui tulang punggung di [docs/MEGA_PLAN.md](docs/MEGA_PLAN.md):
 - Ada **selingan yang dimainkan sebagai tokoh lain yang lebih lemah**. Pemilik sangat setuju.
 - Pemilik setuju memperdalam rencana, bukan memperluasnya. Urutannya: [bible malam gerbang barat](docs/WEST_GATE_NIGHT.md), [beat sheet Bab 3](docs/CHAPTER_3.md), [angka sistem cuaca](docs/WEATHER_POWER.md), lalu pemilik mengukur durasi Bab 1 dan 2.
 - **Target durasi: minimal 15 menit main murni per bab, dihitung tanpa dialog.** Dialog dan momen tenang menjadi tambahan di atasnya. Disetujui setelah pemilik mengukur Bab 1 dan 2 sekitar 4 menit total dengan dialog di-skip.
+- **Cara jalan setelah Bab 3:** pemilik memainkan Bab 3 sekali untuk menguji formulanya. Kalau lolos, agen koordinator lanjut sendiri sampai Bab 12, yaitu menulis beat sheet tiap bab, membagi kerja ke Kiro dan Agy, mengecek, lalu commit. Pemilik ikut main di titik cek **Bab 6 dan Bab 9**, plus Bab 12 di akhir. Perubahan cerita di luar bible tetap lewat pemilik.
 
 Detail di luar poin di atas, termasuk nama tokoh baru, isi bab 4 sampai 12, dan angka, masih usulan dan boleh berubah.
 
