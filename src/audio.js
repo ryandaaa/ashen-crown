@@ -1,13 +1,159 @@
 import { woodsStyles, chime } from './music.js'
 /*
- * Ashen Crown procedural sound engine.
- * Every sound is synthesized with the Web Audio API. No audio files are loaded.
+ * Ashen Crown sound engine.
+ * Plays optional recorded MP3s from audio/bgm/ and audio/sfx/ when present,
+ * and falls back silently to the synthesized Web Audio soundtrack and effects.
  */
 
 const MIN_GAIN = 0.0001
 const LOOKAHEAD_S = 0.6
 const TICK_MS = 100
 const MAX_VOICES = 24
+export const CROSSFADE_S = 1.5
+export const BGM_BASE_PATH = 'audio/bgm/'
+export const SFX_BASE_PATH = 'audio/sfx/'
+
+export const BGM_TRACKS = {
+  title: 'bgm_title',
+  emberfall: 'bgm_emberfall',
+  battle: 'bgm_battle',
+  woods: 'bgm_woods',
+  varric: 'bgm_varric',
+  ironhold: 'bgm_ironhold',
+  ironholdBattle: 'bgm_ironhold_battle',
+  lockkeeper: 'bgm_lockkeeper',
+  alarm: 'bgm_alarm',
+  boat: 'bgm_boat',
+  bread: 'bgm_bread',
+}
+
+export const SFX_FILES = {
+  slash: 'sfx_slash',
+  spark: 'sfx_hit',
+  hurt: 'sfx_hurt',
+  dash: 'sfx_dash',
+  parry: 'sfx_parry',
+  thunder: 'sfx_thunder',
+  bolt: 'sfx_bolt',
+  storm: 'sfx_storm',
+  death: 'sfx_death',
+  respawn: 'sfx_respawn',
+  wave: 'sfx_wave',
+  clear: 'sfx_clear',
+  quest: 'sfx_quest',
+  click: 'sfx_click',
+  bell: 'sfx_bell',
+  oath: 'sfx_oath',
+  chain: 'sfx_chain',
+  splash: 'sfx_splash',
+  net: 'sfx_net',
+  crossbow: 'sfx_crossbow',
+  rod: 'sfx_rod',
+  winch: 'sfx_winch',
+}
+
+export const SFX_ALIASES = {
+  hit: 'spark',
+  chainCut: 'chain',
+  platformDrop: 'splash',
+  tideRise: 'splash',
+  crossbowShot: 'crossbow',
+  rodAbsorb: 'rod',
+  winchProgress: 'winch',
+}
+
+export function resolveSfxKey(type) {
+  if (!type) return null
+  if (Object.prototype.hasOwnProperty.call(SFX_ALIASES, type)) return SFX_ALIASES[type]
+  if (Object.prototype.hasOwnProperty.call(SFX_FILES, type)) return type
+  return null
+}
+
+export function bgmUrl(name, base = BGM_BASE_PATH) {
+  return `${base}${name}.mp3`
+}
+
+export function sfxUrl(name, base = SFX_BASE_PATH) {
+  return `${base}${name}.mp3`
+}
+
+export function selectBgmTrack(state = {}) {
+  if (state.titleCard || state.stage === 'boat') return BGM_TRACKS.boat
+  if (state.title || state.menu) return BGM_TRACKS.title
+  if (state.interlude || state.area === 'bread' || state.area === 'interlude') {
+    return BGM_TRACKS.bread
+  }
+  if (state.area === 'ironhold') {
+    if (state.boss === 'lockkeeper' || state.lockkeeper) return BGM_TRACKS.lockkeeper
+    if (state.stage === 'run' || state.alarm) return BGM_TRACKS.alarm
+    if (state.battle) return BGM_TRACKS.ironholdBattle
+    return BGM_TRACKS.ironhold
+  }
+  if (state.area === 'woods' || state.woods) {
+    if (state.boss === 'varric' || state.varric || state.stage === 'duel') {
+      return BGM_TRACKS.varric
+    }
+    if (state.battle) return BGM_TRACKS.battle
+    return BGM_TRACKS.woods
+  }
+  if (state.battle) return BGM_TRACKS.battle
+  return BGM_TRACKS.emberfall
+}
+
+export function chooseAudioSource(status) {
+  return status === 'ready' ? 'recorded' : 'synth'
+}
+
+export function crossfadeGains(progress) {
+  const p = Math.max(0, Math.min(1, progress))
+  const angle = p * Math.PI * 0.5
+  return {
+    outGain: Math.cos(angle),
+    inGain: Math.sin(angle),
+  }
+}
+
+export function planCrossfade({ startTime = 0, duration = CROSSFADE_S } = {}) {
+  const dur = Math.max(0, duration)
+  const endTime = startTime + dur
+  return {
+    startTime,
+    endTime,
+    duration: dur,
+    fadeOut: { from: 1, to: 0, startTime, endTime },
+    fadeIn: { from: 0, to: 1, startTime, endTime },
+  }
+}
+
+export function planLoopCrossfade({ duration, startTime = 0, overlap = CROSSFADE_S } = {}) {
+  const total = Math.max(0, Number(duration) || 0)
+  const fade = Math.min(Math.max(0, overlap), total * 0.4)
+  const nextStartTime = startTime + Math.max(0.05, total - fade)
+  return {
+    startTime,
+    overlap: fade,
+    nextStartTime,
+    fadeOutStart: nextStartTime,
+    fadeOutEnd: startTime + total,
+  }
+}
+
+function makeFadeCurve(direction, steps = 16) {
+  const curve = new Float32Array(steps)
+  for (let i = 0; i < steps; i++) {
+    const p = steps === 1 ? 1 : i / (steps - 1)
+    const { outGain, inGain } = crossfadeGains(p)
+    curve[i] = direction === 'in' ? inGain : outGain
+  }
+  if (steps > 0) {
+    curve[0] = direction === 'in' ? 0 : 1
+    curve[steps - 1] = direction === 'in' ? 1 : 0
+  }
+  return curve
+}
+
+const FADE_IN_CURVE = makeFadeCurve('in')
+const FADE_OUT_CURVE = makeFadeCurve('out')
 
 const SFX_COOLDOWN_S = {
   slash: 0.07,
@@ -24,6 +170,14 @@ const SFX_COOLDOWN_S = {
   clear: 1.0,
   quest: 0.4,
   click: 0.04,
+  bell: 0.5,
+  oath: 1.0,
+  chain: 0.4,
+  splash: 0.5,
+  net: 0.35,
+  crossbow: 0.18,
+  rod: 0.25,
+  winch: 1.2,
 }
 
 const SFX_METHODS = {
@@ -41,6 +195,14 @@ const SFX_METHODS = {
   clear: '_sfxClear',
   quest: '_sfxQuest',
   click: '_sfxClick',
+  bell: '_sfxBell',
+  oath: '_sfxOath',
+  chain: '_sfxChain',
+  splash: '_sfxSplash',
+  net: '_sfxNet',
+  crossbow: '_sfxCrossbow',
+  rod: '_sfxRod',
+  winch: '_sfxWinch',
 }
 
 const DORIAN_STEPS = [0, 2, 3, 5, 7, 9, 10]
@@ -104,27 +266,51 @@ function melodyMidi(degree) {
 }
 
 export class Soundtrack {
-  constructor() {
+  constructor(options = {}) {
     this._ctx = null
     this._master = null
     this._musicBus = null
+    this._synthBus = null
+    this._recordedBus = null
     this._sfxBus = null
     this._noiseBuf = null
     this._brownBuf = null
     this._timer = null
     this._muted = false
     this._battle = false
+    this._woods = false
+    this._context = {}
     this._bar = 0
     this._deg = 4
     this._nextBarTime = 0
     this._nextBirdBar = 2
     this._voiceEnds = []
     this._lastPlay = {}
+    this._bgmBase = options.bgmBase ?? BGM_BASE_PATH
+    this._sfxBase = options.sfxBase ?? SFX_BASE_PATH
+    this._fetch = options.fetch ?? (typeof fetch === 'function' ? fetch : null)
+    this._bgmCache = new Map()
+    this._sfxCache = new Map()
+    this._currentTrack = null
+    this._activeRecordedTrack = null
+    this._activeLoop = null
+    this._pendingLoop = null
+    this._synthMutedForBgm = false
+  }
+
+  get woods() {
+    return this._woods
+  }
+
+  set woods(value) {
+    this._woods = !!value
+    this._updateMusicState()
   }
 
   start() {
     if (this._ctx) {
       this._resume()
+      this._updateMusicState()
       return
     }
     const AudioCtor =
@@ -154,6 +340,10 @@ export class Soundtrack {
 
     this._musicBus = this._g(0.5)
     this._musicBus.connect(master)
+    this._synthBus = this._g(1)
+    this._synthBus.connect(this._musicBus)
+    this._recordedBus = this._g(1)
+    this._recordedBus.connect(this._musicBus)
     this._sfxBus = this._g(0.9)
     this._sfxBus.connect(master)
 
@@ -163,6 +353,7 @@ export class Soundtrack {
 
     this._nextBarTime = ctx.currentTime + 0.1
     this._timer = setInterval(() => this._tick(), TICK_MS)
+    this._updateMusicState()
     this._tick()
     this._resume()
   }
@@ -176,42 +367,247 @@ export class Soundtrack {
 
   battle(on) {
     this._battle = !!on
+    this._updateMusicState()
+  }
+
+  setContext(patch = {}) {
+    if ('battle' in patch) this._battle = !!patch.battle
+    if ('woods' in patch) this._woods = !!patch.woods
+    this._context = { ...this._context, ...patch }
+    this._updateMusicState()
+  }
+
+  currentTrackName() {
+    return selectBgmTrack({
+      ...this._context,
+      woods: this._woods,
+      battle: this._battle,
+    })
+  }
+
+  _updateMusicState() {
+    const desired = this.currentTrackName()
+    const changed = desired !== this._currentTrack
+    this._currentTrack = desired
+    if (!this._ctx) return
+
+    const entry = this._ensureBgm(desired)
+    const source = chooseAudioSource(entry.status)
+    if (source === 'recorded' && entry.buffer) {
+      if (changed || this._activeRecordedTrack !== desired) {
+        this._switchToRecorded(desired, entry.buffer)
+      }
+    } else if (changed || this._activeRecordedTrack) {
+      this._switchToSynth()
+    }
+  }
+
+  _ensureBgm(name) {
+    let entry = this._bgmCache.get(name)
+    if (entry) return entry
+    entry = { status: 'loading', buffer: null }
+    this._bgmCache.set(name, entry)
+    this._loadBuffer(bgmUrl(name, this._bgmBase)).then((buffer) => {
+      if (buffer) {
+        entry.status = 'ready'
+        entry.buffer = buffer
+        if (this._ctx && this._currentTrack === name && this._activeRecordedTrack !== name) {
+          this._switchToRecorded(name, buffer)
+        }
+      } else {
+        entry.status = 'missing'
+      }
+    })
+    return entry
+  }
+
+  _ensureSfx(fileName) {
+    let entry = this._sfxCache.get(fileName)
+    if (entry) return entry
+    entry = { status: 'loading', buffer: null }
+    this._sfxCache.set(fileName, entry)
+    this._loadBuffer(sfxUrl(fileName, this._sfxBase)).then((buffer) => {
+      if (buffer) {
+        entry.status = 'ready'
+        entry.buffer = buffer
+      } else {
+        entry.status = 'missing'
+      }
+    })
+    return entry
+  }
+
+  async _loadBuffer(url) {
+    if (!this._ctx || !this._fetch) return null
+    try {
+      const res = await this._fetch(url)
+      if (!res || !res.ok) return null
+      const bytes = await res.arrayBuffer()
+      if (!bytes || !bytes.byteLength) return null
+      const decoded = await this._ctx.decodeAudioData(bytes)
+      return decoded || null
+    } catch {
+      return null
+    }
+  }
+
+  _rampGain(gainParam, now, target, duration) {
+    if (typeof gainParam.cancelScheduledValues === 'function') {
+      gainParam.cancelScheduledValues(now)
+    }
+    const current = gainParam.value
+    if (typeof gainParam.setValueAtTime === 'function') {
+      gainParam.setValueAtTime(current, now)
+    }
+    if (duration <= 0) {
+      if (typeof gainParam.setValueAtTime === 'function') gainParam.setValueAtTime(target, now)
+      return
+    }
+    if (typeof gainParam.setValueCurveAtTime === 'function') {
+      const curve = new Float32Array(FADE_IN_CURVE.length)
+      for (let i = 0; i < curve.length; i++) {
+        const p = i / (curve.length - 1)
+        const ease = target > current ? crossfadeGains(p).inGain : 1 - crossfadeGains(p).outGain
+        curve[i] = current + (target - current) * ease
+      }
+      curve[0] = current
+      curve[curve.length - 1] = target
+      gainParam.setValueCurveAtTime(curve, now, duration)
+    } else if (typeof gainParam.linearRampToValueAtTime === 'function') {
+      gainParam.linearRampToValueAtTime(target, now + duration)
+    }
+  }
+
+  _stopLoopEntry(entry, now, fadeOut) {
+    if (!entry) return
+    const { source, gain } = entry
+    try {
+      if (typeof gain.gain.cancelScheduledValues === 'function') {
+        gain.gain.cancelScheduledValues(now)
+      }
+      if (typeof gain.gain.setValueAtTime === 'function') {
+        gain.gain.setValueAtTime(gain.gain.value, now)
+      }
+      if (fadeOut > 0 && typeof gain.gain.setValueCurveAtTime === 'function') {
+        const start = gain.gain.value
+        const curve = FADE_OUT_CURVE.map((v) => v * start)
+        gain.gain.setValueCurveAtTime(curve, now, fadeOut)
+      } else if (fadeOut > 0 && typeof gain.gain.linearRampToValueAtTime === 'function') {
+        gain.gain.linearRampToValueAtTime(0, now + fadeOut)
+      }
+      source.stop(now + Math.max(0.02, fadeOut + 0.05))
+    } catch {
+      // Source may already be stopped or ended.
+    }
+  }
+
+  _startRecordedInstance(name, buffer, startTime, fadeIn) {
+    const source = this._ctx.createBufferSource()
+    source.buffer = buffer
+    const gain = this._g(fadeIn > 0 ? 0 : 1)
+    source.connect(gain)
+    gain.connect(this._recordedBus)
+
+    const plan = planLoopCrossfade({ duration: buffer.duration, startTime, overlap: CROSSFADE_S })
+    const maxFadeIn = Math.max(0, plan.fadeOutStart - startTime)
+    const effFadeIn = Math.min(fadeIn, maxFadeIn)
+    if (effFadeIn > 0) {
+      if (typeof gain.gain.setValueAtTime === 'function') gain.gain.setValueAtTime(0, startTime)
+      if (typeof gain.gain.setValueCurveAtTime === 'function') {
+        gain.gain.setValueCurveAtTime(FADE_IN_CURVE, startTime, effFadeIn)
+      } else if (typeof gain.gain.linearRampToValueAtTime === 'function') {
+        gain.gain.linearRampToValueAtTime(1, startTime + effFadeIn)
+      }
+    }
+
+    if (plan.overlap > 0 && plan.fadeOutEnd > plan.fadeOutStart) {
+      if (typeof gain.gain.setValueAtTime === 'function') {
+        gain.gain.setValueAtTime(1, plan.fadeOutStart)
+      }
+      if (typeof gain.gain.setValueCurveAtTime === 'function') {
+        gain.gain.setValueCurveAtTime(FADE_OUT_CURVE, plan.fadeOutStart, plan.overlap)
+      } else if (typeof gain.gain.linearRampToValueAtTime === 'function') {
+        gain.gain.linearRampToValueAtTime(0, plan.fadeOutEnd)
+      }
+    }
+
+    source.onended = () => {
+      source.disconnect()
+      gain.disconnect()
+    }
+    source.start(startTime)
+    source.stop(plan.fadeOutEnd + 0.05)
+
+    return { name, buffer, source, gain, plan }
+  }
+
+  _switchToRecorded(name, buffer) {
+    const now = this._ctx.currentTime + 0.02
+    const fade = planCrossfade({ startTime: now, duration: CROSSFADE_S })
+
+    if (this._pendingLoop) {
+      this._stopLoopEntry(this._pendingLoop, now, fade.duration)
+      this._pendingLoop = null
+    }
+    if (this._activeLoop) {
+      this._stopLoopEntry(this._activeLoop, now, fade.duration)
+      this._activeLoop = null
+    }
+
+    this._activeRecordedTrack = name
+    this._activeLoop = this._startRecordedInstance(name, buffer, fade.startTime, fade.duration)
+    this._synthMutedForBgm = true
+    this._rampGain(this._synthBus.gain, now, 0, fade.duration)
+  }
+
+  _switchToSynth() {
+    const now = this._ctx.currentTime + 0.02
+    const fade = planCrossfade({ startTime: now, duration: CROSSFADE_S })
+
+    if (this._pendingLoop) {
+      this._stopLoopEntry(this._pendingLoop, now, fade.duration)
+      this._pendingLoop = null
+    }
+    if (this._activeLoop) {
+      this._stopLoopEntry(this._activeLoop, now, fade.duration)
+      this._activeLoop = null
+    }
+
+    this._activeRecordedTrack = null
+    this._synthMutedForBgm = false
+    this._rampGain(this._synthBus.gain, now, 1, fade.duration)
   }
 
   play(type) {
-    if (type === 'bell' && this._ctx && !this._muted) {
-      const t = this._ctx.currentTime + 0.02
-      for (const [frequency, level] of [
-        [220, 0.3],
-        [440, 0.18],
-        [593, 0.1],
-        [818, 0.06],
-        [1060, 0.05],
-      ]) {
-        const partial = this._osc('sine', frequency),
-          gain = this._g(0.0001)
-        this._env(gain, t, level, 0.012, 3.5)
-        partial.connect(gain)
-        gain.connect(this._sfxBus)
-        this._fire([partial], [partial, gain], t, t + 3.55)
-      }
-      return
-    }
-
-    if (type === 'oath' && this._ctx && !this._muted) return chime(this, this._ctx.currentTime + 0.02)
     if (!this._ctx || this._muted) return
-    if (!Object.prototype.hasOwnProperty.call(SFX_METHODS, type)) return
+    const key = resolveSfxKey(type)
+    if (!key) return
 
     const now = this._ctx.currentTime
-    const last = this._lastPlay[type]
-    if (last !== undefined && now - last < SFX_COOLDOWN_S[type]) return
+    const last = this._lastPlay[key]
+    if (last !== undefined && now - last < SFX_COOLDOWN_S[key]) return
 
     this._voiceEnds = this._voiceEnds.filter((end) => end > now)
     if (this._voiceEnds.length >= MAX_VOICES) return
 
-    this._lastPlay[type] = now
-    const duration = this[SFX_METHODS[type]](now + 0.005)
-    this._voiceEnds.push(now + duration)
+    this._lastPlay[key] = now
+
+    const fileName = SFX_FILES[key]
+    const entry = this._ensureSfx(fileName)
+    if (chooseAudioSource(entry.status) === 'recorded' && entry.buffer) {
+      const start = now + 0.005
+      const src = this._ctx.createBufferSource()
+      src.buffer = entry.buffer
+      src.connect(this._sfxBus)
+      src.onended = () => src.disconnect()
+      src.start(start)
+      this._voiceEnds.push(now + Math.max(0.05, entry.buffer.duration))
+      return
+    }
+
+    if (!Object.prototype.hasOwnProperty.call(SFX_METHODS, key)) return
+    const duration = this[SFX_METHODS[key]](now + 0.005)
+    this._voiceEnds.push(now + (duration || 0.2))
   }
 
   // Scheduling and music
@@ -220,6 +616,27 @@ export class Soundtrack {
     const ctx = this._ctx
     if (!ctx) return
     const now = ctx.currentTime
+
+    if (this._activeLoop && this._activeRecordedTrack) {
+      const { name, buffer, plan } = this._activeLoop
+      if (this._pendingLoop && now >= this._pendingLoop.plan.startTime) {
+        this._activeLoop = this._pendingLoop
+        this._pendingLoop = null
+      } else if (!this._pendingLoop && plan.nextStartTime <= now + LOOKAHEAD_S) {
+        this._pendingLoop = this._startRecordedInstance(
+          name,
+          buffer,
+          Math.max(now + 0.02, plan.nextStartTime),
+          plan.overlap,
+        )
+      }
+    }
+
+    if (this._synthMutedForBgm) {
+      this._nextBarTime = now + 0.1
+      return
+    }
+
     if (this._nextBarTime < now + 0.02) {
       this._nextBarTime = now + 0.05
     }
@@ -240,7 +657,7 @@ export class Soundtrack {
     const barLen = beat * 4
     const idx = this._bar
     const chord = style.chords[Math.floor(idx / 2) % style.chords.length]
-    const bus = this._musicBus
+    const bus = this._synthBus
 
     if (idx % 2 === 0) {
       this._pad(chord.tones, t, barLen * 2, style.padLevel, style.padCutoff)
@@ -288,7 +705,7 @@ export class Soundtrack {
       const when = Math.max(t, t + i * slot + (Math.random() - 0.5) * 0.016)
       const vel = style.melodyLevel * (strong ? 1 : 0.75) * (0.85 + Math.random() * 0.3)
       const ring = Math.min(2.4, 0.8 + len * slot * 1.5)
-      this._pluck(midiToHz(melodyMidi(degree)), when, vel, ring, this._musicBus)
+      this._pluck(midiToHz(melodyMidi(degree)), when, vel, ring, this._synthBus)
     }
   }
 
@@ -332,7 +749,7 @@ export class Soundtrack {
 
     flow.connect(bp)
     bp.connect(level)
-    level.connect(this._musicBus)
+    level.connect(this._synthBus)
 
     flow.start()
     sweepLfo.start()
@@ -365,7 +782,7 @@ export class Soundtrack {
     }
 
     lp.connect(amp)
-    amp.connect(this._musicBus)
+    amp.connect(this._synthBus)
 
     const attackEnd = t + 1.2
     const releaseStart = Math.max(attackEnd + 0.05, t + dur - 0.6)
@@ -419,7 +836,7 @@ export class Soundtrack {
     const bg = this._g(MIN_GAIN)
     this._env(bg, t, 0.25, 0.002, 0.3)
     body.connect(bg)
-    bg.connect(this._musicBus)
+    bg.connect(this._synthBus)
     this._fire([body], [body, bg], t, t + 0.33)
 
     const thud = this._noise(false)
@@ -428,7 +845,7 @@ export class Soundtrack {
     this._env(tg, t, 0.12, 0.002, 0.05)
     thud.connect(lp)
     lp.connect(tg)
-    tg.connect(this._musicBus)
+    tg.connect(this._synthBus)
     this._fire([thud], [thud, lp, tg], t, t + 0.07)
   }
 
@@ -439,7 +856,7 @@ export class Soundtrack {
     this._env(g, t, level, 0.001, 0.03)
     src.connect(hp)
     hp.connect(g)
-    g.connect(this._musicBus)
+    g.connect(this._synthBus)
     this._fire([src], [src, hp, g], t, t + 0.04)
   }
 
@@ -465,7 +882,7 @@ export class Soundtrack {
       const g = this._g(MIN_GAIN)
       this._env(g, when, 0.03, 0.015, d + 0.03)
       o.connect(g)
-      g.connect(this._musicBus)
+      g.connect(this._synthBus)
 
       this._fire([o, vib], [o, vib, vibG, g], when, when + d + 0.06)
       when += d + 0.1 + Math.random() * 0.12
@@ -738,6 +1155,127 @@ export class Soundtrack {
     g.connect(this._sfxBus)
     this._fire([src], [src, bp, g], t, t + 0.045)
     return 0.05
+  }
+
+  _sfxBell(t) {
+    for (const [frequency, level] of [
+      [220, 0.3],
+      [440, 0.18],
+      [593, 0.1],
+      [818, 0.06],
+      [1060, 0.05],
+    ]) {
+      const partial = this._osc('sine', frequency)
+      const gain = this._g(MIN_GAIN)
+      this._env(gain, t, level, 0.012, 3.5)
+      partial.connect(gain)
+      gain.connect(this._sfxBus)
+      this._fire([partial], [partial, gain], t, t + 3.55)
+    }
+    return 3.55
+  }
+
+  _sfxOath(t) {
+    chime(this, t)
+    return 2.4
+  }
+
+  _sfxChain(t) {
+    const snap = this._noise(false)
+    const hp = this._bq('highpass', 1800, 1.2)
+    const sg = this._g(MIN_GAIN)
+    this._env(sg, t, 0.45, 0.002, 0.18)
+    snap.connect(hp)
+    hp.connect(sg)
+    sg.connect(this._sfxBus)
+    this._fire([snap], [snap, hp, sg], t, t + 0.22)
+
+    const ring = this._osc('triangle', 740)
+    this._sweep(ring.frequency, t, 740, 260, 0.35)
+    const rg = this._g(MIN_GAIN)
+    this._env(rg, t, 0.25, 0.002, 0.42)
+    ring.connect(rg)
+    rg.connect(this._sfxBus)
+    this._fire([ring], [ring, rg], t, t + 0.45)
+    return 0.45
+  }
+
+  _sfxSplash(t) {
+    const wash = this._noise(false)
+    const bp = this._bq('bandpass', 620, 0.65)
+    this._sweep(bp.frequency, t, 900, 280, 0.85)
+    const wg = this._g(MIN_GAIN)
+    this._env(wg, t, 0.4, 0.04, 0.95)
+    wash.connect(bp)
+    bp.connect(wg)
+    wg.connect(this._sfxBus)
+    this._fire([wash], [wash, bp, wg], t, t + 1.0)
+    return 1.0
+  }
+
+  _sfxNet(t) {
+    const swish = this._noise(false)
+    const bp = this._bq('bandpass', 1200, 1.1)
+    this._sweep(bp.frequency, t, 1400, 420, 0.24)
+    const g = this._g(MIN_GAIN)
+    this._env(g, t, 0.28, 0.015, 0.28)
+    swish.connect(bp)
+    bp.connect(g)
+    g.connect(this._sfxBus)
+    this._fire([swish], [swish, bp, g], t, t + 0.31)
+    return 0.31
+  }
+
+  _sfxCrossbow(t) {
+    const twang = this._osc('triangle', 290)
+    this._sweep(twang.frequency, t, 290, 120, 0.14)
+    const tg = this._g(MIN_GAIN)
+    this._env(tg, t, 0.28, 0.002, 0.16)
+    twang.connect(tg)
+    tg.connect(this._sfxBus)
+    this._fire([twang], [twang, tg], t, t + 0.19)
+
+    const bolt = this._noise(false)
+    const hp = this._bq('highpass', 2400, 1.0)
+    const bg = this._g(MIN_GAIN)
+    this._env(bg, t + 0.02, 0.16, 0.003, 0.12)
+    bolt.connect(hp)
+    hp.connect(bg)
+    bg.connect(this._sfxBus)
+    this._fire([bolt], [bolt, hp, bg], t + 0.02, t + 0.17)
+    return 0.2
+  }
+
+  _sfxRod(t) {
+    const hum = this._osc('sine', 420)
+    this._sweep(hum.frequency, t, 420, 680, 0.22)
+    const hg = this._g(MIN_GAIN)
+    this._env(hg, t, 0.2, 0.01, 0.45)
+    hum.connect(hg)
+    hg.connect(this._sfxBus)
+    this._fire([hum], [hum, hg], t, t + 0.48)
+
+    const ping = this._osc('triangle', 1120)
+    const pg = this._g(MIN_GAIN)
+    this._env(pg, t, 0.12, 0.003, 0.35)
+    ping.connect(pg)
+    pg.connect(this._sfxBus)
+    this._fire([ping], [ping, pg], t, t + 0.38)
+    return 0.48
+  }
+
+  _sfxWinch(t) {
+    for (const offset of [0, 0.18]) {
+      const click = this._noise(false)
+      const bp = this._bq('bandpass', 1450, 2.8)
+      const cg = this._g(MIN_GAIN)
+      this._env(cg, t + offset, 0.22, 0.002, 0.045)
+      click.connect(bp)
+      bp.connect(cg)
+      cg.connect(this._sfxBus)
+      this._fire([click], [click, bp, cg], t + offset, t + offset + 0.055)
+    }
+    return 0.25
   }
 
   // Helpers

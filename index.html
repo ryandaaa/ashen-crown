@@ -82,11 +82,18 @@
         <h2>Interludes</h2>
         <button id="playBread">Bread Before Midnight</button>
       </div>
-      <button id="resume">Resume</button><button id="restart">Restart encounter</button>
+      <button id="resume">Resume</button><button id="restart">Restart encounter</button
+      ><button id="creditsBtn">Credits</button>
     </dialog>
     <dialog id="titlecard" aria-labelledby="titlecardText">
       <strong id="titlecardText">Chapter IV · The One Ship</strong>
       <button id="titlecardClose">Continue</button>
+    </dialog>
+    <dialog id="credits" aria-labelledby="creditsTitle">
+      <div id="creditsViewport" tabindex="0">
+        <div id="creditsRoll"></div>
+      </div>
+      <button id="creditsClose">Close</button>
     </dialog>
     <script type="module" src="/src/main.js"></script>
   </body>

@@ -17,10 +17,12 @@ import { loadArt, makeScene, spriteURL } from './scene.js'
 import { blocked, span, river } from './world.js'
 import { drawIcon } from './icons.js'
 import { Soundtrack } from './audio.js'
+import { CREDITS_TEXT, parseCredits } from './credits.js'
 
 const $ = (s) => document.querySelector(s)
 const canvas = $('#game'),
   menu = $('#menu'),
+  credits = $('#credits'),
   audio = new Soundtrack()
 const keys = new Set(),
   taps = new Set(),
@@ -33,6 +35,8 @@ let ironholdMeta = { stage: null, chainsCut: [], tasks: {} }
 let interludes = []
 let interludePending = false
 let interludeTimer = 0
+let creditsSeen = false
+let creditsFromMenu = false
 let activeInterlude = null
 let returnState = null
 const dialogueQueue = []
@@ -85,6 +89,100 @@ function toggleAudio() {
     localStorage.setItem('ashen-audio', muted ? 'off' : 'on')
   } catch {}
 }
+function syncAudio(overrides = {}) {
+  const boss = game.enemies?.find((e) => e.boss || e.lockkeeper)
+  audio.setContext({
+    area: activeInterlude
+      ? 'bread'
+      : game.ironhold
+        ? 'ironhold'
+        : game.woods
+          ? 'woods'
+          : 'emberfall',
+    interlude: activeInterlude ? INTERLUDE_ID : null,
+    stage: activeInterlude ? activeInterlude.stage : game.stage,
+    boss: boss ? (boss.lockkeeper ? 'lockkeeper' : 'varric') : null,
+    titleCard: !!($('#titlecard')?.open || (credits?.open && !creditsFromMenu)),
+    menu: !!menu.open,
+    ...overrides,
+  })
+}
+function renderCredits() {
+  const roll = $('#creditsRoll')
+  if (!roll || roll.childElementCount) return
+  for (const block of parseCredits(CREDITS_TEXT)) {
+    const group = document.createElement('div')
+    group.className = 'credits-block'
+    for (let i = 0; i < block.lines.length; i++) {
+      const line = block.lines[i]
+      if (block.isTitle) {
+        const title = document.createElement('h2')
+        title.id = 'creditsTitle'
+        title.textContent = line.text
+        group.appendChild(title)
+      } else {
+        const hasDetailChild = line.level === 'item' && block.lines[i + 1]?.level === 'detail'
+        const el = document.createElement('div')
+        el.textContent = line.text
+        el.className =
+          line.level === 'detail' || (line.level === 'item' && !hasDetailChild)
+            ? 'credits-detail'
+            : line.level === 'item'
+              ? 'credits-item'
+              : block.lines.length === 1
+                ? 'credits-line-solo'
+                : 'credits-heading'
+        group.appendChild(el)
+      }
+    }
+    roll.appendChild(group)
+  }
+}
+function openCredits({ fromMenu = false, onClose = null } = {}) {
+  renderCredits()
+  resetInput()
+  playing = false
+  creditsFromMenu = fromMenu
+  if (fromMenu && menu.open) menu.close()
+  const viewport = $('#creditsViewport')
+  viewport.scrollTop = 0
+  let closed = false
+  const close = () => {
+    if (closed) return
+    closed = true
+    if (credits.open) credits.close()
+    const reopenMenu = creditsFromMenu
+    creditsFromMenu = false
+    if (reopenMenu) {
+      menu.showModal()
+      syncAudio({ menu: true, titleCard: false })
+      return
+    }
+    if (onClose) onClose()
+    syncAudio({ titleCard: false })
+    hud()
+    last = performance.now()
+    playing = true
+  }
+  $('#creditsClose').onclick = (e) => {
+    e.stopPropagation()
+    close()
+  }
+  credits.onclick = () => close()
+  credits.onkeydown = (e) => {
+    if (e.code === 'KeyF' && !e.repeat) {
+      e.preventDefault()
+      close()
+    }
+  }
+  credits.oncancel = (e) => {
+    e.preventDefault()
+    close()
+  }
+  credits.showModal()
+  syncAudio({ menu: fromMenu, titleCard: !fromMenu })
+  viewport.focus()
+}
 function pause() {
   if (!playing) return
   playing = false
@@ -109,10 +207,12 @@ function pause() {
     ? 'Bread Before Midnight · Replay'
     : 'Bread Before Midnight'
   menu.showModal()
+  syncAudio({ menu: true })
 }
 function resume() {
   menu.close()
   audio.mute(muted)
+  syncAudio({ menu: false })
   last = performance.now()
   playing = true
 }
@@ -158,6 +258,7 @@ function save(force = false) {
   }
   if (interludes.length) payload.interludes = [...interludes]
   if (interludePending && !interludes.includes(INTERLUDE_ID)) payload.interludePending = true
+  if (creditsSeen) payload.creditsSeen = true
   try {
     localStorage.setItem('ashen-v1', JSON.stringify(payload))
   } catch {}
@@ -171,6 +272,7 @@ function restore() {
     const savedTasks =
       data?.ironholdTasks && typeof data.ironholdTasks === 'object' ? data.ironholdTasks : {}
     woodsMarker = data?.markerPulled === true
+    creditsSeen = data?.creditsSeen === true
     interludes = Array.isArray(data?.interludes)
       ? data.interludes.filter((v) => typeof v === 'string')
       : []
@@ -212,6 +314,7 @@ function restore() {
       }
     }
     if (localStorage.getItem('ashen-audio') === 'off') toggleAudio()
+    syncAudio()
   } catch {}
 }
 function resize() {
@@ -230,6 +333,7 @@ function changeArea(next) {
   dialogueQueue.length = 0
   audio.woods = !!game.woods || !!game.ironhold
   audio.battle(false)
+  syncAudio()
   resetInput()
   scene.reset()
   camera = scene.draw(game, 0, true)
@@ -243,15 +347,24 @@ function beginPassage(next, mode) {
   audio.play(mode === 'road' ? 'dash' : 'oath')
   if (mode !== 'road') audio.play('dash')
 }
-function showTitleCard(text, onDone) {
+function showTitleCard(text, onDone, opts = {}) {
   resetInput()
   playing = false
   const card = $('#titlecard')
   $('#titlecardText').textContent = text
   card.showModal()
+  syncAudio({ titleCard: true })
   const close = () => {
     card.close()
     if (onDone) onDone()
+    if (opts.showCreditsOnce && !creditsSeen) {
+      creditsSeen = true
+      save(true)
+      hud()
+      openCredits({ fromMenu: false })
+      return
+    }
+    syncAudio({ titleCard: false })
     hud()
     last = performance.now()
     playing = true
@@ -274,6 +387,7 @@ function startInterlude(id = INTERLUDE_ID) {
   document.body.classList.add('interlude')
   audio.woods = true
   audio.battle(false)
+  syncAudio()
   resetInput()
   $('#notice').textContent = ''
   messageUntil = 0
@@ -298,6 +412,7 @@ function finishInterlude() {
   }
   audio.woods = !!game.woods || !!game.ironhold
   audio.battle(false)
+  syncAudio()
   resetInput()
   scene.reset()
   camera = scene.draw(game, 0, true)
@@ -401,6 +516,7 @@ function execute(action, data) {
       game.takeAction('windLock')
       audio.play('bell')
       audio.battle(true)
+      syncAudio()
       notify("Ironhold's alarm is ringing.")
       save()
       break
@@ -408,6 +524,7 @@ function execute(action, data) {
       dialogueQueue.length = 0
       game.takeAction('boardBoat')
       audio.battle(false)
+      syncAudio()
       camera = scene.draw(game, 0, true)
       hud()
       save()
@@ -416,12 +533,16 @@ function execute(action, data) {
         allowCancel: false,
         onFinish: () => {
           notify('The storm answers.')
-          showTitleCard(TITLE_CARD, () => {
-            game.takeAction('finishBoat')
-            save()
-            camera = scene.draw(game, 0, true)
-            notify("The Ferryman's Price complete")
-          })
+          showTitleCard(
+            TITLE_CARD,
+            () => {
+              game.takeAction('finishBoat')
+              save()
+              camera = scene.draw(game, 0, true)
+              notify("The Ferryman's Price complete")
+            },
+            { showCreditsOnce: true },
+          )
         },
       })
       return
@@ -449,10 +570,12 @@ function execute(action, data) {
     case 'duel':
       game.challenge()
       audio.battle(true)
+      syncAudio()
       audio.play('wave')
       break
     case 'reveal':
       game.stage = 'complete'
+      syncAudio()
       audio.play('clear')
       notify('Varric’s signet acquired')
       break
@@ -627,6 +750,7 @@ function controls() {
   $('#audio').onclick = toggleAudio
   $('#pause').onclick = pause
   $('#resume').onclick = resume
+  $('#creditsBtn').onclick = () => openCredits({ fromMenu: true })
   $('#playBread').onclick = () => {
     menu.close()
     audio.mute(muted)
@@ -741,7 +865,7 @@ function controls() {
       save()
       pause()
       audio.mute(true)
-    } else if (!menu.open) audio.mute(muted)
+    } else if (!menu.open && !creditsFromMenu) audio.mute(muted)
   }
 }
 let hitstop = 0
@@ -764,6 +888,7 @@ function step() {
   ) {
     y = Math.min(1, Math.max(-1, (span(p.x) - p.y) * 0.055 - x * 0.5))
   }
+  const prevWinch = game.winchProgress ? { ...game.winchProgress } : null
   const aim = cursor.x !== null && (down('attack') || down('q') || down('r'))
   const events = game.step(1 / 60, {
     x,
@@ -779,6 +904,14 @@ function step() {
     r: down('r'),
     f: keys.has('f'),
   })
+  if (prevWinch && game.winchProgress) {
+    for (const [id, val] of Object.entries(game.winchProgress)) {
+      if (val > (prevWinch[id] ?? 0) && !events.some((ev) => ev.type === 'winchDone' && ev.id === id)) {
+        audio.play('winch')
+        break
+      }
+    }
+  }
   if (down('e') && !events.some((e) => e.type === 'bolt') && !game.cooldowns.e && taps.has('e'))
     notify(p.mana < 25 ? 'Not enough mana' : 'No enemies in range')
   for (const [k, cost] of [
@@ -848,12 +981,15 @@ function step() {
     if (e.type === 'dialogue' && e.lines?.length) {
       dialogueQueue.push({ lines: e.lines })
     }
-    if (e.type === 'chainCut' || e.type === 'checkpoint' || e.type === 'winchDone' || e.type === 'sluiceOpen') {
+    if (e.type === 'chainCut') {
+      if (e.count > 0) audio.play('splash')
+      save()
+    }
+    if (e.type === 'checkpoint' || e.type === 'winchDone' || e.type === 'sluiceOpen') {
       audio.play('quest')
       save()
     }
     if (e.type === 'stage' && e.stage === 'ferry') save()
-    if (e.type === 'platformDrop') audio.play('thunder')
     if (e.type === 'metal' || e.type === 'conduct') audio.play('bolt')
     if (e.type === 'lockkeeperDown') {
       audio.battle(false)
@@ -861,6 +997,7 @@ function step() {
     }
     if (e.type === 'parry' || e.type === 'sergeantParry') notify('Perfect parry')
   }
+  syncAudio()
   scene.emit(events)
   if (!$('#story').open && !$('#titlecard').open && dialogueQueue.length) {
     const queued = dialogueQueue.shift()

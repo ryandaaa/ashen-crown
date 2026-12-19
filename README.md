@@ -12,7 +12,7 @@ After the second chapter, take the coast road north of Eastwatch to **The Ferrym
 
 ## Play
 
-Open `dist/Ashen-Crown.html` in a browser. This single-file build embeds the art, fonts and game code. Audio starts on the first key press or tap. Progress and sound preferences are stored in the browser when local storage is available. Reloading during a fight restores the last safe approach. The forest patrol and duel have separate checkpoints. Saves from the first version are recognized on the same browser origin. The local server and the downloaded HTML file have separate browser storage. To replay the expanded opening on a completed save, return to Eastwatch and choose **Replay The King’s Road** from the pause menu.
+Open `dist/Ashen-Crown.html` in a browser. This single-file build embeds the art, fonts and game code, while optional recorded audio stays in `dist/audio/` next to it so keep that folder beside the HTML file (missing files fall back silently to synthesized Web Audio). Audio starts on the first key press or tap. Progress and sound preferences are stored in the browser when local storage is available. Reloading during a fight restores the last safe approach. The forest patrol and duel have separate checkpoints. Saves from the first version are recognized on the same browser origin. The local server and the downloaded HTML file have separate browser storage. To replay the expanded opening on a completed save, return to Eastwatch and choose **Replay The King’s Road** from the pause menu.
 
 | Action | Input |
 | --- | --- |
