@@ -1,5 +1,5 @@
 import { WASH, washEdge } from './backwash.js'
-import { drawCampaignTerrain, drawCampaignWalker, drawCampaignSpeaker } from './campaignScene.js'
+import { drawCampaignTerrain, drawCampaignWalker, drawCampaignSpeaker, drawGrainSled } from './campaignScene.js'
 import { drawPortal } from './portal.js'
 import { drawPassage } from './travel.js'
 import { makeGuide } from './guidance.js'
@@ -1053,7 +1053,18 @@ export function makeScene(canvas) {
       activeLights = []
       drawCampaignTerrain(c, game, { left, top, right, bottom }, imgs, reduce ? 0 : t)
       const crew = game.escort ? [game.escort] : []
+      if (game.sled) {
+        crew.push(game.sled)
+        if (game.sled.hitched) {
+          line(game.sled.x, game.sled.y - 9, p.x, p.y - 21, '#211d1a', 4)
+          line(game.sled.x, game.sled.y - 9, p.x, p.y - 21, '#d6ba84', 2)
+        }
+      }
       for (const a of [p, ...game.enemies, ...crew].sort((a, b) => a.y - b.y)) {
+        if (a === game.sled) {
+          drawGrainSled(c, a)
+          continue
+        }
         oval(a.x, a.y, 22, 8, '#16152480')
         if (a===game.escort) {
           drawCampaignWalker(c,{player:a,data:{role:a.role||'Danek'}},imgs,reduce?0:t)

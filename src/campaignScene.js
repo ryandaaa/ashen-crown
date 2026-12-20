@@ -1,3 +1,4 @@
+import { GRAIN_STOPS } from './grainSled.js'
 import { pathY } from './campaign.js'
 
 // Ground, route and landmarks are driven by each place rather than a generic overlay.
@@ -275,7 +276,39 @@ export function drawCampaignTerrain(c, game, bounds, imgs, time) {
     c.drawImage(tile, x, y)
   }
   while (groundCache.tiles.size > 4) groundCache.tiles.delete(groundCache.tiles.keys().next().value)
-  const target = game.target
+  const target = game.sled && !game.sled.hitched ? game.sled : game.target
+  if (game.sled) {
+    for (let i = 0; i < GRAIN_STOPS.length; i++) {
+      const { x, y } = game.grainStop(i)
+      if (x < left - 80 || x > right + 80) continue
+      const lampY = y + (i ? -36 : 46)
+      const lampX = x + 32
+      const pool = c.createRadialGradient(lampX, lampY - 31, 9, lampX, lampY - 31, 123)
+      pool.addColorStop(0, '#edc37b49')
+      pool.addColorStop(1, '#edc37b00')
+      c.fillStyle = pool
+      c.fillRect(lampX - 124, lampY - 155, 248, 248)
+      if (i === 2) {
+        const planks = [[x-47,y-12],[x+37,y-31],[x+61,y+9],[x-23,y+29]]
+        poly(c, planks.map(([x,y]) => [x,y+7]), '#46392e')
+        poly(c, planks, '#776a55')
+        for (let j = 4; j < 39; j += 7)
+          poly(c, [[x-47+j*0.6,y-12+j],[x+37+j*0.6,y-31+j],[x+37+j*0.6,y-29+j],[x-47+j*0.6,y-10+j]], '#a49578')
+        prop(c, imgs, 'barrel', x + 46, y + 19, 0.56)
+      } else {
+        const side = Math.sign(GRAIN_STOPS[i].offset)
+        for (let j = 0; j < 6; j++) {
+          const px = x - 60 + j * 23, py = y + side * 36 - j * 3
+          c.fillStyle = i ? '#788587' : '#6a5e50'
+          c.fillRect(px, py - (i ? 18 : 31), i ? 18 : 5, i ? 20 : 34)
+          c.fillStyle = '#d0dce0'
+          c.fillRect(px + 1, py - (i ? 19 : 32), i ? 16 : 3, 3)
+        }
+        if (!i) poly(c, [[x-60,y+22],[x+56,y+7],[x+56,y+15],[x-60,y+28]], '#958778')
+      }
+      prop(c, imgs, 'lamp', lampX, lampY, 0.46)
+    }
+  }
   if (target) {
     if (game.data.style === 'ship' && game.index > 0 && game.index % 3 === 2) {
       poly(
@@ -420,6 +453,32 @@ const CIVILIAN = {
   Lucan: ['#333644', '#59647b', '#b1a28d'],
   Aled: ['#382a36', '#75505f', '#a96d5e'],
 }
+export function drawGrainSled(c, sled) {
+  c.save()
+  c.translate(Math.round(sled.x), Math.round(sled.y))
+  dot(c, 0, 0, 36, 15, '#20263268')
+  // Iron runners under an ash frame. Two canvas sacks are lashed across it.
+  poly(c, [[-31,0],[32,-11],[37,-19],[38,-12],[33,-6],[-30,5]], '#394957')
+  poly(c, [[-19,12],[44,1],[49,-7],[49,0],[43,7],[-18,17]], '#333e4a')
+  poly(c, [[-33,-8],[28,-19],[44,0],[-18,12]], '#86725a')
+  poly(c, [[-18,12],[44,0],[43,5],[-18,17]], '#534537')
+  for (const [x, y] of [[-25,-14],[0,-17]]) {
+    poly(c, [[x,y],[x+4,y-8],[x+21,y-11],[x+27,y-7],[x+28,y+6],[x+21,y+10],[x+3,y+12]], '#80705b')
+    poly(c, [[x,y],[x+4,y-8],[x+21,y-11],[x+27,y-7],[x+23,y+2],[x+5,y+6]], '#c4b58c')
+    c.fillStyle = '#eadcb4'
+    c.fillRect(x+5,y-7,14,2)
+  }
+  c.lineWidth = 2
+  c.strokeStyle = '#b49a68'
+  c.beginPath()
+  c.moveTo(-21,-16)
+  c.lineTo(-6,12)
+  c.moveTo(4,-21)
+  c.lineTo(20,8)
+  c.stroke()
+  c.restore()
+}
+
 export function drawCampaignWalker(c, game, imgs, time) {
   const p = game.player
   const role = game.data.role || 'Kael'

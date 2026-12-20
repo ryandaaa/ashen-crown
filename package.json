@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "vite build && node scripts/standalone.mjs",
     "test:browser": "node scripts/check-browser.mjs",
+    "test:grain": "node scripts/check-grain.mjs",
     "test:backwash": "node scripts/check-backwash.mjs",
     "test:ward": "node scripts/check-ward.mjs",
     "test:varric": "node scripts/check-varric.mjs",

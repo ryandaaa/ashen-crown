@@ -46,10 +46,24 @@ test('each objective advances to a restorable checkpoint; starting before a trig
       game = at(chapter, 0)
     for (const [i, beat] of data.beats.entries()) {
       assert.equal(game.index, i)
-      assert.ok(game.objective()[0].includes(game.circuit?.[0].name ?? beat.name))
+      assert.ok(game.objective()[0].includes(beat.kind === 'haul' ? 'Hitch the grain sled' : game.circuit?.[0].name ?? beat.name))
       assert.equal(game.blocked(game.target.x, game.target.y), false)
       Object.assign(game.player, game.target)
-      if (game.circuit) {
+      if (beat.kind === 'haul') {
+        Object.assign(game.player, game.sled)
+        assert.equal(game.prompt().name, 'Hitch the grain sled')
+        game.act()
+        for (let j = 0; j < 2; j++) {
+          Object.assign(game.player, game.target)
+          Object.assign(game.sled, game.target)
+          assert.ok(game.step(1 / 60).some(({ type }) => type === 'checkpoint'))
+          assert.equal(new CampaignGame(game.checkpointState()).cargo, j + 1)
+        }
+        Object.assign(game.player, game.target)
+        Object.assign(game.sled, game.target)
+        assert.equal(game.prompt().name, 'Unload the winter grain')
+        game.act()
+      } else if (game.circuit) {
         const circuit = game.circuit
         for (let j = 0; j < circuit.length; j++) {
           assert.equal(game.blocked(game.target.x, game.target.y), false)
@@ -226,4 +240,51 @@ test('legacy terrace and cathedral saves migrate the known location and preserve
     assert.equal(save.layout, 2)
   }
   assert.equal(new CampaignGame({ chapter: 6, beat: 4 }).items.has('order'), true)
+})
+
+test('the old Hollow Kingdom waystation checkpoint starts at a real, unhitched sled', () => {
+  const old = { chapter: 9, beat: 8, layout: 2 }
+  const g = new CampaignGame(old)
+  assert.equal(g.stage, 'haul')
+  assert.equal(g.sled.hitched, false)
+  assert.equal(g.prompt()?.name, 'Hitch the grain sled')
+  assert.equal(g.objective()[1], g.sled)
+  g.act()
+  assert.equal(g.sled.hitched, true)
+  assert.match(g.objective()[0], /lee fence/)
+  const x = g.sled.x
+  for (let i = 0; i < 52; i++) g.step(1 / 60, { x: 1 })
+  assert.ok(g.sled.x > x + 15, 'real walking pulls the sled forward')
+  assert.equal(g.prompt(), null)
+})
+
+test('grain stops store only valid progress and reload the load at the last safe stop', () => {
+  const state = { chapter: 9, beat: 8, layout: 2 }
+  assert.equal(readCampaignSave({ ...state, cargo: 999 }).cargo, 2)
+  assert.equal(readCampaignSave({ ...state, cargo: -2 }).cargo, undefined)
+  assert.equal(readCampaignSave({ ...state, beat: 9, cargo: 2 }).cargo, undefined)
+  assert.equal(readCampaignSave({ chapter: 8, beat: 8, layout: 2, cargo: 1 }).cargo, undefined)
+  const g = new CampaignGame({ ...state, cargo: 1 })
+  assert.deepEqual({ x: g.sled.x, y: g.sled.y }, g.grainStop(0))
+  assert.equal(g.prompt()?.name, 'Hitch the grain sled')
+  assert.equal(g.checkpointState().cargo, 1)
+  g.player.hp = 0
+  g.step(1 / 60, {})
+  assert.equal(g.checkpointState().cargo, 1)
+  assert.deepEqual({ x: g.sled.x, y: g.sled.y }, g.grainStop(0))
+})
+
+test('arrival without the sled cannot unload the waystation grain', () => {
+  const g = new CampaignGame({ chapter: 9, beat: 8, layout: 2, cargo: 2 })
+  g.act()
+  Object.assign(g.player, g.grainStop(2))
+  assert.equal(g.prompt(), null)
+  assert.deepEqual(g.act(), [])
+  Object.assign(g.sled, g.grainStop(2))
+  assert.equal(g.prompt()?.name, 'Unload the winter grain')
+  assert.ok(g.act().some(({ type }) => type === 'checkpoint'))
+  assert.equal(g.index, 9)
+  assert.equal(g.sled, null)
+  assert.equal(g.checkpointState().cargo, undefined)
+  assert.match(g.objective()[0], /broken treaty/)
 })

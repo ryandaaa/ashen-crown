@@ -1,3 +1,4 @@
+import { GRAIN_STOPS, makeGrainSled, grainPrompt, tickGrainSled, withinGrainStop } from './grainSled.js'
 import { Game } from './engine.js'
 import {
   createHookman,
@@ -46,12 +47,17 @@ export function readCampaignSave(raw) {
   const markers = !memory && SETPIECES[key]
   const circuit =
     markers && Number.isInteger(raw.circuit) ? clamp(raw.circuit, 0, markers.length - 1) : 0
+  const cargo =
+    data.beats[beat]?.kind === 'haul' && Number.isInteger(raw.cargo)
+      ? clamp(raw.cargo, 0, GRAIN_STOPS.length - 1)
+      : 0
   return {
     chapter: raw.chapter,
     memory,
     beat,
     ...(layout ? { layout } : {}),
     ...(circuit ? { circuit } : {}),
+    ...(cargo ? { cargo } : {}),
   }
 }
 
@@ -117,6 +123,8 @@ export class CampaignGame extends Game {
     this.memory = s.memory
     this.index = s.beat
     this.circuitIndex = s.circuit || 0
+    this.cargo = s.cargo || 0
+    this.sled = null
     this.hazardCycle = -1
     this.mirrorDuel = null
     this.mirrorSweep = null
@@ -141,6 +149,7 @@ export class CampaignGame extends Game {
     this.player.fx = 1
     this.player.fy = 0
     Object.assign(this.player, this.checkpoint())
+    this.resetSled()
   }
   get beat() {
     return this.data.beats[this.index]
@@ -156,7 +165,22 @@ export class CampaignGame extends Game {
   get circuit() {
     return this.memory ? null : (SETPIECES[circuitKey(this.chapter, this.index)] ?? null)
   }
+  grainStop(index) {
+    const mark = GRAIN_STOPS[index]
+    return { x: mark.x, y: pathY(this.data.path, mark.x) + mark.offset }
+  }
+  resetSled() {
+    if (this.beat?.kind !== 'haul') {
+      this.sled = null
+      return
+    }
+    const start = this.cargo > 0
+      ? this.grainStop(this.cargo - 1)
+      : pointAt(this.data.path, this.data.path[this.index - 1][0] + 47)
+    this.sled = makeGrainSled(start.x, start.y)
+  }
   get target() {
+    if (this.beat?.kind === 'haul') return this.grainStop(this.cargo)
     const p = this.data.path[this.index]
     if (!p) return null
     const mark = this.circuit?.[this.circuitIndex]
@@ -170,6 +194,7 @@ export class CampaignGame extends Game {
     return this.beat?.boss ?? null
   }
   checkpoint() {
+    if (this.beat?.kind === 'haul' && this.cargo) return this.grainStop(this.cargo - 1)
     if (this.circuit && this.circuitIndex) {
       const previous = this.circuit[this.circuitIndex - 1],
         p = this.data.path[this.index]
@@ -187,10 +212,13 @@ export class CampaignGame extends Game {
       beat: this.index,
       ...(this.data.layout ? { layout: this.data.layout } : {}),
       ...(this.circuitIndex ? { circuit: this.circuitIndex } : {}),
+      ...(this.cargo ? { cargo: this.cargo } : {}),
     }
   }
   prompt() {
-    if (!this.beat || this.locked || distance(this.player, this.target) > 74) return null
+    if (!this.beat || this.locked) return null
+    if (this.sled) return grainPrompt(this.player, this.sled, this.target, this.cargo === GRAIN_STOPS.length - 1)
+    if (distance(this.player, this.target) > 74) return null
     if (this.circuit) return { name: this.circuit[this.circuitIndex].name }
     if (['use', 'talk', 'collect', 'deliver'].includes(this.beat.kind))
       return { name: this.beat.name }
@@ -208,6 +236,9 @@ export class CampaignGame extends Game {
             : 'Chapter complete',
         null,
       ]
+    if (this.sled) return this.sled.hitched
+      ? [GRAIN_STOPS[this.cargo].name, p]
+      : ['Hitch the grain sled', this.sled]
     if (this.circuit) return [this.circuit[this.circuitIndex].name, p]
     if (b.kind === 'conductor' && this.conductor?.charged) return ['Clear the mast deck', p]
     if (b.kind === 'hold' && this.squadStarted)
@@ -225,6 +256,7 @@ export class CampaignGame extends Game {
     this.escort = null
     this.conductor = null
     if (this.tide) this.tide.metals = []
+    this.resetSled()
     Object.assign(events.at(-1), this.checkpoint())
   }
   advance(events) {
@@ -249,6 +281,8 @@ export class CampaignGame extends Game {
       })
     }
     this.circuitIndex = 0
+    this.cargo = 0
+    this.resetSled()
     this.held = 0
     this.squadStarted = false
     this.locked = false
@@ -273,6 +307,16 @@ export class CampaignGame extends Game {
     const events = []
     if (!this.prompt() || this.beat.kind === 'talk') return events
     const b = this.beat
+    if (this.sled) {
+      if (!this.sled.hitched) {
+        this.sled.hitched = true
+        events.push({ type: 'notice', text: 'The load slides in crosswind. Guard to steady it.' })
+      } else {
+        events.push({ type: 'notice', text: 'Enough for a week of bread.' })
+        this.advance(events)
+      }
+      return events
+    }
     if (this.circuit) {
       events.push({ type: 'notice', text: this.circuit[this.circuitIndex].detail })
       if (++this.circuitIndex === this.circuit.length) this.advance(events)
@@ -344,8 +388,22 @@ export class CampaignGame extends Game {
         x: (controls.x || 0) * 0.63,
         y: (controls.y || 0) * 0.63,
       }
+    if (this.sled?.hitched) controls = {
+      ...controls,
+      x: (controls.x || 0) * 0.87,
+      y: (controls.y || 0) * 0.87,
+      shift: false,
+      space: false,
+    }
     const events = super.step(h, controls)
     if (events.some((e) => e.type === 'respawn')) return events
+    if (this.sled?.hitched) {
+      tickGrainSled(this, this.sled, h, pathY(this.data.path, this.sled.x))
+      if (this.cargo < GRAIN_STOPS.length - 1 && withinGrainStop(this.sled, point)) {
+        this.cargo++
+        events.push({ type: 'checkpoint' })
+      }
+    }
     if (this.chapter === 12 && !this.memory && b.boss) stepWestGateDuel(this, h, events)
     if (events.some((e) => ['thunder', 'bolt', 'storm'].includes(e.type))) this.flare = 0.82
     const d = distance(this.player, point)

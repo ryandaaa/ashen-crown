@@ -14,7 +14,7 @@ export function runCampaign(seed = { chapter: 4, memory: 2, beat: 0 }) {
       last = -1
     for (; game.beat && ticks < 60 * 360; ticks++) {
       const p = game.player,
-        t = game.target
+        t = game.sled ? game.objective()[1] : game.target
       if (game.index !== last) {
         bound = 0
         last = game.index

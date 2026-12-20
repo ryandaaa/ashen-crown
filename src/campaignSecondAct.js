@@ -143,14 +143,14 @@ export const NORTH_CAMPAIGN = make(
     n(843, 135, 'Grain waystation', 'clash', 'Reach the treaty post', {
       squad: ['net', 'guard', 'hook'],
     }),
-    n(1094, 71, 'Grain waystation', 'use', 'Free the grain door from the snow'),
-    n(1332, -64, 'Treaty stones', 'collect', 'Retrieve the broken treaty', { item: 'treaty' }),
-    n(1566, -92, 'Treaty stones', 'clash', 'Hold the hill above the waystation', {
+    n(1780, 22, 'The drift road', 'haul', 'Bring the grain to the loading dock'),
+    n(2025, -64, 'Treaty stones', 'collect', 'Retrieve the broken treaty', { item: 'treaty' }),
+    n(2260, -92, 'Treaty stones', 'clash', 'Hold the hill above the waystation', {
       squad: ['hook', 'tar', 'guard'],
     }),
-    n(1793, 39, 'The river office', 'reach', 'Cross along the old boundary posts'),
+    n(2487, 39, 'The river office', 'reach', 'Cross along the old boundary posts'),
     n(
-      2072,
+      2760,
       139,
       'The river office',
       'talk',
@@ -161,7 +161,7 @@ export const NORTH_CAMPAIGN = make(
         'None of that buys back what we did after the gates opened.',
       ),
     ),
-    n(2339, 70, 'The river office', 'deliver', 'Leave the treaty with Mathis', {
+    n(3027, 70, 'The river office', 'deliver', 'Leave the treaty with Mathis', {
       item: 'treaty',
       text: 'The marked halves finally sit together.',
     }),
