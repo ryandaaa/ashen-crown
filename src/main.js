@@ -5,7 +5,6 @@ import {
   IronholdGame,
   IRONHOLD_STAGES,
   DIALOGUE,
-  TITLE_CARD,
   ironholdLocation,
   ironholdBlocked,
 } from './ironhold.js'
@@ -18,6 +17,8 @@ import { blocked, span, river } from './world.js'
 import { drawIcon } from './icons.js'
 import { Soundtrack } from './audio.js'
 import { CREDITS_TEXT, parseCredits } from './credits.js'
+import { CampaignGame, readCampaignSave, nextCampaignSegment } from './campaign.js'
+import { INTERLUDES } from './campaignData.js'
 
 const $ = (s) => document.querySelector(s)
 const canvas = $('#game'),
@@ -95,14 +96,20 @@ function toggleAudio() {
 function syncAudio(overrides = {}) {
   const boss = game.enemies?.find((e) => e.boss || e.lockkeeper)
   audio.setContext({
-    area: activeInterlude
-      ? 'bread'
-      : game.ironhold
-        ? 'ironhold'
-        : game.woods
-          ? 'woods'
-          : 'emberfall',
-    interlude: activeInterlude ? INTERLUDE_ID : null,
+    area: game.campaign
+      ? game.data.memory
+        ? 'bread'
+        : game.data.style === 'ship'
+          ? 'ironhold'
+          : 'woods'
+      : activeInterlude
+        ? 'bread'
+        : game.ironhold
+          ? 'ironhold'
+          : game.woods
+            ? 'woods'
+            : 'emberfall',
+    interlude: activeInterlude || (game.campaign && game.memory) ? INTERLUDE_ID : null,
     stage: activeInterlude ? activeInterlude.stage : game.stage,
     boss: boss ? (boss.lockkeeper ? 'lockkeeper' : 'varric') : null,
     titleCard: !!($('#titlecard')?.open || (credits?.open && !creditsFromMenu)),
@@ -193,17 +200,19 @@ function pause() {
   audio.mute(true)
   $('#restart').textContent = activeInterlude
     ? 'Restart interlude'
-    : game.ironhold
-      ? game.stage === 'complete'
-        ? "Replay The Ferryman's Price"
-        : 'Restart from checkpoint'
-      : game.woods
-        ? ['fallen', 'complete'].includes(game.stage)
-          ? 'Replay duel'
+    : game.campaign
+      ? 'Restart from checkpoint'
+      : game.ironhold
+        ? game.stage === 'complete'
+          ? "Replay The Ferryman's Price"
           : 'Restart from checkpoint'
-        : game.finished
-          ? 'Replay The King’s Road'
-          : 'Restart encounter'
+        : game.woods
+          ? ['fallen', 'complete'].includes(game.stage)
+            ? 'Replay duel'
+            : 'Restart from checkpoint'
+          : game.finished
+            ? 'Replay The King’s Road'
+            : 'Restart encounter'
   if (!activeInterlude && game.road && !game.finished)
     $('#restart').textContent = 'Restart from checkpoint'
   $('#playBread').textContent = interludes.includes(INTERLUDE_ID)
@@ -259,6 +268,7 @@ function save(force = false) {
       payload.ironholdTasks = ironholdMeta.tasks
     }
   }
+  if (game.campaign) payload.campaign = game.checkpointState()
   if (interludes.length) payload.interludes = [...interludes]
   if (interludePending && !interludes.includes(INTERLUDE_ID)) payload.interludePending = true
   if (creditsSeen) payload.creditsSeen = true
@@ -289,7 +299,11 @@ function restore() {
     if (validIronStage) {
       ironholdMeta = { stage: data.ironholdStage, chainsCut: savedChains, tasks: savedTasks }
     }
-    if (data?.area === 'ironhold' && validIronStage) {
+    const campaign = readCampaignSave(data?.campaign)
+    if (campaign) {
+      game = new CampaignGame(campaign)
+      audio.woods = true
+    } else if (data?.area === 'ironhold' && validIronStage) {
       game = new IronholdGame(data.ironholdStage, savedChains, {
         woodsStage: validStage ? data.woodsStage : 'complete',
         tasks: savedTasks,
@@ -369,6 +383,7 @@ function showTitleCard(text, onDone, opts = {}) {
   const close = () => {
     card.close()
     if (onDone) onDone()
+    if (credits.open) return
     if (opts.showCreditsOnce && !creditsSeen) {
       creditsSeen = true
       save(true)
@@ -493,6 +508,11 @@ function execute(action, data) {
       break
     }
     case 'toIronhold': {
+      if (!ironholdMeta.stage && !interludes.includes('west-gate-2')) {
+        const memory = new CampaignGame({ chapter: 4, memory: 2, beat: 0 })
+        showTitleCard(memory.segmentTitle, () => changeArea(memory))
+        break
+      }
       const stage = ironholdMeta.stage ?? 'causeway'
       const chains = ironholdMeta.chainsCut ?? []
       const iron = new IronholdGame(stage, chains, {
@@ -551,16 +571,12 @@ function execute(action, data) {
         allowCancel: false,
         onFinish: () => {
           notify('The storm answers.')
-          showTitleCard(
-            TITLE_CARD,
-            () => {
-              game.takeAction('finishBoat')
-              save()
-              camera = scene.draw(game, 0, true)
-              notify("The Ferryman's Price complete")
-            },
-            { showCreditsOnce: true },
-          )
+          showTitleCard(INTERLUDES[3].title, () => {
+            game.takeAction('finishBoat')
+            save()
+            camera = scene.draw(game, 0, true)
+            startCampaignFromFerry()
+          })
         },
       })
       return
@@ -680,7 +696,76 @@ function showDialogue(lines, opts = {}) {
     playing = true
   }
 }
+const canContinueFromFerry = () =>
+  game.ironhold &&
+  game.stage === 'complete' &&
+  Math.hypot(game.player.x - 360, game.player.y - 192) < 155
+function startCampaignFromFerry() {
+  changeArea(new CampaignGame({ chapter: 4, memory: 3, beat: 0 }))
+  notify(game.segmentTitle)
+}
+function campaignEvents(events) {
+  for (const e of events) {
+    if (e.type === 'notice') notify(e.text)
+    if (e.type === 'campaignCombat') {
+      audio.battle(true)
+      audio.play('wave')
+    }
+    if (e.type === 'checkpoint') {
+      audio.battle(false)
+      audio.play('quest')
+      save()
+    }
+    if (e.type === 'campaignComplete') {
+      if (game.memory === 2) {
+        if (!interludes.includes('west-gate-2')) interludes.push('west-gate-2')
+        save(true)
+        const iron = new IronholdGame('causeway', [], {
+          woodsStage: 'complete',
+        })
+        showTitleCard("Chapter III · The Ferryman's Price", () => changeArea(iron))
+        return
+      }
+      const segment = nextCampaignSegment(game.checkpointState())
+      if (segment) {
+        const next = new CampaignGame(segment)
+        showTitleCard(next.segmentTitle, () => changeArea(next))
+      } else {
+        showTitleCard('Ashen Crown', () => {
+          creditsSeen = true
+          save(true)
+          openCredits({ fromMenu: false })
+        })
+      }
+      return
+    }
+  }
+}
+function campaignInteract() {
+  const lines = game.speak()
+  if (!lines) {
+    if (!game.beat && !nextCampaignSegment(game.checkpointState()) && creditsSeen)
+      openCredits({ fromMenu: false })
+    else if (!game.beat) campaignEvents([{ type: 'campaignComplete' }])
+    else campaignEvents(game.act())
+    return
+  }
+  const current = game
+  showDialogue(lines, {
+    allowCancel: false,
+    finalLabel: 'Continue',
+    onFinish: () => {
+      if (game !== current) return
+      const events = []
+      current.advance(events)
+      campaignEvents(events)
+    },
+  })
+}
 function interact() {
+  if (!playing || passage) return
+  if (game.campaign) return campaignInteract()
+  if (canContinueFromFerry()) return startCampaignFromFerry()
   if (activeInterlude) {
     if (!playing) return
     const events = []
@@ -787,6 +872,11 @@ function controls() {
     startInterlude(INTERLUDE_ID)
   }
   $('#restart').onclick = () => {
+    if (game.campaign && !activeInterlude) {
+      changeArea(new CampaignGame(game.checkpointState()))
+      resume()
+      return
+    }
     if (activeInterlude) {
       activeInterlude = new InterludeGame('kitchen')
       dialogueQueue.length = 0
@@ -912,6 +1002,7 @@ function step() {
   const p = game.player
   // Assist horizontal crossings of the diagonal bridge without overriding manual steering.
   if (
+    !game.campaign &&
     !game.woods &&
     !game.ironhold &&
     x &&
@@ -1032,6 +1123,7 @@ function step() {
   }
   syncAudio()
   scene.emit(events)
+  if (game.campaign) campaignEvents(events)
   if (!$('#story').open && !$('#titlecard').open && dialogueQueue.length) {
     const queued = dialogueQueue.shift()
     showDialogue(queued.lines, queued.opts)
@@ -1042,6 +1134,7 @@ function setText(node, text) {
 }
 function hud() {
   if (activeInterlude) {
+    document.body.classList.remove('campaign-unarmed')
     const prompt = activeInterlude.prompt()
     $('#interact').hidden = !prompt
     if (prompt) {
@@ -1054,6 +1147,9 @@ function hud() {
     return
   }
   const p = game.player
+  const unarmed = game.campaign && game.data.unarmed
+  document.body.classList.toggle('campaign-unarmed', !!unarmed)
+  setText($('#meters strong'), game.campaign && game.memory ? game.data.role : 'Kael Veyr')
   for (const key of ['hp', 'mana']) {
     const meter = $('#' + key)
     meter.firstChild.style.transform = 'scaleX(' + p[key] / 100 + ')'
@@ -1061,37 +1157,52 @@ function hud() {
   }
   for (const [k, b] of Object.entries(buttons)) {
     b.classList.toggle('active', keys.has(k))
+    b.disabled = !!(
+      game.campaign &&
+      game.data.unarmed &&
+      ['attack', 'q', 'e', 'r', 'space'].includes(k)
+    )
     const cd = game.cooldowns[k]
     setText(b.children[1], cd > 0 ? String(Math.ceil(cd)) : '')
   }
   setText(
     $('#location span'),
-    game.ironhold
-      ? ironholdLocation(game)
-      : game.woods
-        ? p.x > 605
-          ? 'Oathkeeper’s Court'
-          : 'Whispering Woods'
-        : Math.abs(p.x - 460) < 142 && Math.abs(p.y - span(p.x)) < 63
-          ? 'Ember Bridge'
-          : isEast(p.x, p.y)
-            ? 'Eastwatch'
-            : 'Emberfall',
+    game.campaign
+      ? game.data.place
+      : game.ironhold
+        ? ironholdLocation(game)
+        : game.woods
+          ? p.x > 605
+            ? 'Oathkeeper’s Court'
+            : 'Whispering Woods'
+          : Math.abs(p.x - 460) < 142 && Math.abs(p.y - span(p.x)) < 63
+            ? 'Ember Bridge'
+            : isEast(p.x, p.y)
+              ? 'Eastwatch'
+              : 'Emberfall',
   )
-  const [mission, target] = objective(game)
+  const [mission, target] = game.campaign ? game.objective() : objective(game)
   setText(
     $('#mission strong'),
-    game.ironhold ? "The Ferryman's Price" : game.woods ? 'The Broken Oath' : 'The King’s Road',
+    game.campaign
+      ? game.segmentTitle
+      : game.ironhold
+        ? "The Ferryman's Price"
+        : game.woods
+          ? 'The Broken Oath'
+          : 'The King’s Road',
   )
   setText($('#mission span'), mission)
-  const boss = game.enemies.find((e) => e.boss || e.warden || e.lockkeeper)
+  const boss = game.enemies.find((e) => e.boss || e.warden || e.lockkeeper || e.campaignBoss)
   $('#boss').hidden = !boss
   if (boss) {
-    const title = boss.lockkeeper
-      ? 'The Lockkeeper'
-      : boss.warden
-        ? 'Captain of the Watch'
-        : 'Lord Varric'
+    const title = boss.campaignBoss
+      ? game.bossName
+      : boss.lockkeeper
+        ? 'The Lockkeeper'
+        : boss.warden
+          ? 'Captain of the Watch'
+          : 'Lord Varric'
     setText($('#boss strong'), title)
     $('#boss').setAttribute('aria-label', title)
     $('#boss').setAttribute('aria-valuemax', boss.maxHp)
@@ -1099,7 +1210,19 @@ function hud() {
     $('#boss').classList.toggle('enraged', boss.lockkeeper ? boss.phase >= 3 : boss.hp <= boss.maxHp / 2)
     $('#boss').setAttribute('aria-valuenow', boss.hp)
   }
-  const script = interaction(game)
+  const script = game.campaign
+    ? game.prompt() ||
+      (!game.beat
+        ? {
+            name:
+              nextCampaignSegment(game.checkpointState()) || !creditsSeen
+                ? 'Continue'
+                : 'View credits',
+          }
+        : null)
+    : canContinueFromFerry()
+      ? { name: 'Continue the campaign' }
+      : interaction(game)
   $('#interact').hidden = !script
   if (script)
     setText(
@@ -1175,6 +1298,7 @@ function frame(now) {
     return
   }
   if (
+    !game.campaign &&
     !game.woods &&
     !game.ironhold &&
     interludePending &&
@@ -1191,7 +1315,7 @@ function frame(now) {
   }
   accumulator += dt
   while (accumulator >= 1 / 60) {
-    if (!(game.ironhold && game.stage === 'boat')) step()
+    if (playing && !(game.ironhold && game.stage === 'boat')) step()
     accumulator -= 1 / 60
   }
   camera = scene.draw(game, dt)

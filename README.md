@@ -8,7 +8,7 @@ In the woods, follow the tracks, defeat the patrol and read the inscription on t
 
 After the first chapter, the interlude **Bread Before Midnight** plays once as Odile on the night of the west gate. Replay it from **Interludes** in the pause menu.
 
-After the second chapter, take the coast road north of Eastwatch to **The Ferryman's Price** in Ironhold. Cut the three sea-lock chains in any order; the tide rises with each one and water carries your lightning. Defeat the Lockkeeper, run back through the flooded harbour and reach the ferry steps. The campaign currently ends there.
+After the second chapter, take the coast road north of Eastwatch to **The Ferryman's Price** in Ironhold. Cut the three sea-lock chains in any order; the tide rises with each one and water carries your lightning. Defeat the Lockkeeper, run back through the flooded harbour and reach the ferry steps. The ferry leads into the later campaign. Continue through Chapter XII, The West Gate, interleaved with playable perspectives from the night Aethermoor fell. A completed Ironhold save from the older build can continue from the ferry steps.
 
 ## Play
 

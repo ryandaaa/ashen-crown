@@ -776,3 +776,7 @@ body:has(#story[open]) :is(#notice, #interact, #skills, #joystick) {
     padding: 26px 18px 20px;
   }
 }
+
+/* Noncombat segments keep movement, interact and cover; combat meters and unavailable actions stay quiet. */
+body.campaign-unarmed :is(#portrait, #hp, #mana) { display: none; }
+body.campaign-unarmed #skills button:disabled { opacity: .29; cursor: default; filter: saturate(.35); }

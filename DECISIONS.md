@@ -33,6 +33,10 @@ Pemilik menyetujui tulang punggung di [docs/MEGA_PLAN.md](docs/MEGA_PLAN.md):
 
 Detail di luar poin di atas, termasuk nama tokoh baru, isi bab 4 sampai 12, dan angka, masih usulan dan boleh berubah.
 
+## Perubahan urutan kerja (20 Desember 2026)
+
+Pemilik meminta lanjut langsung sampai Bab 12. Playtest pemilik Bab 1–3, Selingan 1, Bab 6 dan Bab 9 tidak lagi menahan implementasi jalur kampanye. Target 15 menit main murni, batas cerita, dan aturan rilis tidak berubah. Hasil simulasi tetap bukan ukuran waktu pemain manusia.
+
 ## Masih berupa usulan
 
 Judul The Drowned Kingdom, sistem perlengkapan, finisher dan urutan pengerjaannya pernah diusulkan. Pemilik belum memilihnya. Bab ketiga diusulkan berlatar Ironhold. Perlakukan draf adegan di [GAME_DESIGN.md](GAME_DESIGN.md) sebagai bahan pengembangan.

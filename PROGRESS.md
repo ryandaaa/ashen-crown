@@ -1,28 +1,31 @@
-# Ashen Crown — serah terima 20 Desember 2026, pagi
+# Ashen Crown — serah terima 20 Desember 2026
 
 Buka [AGENTS.md](AGENTS.md), [DECISIONS.md](DECISIONS.md) dan [GAME_DESIGN.md](GAME_DESIGN.md) sebelum melanjutkan. Jika berpindah harness, cukup minta agen membaca AGENTS.md dari root proyek. Repo ada di GitHub (`ryandaaa/ashen-crown`, privat). Setiap pekerjaan di-commit setelah dicek dengan tes dan screenshot.
 
 ## Status serah terima
 
-- Pemilik melanjutkan di Codex. Semua pekerjaan sudah di-commit dan di-push ke `main`; tidak ada worker Kiro atau Agy yang berjalan dan tidak ada tugas setengah jadi.
-- Tiga hal menunggu pemilik sebelum kerja berikutnya: tinjauan naskah penanaman ulang Bab 1 (`docs/WEST_GATE_NIGHT.md` bagian 9), playtest Bab 1 sampai 3 dan Selingan 1 (terutama jumlah gelombang Bab 3), dan keputusan apakah membuat subtitle bahasa Indonesia.
-- Jika push ke GitHub gagal karena jaringan, pemilik kadang memutus Cloudflare WARP; jalankan `warp-cli connect` lalu coba lagi.
+- Pemilik mengganti urutan kerja: lanjut langsung ke Bab XII tanpa menunggu playtest di tengah. Lihat [DECISIONS.md](DECISIONS.md). Tidak ada keputusan release publik atau perubahan izin audio.
+- Pipeline Bab I–III dan Bread Before Midnight dipertahankan. Pintu masuk Bab II → III memainkan memori Varric sekali. Bab III → IV menyambung dari perahu Ilse; simpanan Ironhold yang sudah tamat bisa lanjut di tangga penyeberangan.
+- [Beat sheet lanjutan](docs/CAMPAIGN_4_12.md) dan implementasi awal Bab IV–XII sudah tersambung sampai pintu raja, memori terakhir, dan kredit. Sembilan lokasi punya palet/lingkungan sendiri, memakai ulang sprite yang ada. Termasuk cuaca, beberapa keluarga musuh, bagian tanpa senjata, tugas bertahan, dan checkpoint per objektif. Belum setara polish produksi Bab I–III atau paket rilis.
+- Draf penanaman ulang Bab I, jumlah gelombang Bab III dan pilihan subtitle tetap untuk tinjauan pemilik. Tidak diubah dalam milestone lanjutan ini.
 
-## Arah saat ini
+## Verifikasi milestone kampanye
 
-Iterasi skala naik Bab 3 sudah selesai. Sekarang **jeda polish**: tidak ada konten baru sampai Bab 1 sampai 3 dan Selingan 1 dipolish dan dimainkan pemilik. Bab 4 baru dimulai setelah polish (lihat `DECISIONS.md`). Jumlah gelombang tidak diubah sebelum pemilik playtest.
+- `npm test`: 165 lulus, termasuk simulasi kerusakan mesin nyata untuk semua pertempuran lanjutan, checkpoint/mati, mode tanpa senjata dan urutan sampai kredit.
+- `npm run build`: lulus, termasuk HTML mandiri. `npm run test:campaign`: Chromium offline memuat kesembilan bab, memeriksa kontrol ponsel di Bab XI, menyimpan/memuat checkpoint Bab IV, dan membuka kredit akhir. Screenshot adegan awal diperiksa pada Bab IV, VI, XI dan XII; bukan verifikasi visual setiap pertarungan.
+- Robot tidak mengukur waktu manusia. Target 15 menit main murni per bab belum terverifikasi atau tercapai hanya karena alurnya tersambung. Berikutnya perdalam encounter dan layout yang terlalu pendek, uji dari awal ke akhir di perangkat nyata, lalu ulangi polish aset dan audio sebelum rilis.
 
 ## Yang sudah bisa dimainkan
 
 - **Bab 1, The King's Road** dan **Bab 2, The Broken Oath:** revisi naratif lengkap. Penanaman ulang dari bible bagian 9 sudah dipasang (naskah draf, menunggu tinjauan pemilik): kurir melihat dua pedang Kael, Kael bisa menaruh pedang Odile di pintu rumah roti setelah Bab 1 (`swordLeft`, pedang tergambar di pintu yang tertutup), sosok di jendela cottage berkapur dekat sumur menutup daun jendela saat Kael pertama lewat (`shutterClosed`), dan baris terakhir Mira *"Everyone in Emberfall knows which doors to knock on."*
 - **Selingan 1, Bread Before Midnight:** dimainkan sebagai Odile, kini tiga gang dengan bayangan, satu patroli lentera per gang, dan barisan pasukan yang harus ditunggu di persimpangan pasar sebelum momen Kael. Gang kedua dan ketiga punya muka jalan sendiri (tukang tong, pembuat lilin). Robot 65 sampai 98 detik.
-- **Bab 3, The Ferryman's Price:** dari jalan pesisir Eastwatch sampai kartu judul `Chapter IV · The One Ship`, lalu layar kredit sekali. Semua aset final terpasang: Tarshield, Rodbearer dengan batang besi, dan Crossbowman di atap pos tol, loteng, gantry, dek kapal dan bibir kolam. Lockkeeper fase 3 memecahkan perisainya (0,8 detik tak bisa diserang) lalu memakai serangan putar; pukulan berat di fase 2 kini berhenti di awal fase 3. Palang tol, papan titian dan pintu air berubah gambar sesuai kemajuan tugas. Prompt dinding peringatan menampilkan nama yang dibaca. Tepi halaman pelabuhan kini mengikuti diagonal peta.
+- **Bab 3, The Ferryman's Price:** dari jalan pesisir Eastwatch sampai lanjut ke memori Ilse, lalu Bab IV. Semua aset final terpasang: Tarshield, Rodbearer dengan batang besi, dan Crossbowman di atap pos tol, loteng, gantry, dek kapal dan bibir kolam. Lockkeeper fase 3 memecahkan perisainya (0,8 detik tak bisa diserang) lalu memakai serangan putar; pukulan berat di fase 2 kini berhenti di awal fase 3. Palang tol, papan titian dan pintu air berubah gambar sesuai kemajuan tugas. Prompt dinding peringatan menampilkan nama yang dibaca. Tepi halaman pelabuhan kini mengikuti diagonal peta.
 - **Audio:** `src/audio.js` memutar berkas dari `public/audio/bgm/` dan `public/audio/sfx/` (nama di `docs/AUDIO.md`) dengan crossfade, juga saat game dibuka sebagai berkas lokal (`file://`, lewat elemen audio biasa). Berkas yang belum ada memakai suara sintetis.
 - **Kredit:** menu Esc `Credits`, teks dari `docs/CREDITS.md`.
 
 Kunci simpanan `ashen-v1` (semua opsional, simpanan lama tetap jalan): `area`, `ironholdStage`, `chainsCut`, tugas Ironhold, `interludes`, `interludePending`, `bakehouseRevisited`, `swordLeft`, `shutterClosed`.
 
-## Hasil pengecekan terakhir (20 Desember 2026)
+## Baseline Bab I–III sebelum penyambungan kampanye
 
 - `npm test`: 159 tes lulus, termasuk pemain robot Bab 3 dan Selingan 1.
 - `npm run build`: berhasil. `npm run test:browser`: lulus berulang kali, termasuk audio lewat `file://` dengan berkas MP3 sunyi.
@@ -39,10 +42,10 @@ Kunci simpanan `ashen-v1` (semua opsional, simpanan lama tetap jalan): `area`, `
 
 ## Lanjut dari sini
 
-1. Pemilik meninjau naskah penanaman ulang di `docs/WEST_GATE_NIGHT.md` bagian 9.
-2. Pemilik memainkan Bab 1 sampai 3 dan Selingan 1, mencatat waktu tanpa dialog serta bagian yang membosankan atau membingungkan.
-3. Polish berdasarkan playtest: gelombang Bab 3, rasa main, visual di daftar masalah, performa hutan, lalu opsional subtitle bahasa Indonesia.
-4. Pemilik membuat musik (Suno) dan efek suara (ElevenLabs) sesuai `docs/AUDIO.md`; cukup taruh berkasnya, game langsung memakainya.
+1. Mainkan build dari awal tanpa skip checkpoint. Ukur waktu aktif tiap bab secara terpisah dari dialog; target belum dianggap lulus.
+2. Uji Bab IV–XII lewat pertarungan dan selingan lengkap, dengan kontrol sentuh dan di perangkat nyata. Perdalam tempat, encounter dan variasi suara dari temuan konkret; jangan mengulang gelombang semata untuk menaikkan durasi.
+3. Tinjau naskah penanaman ulang Bab I dan jumlah gelombang Bab III. Jangan diam-diam mengubah wording, lore, atau asset licensing.
+4. Tambahkan aset musik dan efek suara pemilik sesuai [docs/AUDIO.md](docs/AUDIO.md). Siapkan paket rilis gratis tanpa menerbitkannya sebelum diminta.
 
 ## Dokumen
 
@@ -67,6 +70,7 @@ Kunci simpanan `ashen-v1` (semua opsional, simpanan lama tetap jalan): `area`, `
 | Selingan | `src/interlude.js` (logika), `src/interludeScene.js` (gambar) |
 | Pertempuran | `src/engine.js`, `src/weather.js`, `src/warden.js`, `src/boss.js` |
 | Audio dan kredit | `src/audio.js`, `src/credits.js` |
+| Bab IV–XII | `src/campaignData.js`, `src/campaign.js`, `src/campaignScene.js`; checkpoint opsional `campaign` di `ashen-v1` |
 | Presentasi | `src/scene.js`, `src/guidance.js`, `src/portal.js`, `src/travel.js` |
 | Progres | `src/main.js`: dialog, perpindahan area, simpanan `ashen-v1`. Pertahankan simpanan lama. |
 

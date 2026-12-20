@@ -25,6 +25,22 @@ const IRONHOLD_GROUND = getIronholdGroundBytes()
 
 const SCENES = [
   {
+    id: 'campaign-ship',
+    label: 'The One Ship, storm deck',
+    save: { campaign: { chapter: 4, beat: 1 } },
+    setup: async (page) => {
+      await page.keyboard.down('d')
+      await page.waitForTimeout(600)
+      await page.keyboard.up('d')
+    },
+  },
+  {
+    id: 'campaign-market',
+    label: 'Under Northern Banners, market',
+    save: { campaign: { chapter: 11, beat: 2 } },
+  },
+
+  {
     id: 'emberfall',
     label: 'Emberfall start',
     save: null,

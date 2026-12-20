@@ -12,6 +12,8 @@ Made with AI
     Gemini Helium in Agy CLI
   First prototype, chapters 1 and 2
     GPT-6.3 Astra and GPT-6 Luna in Codex (OpenAI)
+  Campaign continuation and verification
+    ChatGPT Dot (OpenAI)
 
 Music made with Suno (suno.com)
 Sound effects made with ElevenLabs (elevenlabs.io)

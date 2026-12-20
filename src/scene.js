@@ -1,3 +1,4 @@
+import { drawCampaignTerrain, drawCampaignWalker } from './campaignScene.js'
 import { drawPortal } from './portal.js'
 import { drawPassage } from './travel.js'
 import { makeGuide } from './guidance.js'
@@ -977,6 +978,41 @@ export function makeScene(canvas) {
     t += dt
     drawnSword = false
     drawnShutter = -1
+    if (game.campaign) {
+      const p = game.player
+      const f = instant ? 1 : 1 - Math.exp(-dt * 9)
+      view.x += (p.x + Math.min(98, canvas.width * 0.14) - view.x) * f
+      view.y += (p.y - 34 - view.y) * f
+      left = Math.round(view.x - canvas.width / 2)
+      top = Math.round(view.y - canvas.height / 2)
+      right = left + canvas.width
+      bottom = top + canvas.height
+      c.setTransform(1, 0, 0, 1, -left, -top)
+      c.imageSmoothingEnabled = false
+      activeLights = []
+      drawCampaignTerrain(c, game, { left, top, right, bottom }, imgs, reduce ? 0 : t)
+      for (const a of [p, ...game.enemies].sort((a, b) => a.y - b.y)) {
+        oval(a.x, a.y, 22, 8, '#16152480')
+        if (a === p && game.data.unarmed && drawCampaignWalker(c, game, imgs, reduce ? 0 : t))
+          continue
+        const mirrored = a.campaignBoss && game.chapter === 12
+        actor(a, a === p || mirrored, true)
+        if (mirrored) {
+          c.save()
+          c.filter = 'hue-rotate(24deg) saturate(72%) brightness(85%)'
+        }
+        actor(a, a === p || mirrored)
+        if (mirrored) c.restore()
+      }
+      for (const rod of game.rods) {
+        if (rod.dead) continue
+        box(rod.x - 2, rod.y - 22, 4, 23, '#cfb48f')
+        glow(rod.x, rod.y - 21, 20, blue, 0.65)
+      }
+      drawEffects(dt)
+      c.setTransform(1, 0, 0, 1, 0, 0)
+      return { left, top }
+    }
     if (game.interlude) return drawInterlude(c, game, dt, instant)
     if (game.ironhold) return drawIronhold(game, dt, instant, travel)
     const p = travel?.actor ?? game.player,

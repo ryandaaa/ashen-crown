@@ -409,24 +409,15 @@ try {
   await runPage.waitForSelector('#story[open]')
   for (let i = 0; i < 12; i++) await runPage.locator('#next').click()
   await runPage.waitForSelector('#titlecard[open]')
-  assert.equal(
-    await runPage.locator('#titlecardText').textContent(),
-    'Chapter IV · The One Ship',
-  )
+  assert.equal(await runPage.locator('#titlecardText').textContent(), 'The Third Lantern')
   await runPage.locator('#titlecardClose').click()
-  await runPage.waitForFunction(() =>
-    document.querySelector('#mission span').textContent.includes('complete'),
+  await runPage.waitForFunction(
+    () => document.querySelector('#mission strong').textContent === 'The Third Lantern',
   )
-  await runPage.waitForSelector('#credits[open]')
-  const endCredits = await runPage.locator('#credits').textContent()
-  assert.ok(endCredits.includes('ryandaaa'))
-  assert.ok(endCredits.includes('Suno'))
-  assert.ok(endCredits.includes('ElevenLabs'))
-  await runPage.keyboard.press('f')
-  await runPage.waitForFunction(() => !document.querySelector('#credits').open)
+  assert.equal(await runPage.locator('#credits').evaluate((e) => e.open), false)
   const runSave = JSON.parse(await runPage.evaluate(() => localStorage.getItem('ashen-v1')))
   assert.deepEqual(runSave.chainsCut, ['warehouse', 'crane', 'east'])
-  assert.equal(runSave.creditsSeen, true)
+  assert.deepEqual(runSave.campaign, { chapter: 4, memory: 3, beat: 0 })
   await runPage.close()
 
   // Interlude 1: finishing Chapter 1 triggers Bread Before Midnight automatically.

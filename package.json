@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "vite build && node scripts/standalone.mjs",
     "test:browser": "node scripts/check-browser.mjs",
-    "perf": "node scripts/perf.mjs"
+    "perf": "node scripts/perf.mjs",
+    "test:campaign": "node scripts/check-campaign.mjs"
   },
   "type": "module",
   "dependencies": {
