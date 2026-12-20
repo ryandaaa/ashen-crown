@@ -3,6 +3,8 @@
 Buka [AGENTS.md](AGENTS.md), [DECISIONS.md](DECISIONS.md) dan [GAME_DESIGN.md](GAME_DESIGN.md) sebelum melanjutkan. Jika berpindah harness, cukup minta agen membaca AGENTS.md dari root proyek. Repo ada di GitHub (`ryandaaa/ashen-crown`, privat). Setiap pekerjaan di-commit setelah dicek dengan tes dan screenshot.
 
 ## Jalur rilis (20 Desember 2026)
+- Bab I: pertahanan lonceng memakai pemanah sungguhan yang menandai jalur tembakan tetap. Pemanah dapat diserbu, tembakannya bisa dihindari, atau dikembalikan dengan parry; pantulan di dalam lingkaran mempercepat pengisian ward. Jumlah lawan turun dari 10 ke 8, checkpoint dan rangkaian cerita tetap. `npm run test:ward` memeriksa telegraf dan pantulan di build offline. Ini perubahan mekanik, bukan bukti durasi 15 menit.
+
 
 - Bab II: setelah setengah nyawa, Varric menambahkan tebasan terarah, bukan sekadar mempercepat serangan lama. Jalur dikunci sebelum serangan, bisa disilang dengan dash atau diparry, dan bentuk yang dirender sesuai batas damage. Duel, dialog menyerah, dan checkpoint lama tidak diubah. `npm run test:varric` menguji fase ini dari save lama di build offline Chromium. Perubahan ini memperdalam duel, belum memenuhi target durasi Bab II.
 

@@ -2,6 +2,7 @@ import { Game } from './engine.js'
 import { scout, storyAt } from './story.js'
 import { blocked, river, onBridge } from './world.js'
 import { updateWarden, shieldHit } from './warden.js'
+import { createCrossbowman } from './harbor.js'
 
 export const courier = { x: -350, y: 103 }
 export const bell = { x: 155, y: 116 }
@@ -107,7 +108,6 @@ export class RoadGame extends Game {
     const [x, y] = checkpoints[this.road]
     Object.assign(this.player, { x, y })
     this.charge = 0
-    this.volley = null
     this.pulse = 0
   }
   _respawn(events) {
@@ -154,54 +154,32 @@ export class RoadGame extends Game {
       this.road = 'defend'
       this.charge = 0
       this.pulse = 0
-      this.salvoIn = 2.5
     }
   }
   _defend(dt, events) {
     const p = this.player
     if (dist(p, bell) <= wardRadius) this.charge = Math.min(chargeTime, this.charge + dt)
     if (this.pulse < 3 && this.charge >= this.pulse * 5.5) {
+      // Bridge pickets have fixed firing positions. The third chime sends the last
+      // two swords from the road, rather than repeating another mixed pack.
       const packs = [
-        [
-          [-44, 32],
-          [262, -21],
-          [287, 78],
-        ],
-        [
-          [-37, 83],
-          [0, -37],
-          [278, 130],
-        ],
-        [
-          [-26, 9],
-          [21, 156],
-          [290, 34],
-          [207, -42],
-        ],
+        [[-44, 32], [262, -21]],
+        [[-37, 83], [0, -37]],
+        [[21, 156], [290, 34]],
       ]
-      for (const [x, y] of packs[this.pulse++]) this._spawnEnemy(x, y)
+      const wave = this.pulse++
+      for (const [x, y] of packs[wave]) this._spawnEnemy(x, y)
+      const position = [[376, 54], [216, 14]][wave]
+      if (position) {
+        const archer = createCrossbowman(...position)
+        archer.wardBow = true
+        this.enemies.push(archer)
+        this._meta(archer).cool = wave === 0 ? 0.85 : 0.45
+      }
       events.push({ type: 'chime', ...bell })
     }
-    if (this.charge < chargeTime && (this.salvoIn -= dt) <= 0) {
-      this.volley = { x: p.x, y: p.y, radius: 64, progress: 0 }
-      this.salvoIn = 3.2
-    }
-    if (this.volley) {
-      const v = this.volley
-      v.progress += dt / 1.1
-      if (v.progress >= 1) {
-        events.push({ type: 'impact', ...v })
-        if (dist(v, p) < v.radius && !p.invuln) {
-          if (this._s.parryTimer > 0) events.push({ type: 'parry', x: p.x, y: p.y })
-          else this._hurtPlayer(p.guard ? 4 : 15, events)
-        }
-        this.volley = null
-      }
-    }
-    if (p.hp <= 0) this._respawn(events)
-    else if (this.charge >= chargeTime && !this.enemies.length) {
+    if (this.charge >= chargeTime && this.pulse === 3 && !this.enemies.length) {
       this.road = 'bridge'
-      this.volley = null
       p.mana = 100
       p.hp = Math.min(100, p.hp + 22)
       events.push({ type: 'unseal', ...bell })
@@ -226,7 +204,12 @@ export class RoadGame extends Game {
         events.push({ type: 'raid' })
       }
     }
-    if (this.road === 'defend') this._defend(dt, events)
+    if (this.road === 'defend') {
+      // A return shot carries charge back into the ward only if Kael is still inside.
+      if (dist(this.player, bell) <= wardRadius && events.some((e) => e.type === 'wardReturn'))
+        this.charge = Math.min(chargeTime, this.charge + 2.25)
+      this._defend(dt, events)
+    }
     if (this.wave === 3) this.road = 'orders'
     return events
   }

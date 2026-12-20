@@ -1030,19 +1030,27 @@ function resolveCrossbowShot(game, e, m, events) {
   e.windup = 0
   e.warning = null
   e.attack = SWING_TIME
-  events.push({ type: 'crossbowShot', x: e.x, y: e.y, tx, ty })
-
-  if (p.invuln > 0) return
-  if (isoPointToSegmentDist(p.x, p.y, e.x, e.y, tx, ty) <= CROSSBOW_LINE_HALF_WIDTH) {
-    game._hurtPlayer(p.guard ? GUARD_DAMAGE : CROSSBOW_DAMAGE, events)
+  const aimedAtPlayer = isoPointToSegmentDist(p.x, p.y, e.x, e.y, tx, ty) <= CROSSBOW_LINE_HALF_WIDTH
+  if (e.wardBow && aimedAtPlayer && p.invuln <= 0 && game._s.parryTimer > 0) {
+    game._s.parryTimer = 0
+    p.mana = Math.min(100, p.mana + 10)
+    events.push({ type: 'parry', x: p.x, y: p.y })
+    events.push({ type: 'wardReturn', x: p.x, y: p.y, tx: e.x, ty: e.y })
+    game._hitEnemy(e, e.hp, 0, { x: 0, y: 0 }, events)
+    return
   }
+
+  events.push({ type: 'crossbowShot', x: e.x, y: e.y, tx, ty })
+  if (p.invuln > 0) return
+  if (aimedAtPlayer) game._hurtPlayer(p.guard ? GUARD_DAMAGE : CROSSBOW_DAMAGE, events)
 }
 
 export function updateCrossbowman(game, e, m, dt, events) {
   if (m.dead || !(e.hp > 0)) return
-  emitFirstSight(game, 'crossbowman', events, e)
+  if (!e.wardBow) emitFirstSight(game, 'crossbowman', events, e)
 
   const p = game.player
+  const warnTime = e.wardBow ? 1.08 : CROSSBOW_WARN_TIME
   const h = clamp(finite(dt), 0, MAX_STEP)
 
   m.state = m.state ?? 'idle'
@@ -1073,7 +1081,7 @@ export function updateCrossbowman(game, e, m, dt, events) {
         y: e.y,
         tx: m.lock.x,
         ty: m.lock.y,
-        progress: 1 - m.warnLeft / CROSSBOW_WARN_TIME,
+        progress: 1 - m.warnLeft / warnTime,
       }
       return
     }
@@ -1090,8 +1098,8 @@ export function updateCrossbowman(game, e, m, dt, events) {
     const lineLen = Math.min(CROSSBOW_RANGE, Math.hypot(p.x - e.x, p.y - e.y) + 48)
     m.lock = { x: e.x + dir.x * lineLen, y: e.y + dir.y * lineLen }
     m.state = 'warn'
-    m.warnLeft = CROSSBOW_WARN_TIME
-    e.windup = CROSSBOW_WARN_TIME
+    m.warnLeft = warnTime
+    e.windup = warnTime
     e.warning = {
       kind: 'line',
       x: e.x,
@@ -1106,7 +1114,7 @@ export function updateCrossbowman(game, e, m, dt, events) {
       y: e.y,
       tx: m.lock.x,
       ty: m.lock.y,
-      duration: CROSSBOW_WARN_TIME,
+      duration: warnTime,
     })
   }
 }

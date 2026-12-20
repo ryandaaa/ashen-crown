@@ -210,3 +210,82 @@ test('roadAction and roadGoal follow the stage and the ward', () => {
   Object.assign(d.player, { x: bell.x, y: bell.y })
   assert.deepEqual(roadGoal(d), ['Hold the circle · 16s', null])
 })
+
+test('storm bell uses reachable bridge pickets and a parry returns a bolt into the ward', () => {
+  const game = new RoadGame('bell')
+  Object.assign(game.player, bell)
+  game.takeAction('ring')
+  game.step(DT, {})
+  const archer = game.enemies.find((enemy) => enemy.wardBow)
+  assert.ok(archer && game.canStand(archer.x, archer.y, 6))
+  assert.equal(game.savedRoad, 'bell')
+  const events = []
+  for (let tick = 0; tick < 250 && !archer.warning; tick++) {
+    events.push(...game.step(DT, {}))
+  }
+  assert.ok(events.some((event) => event.type === 'crossbowWarn'))
+  assert.equal(archer.warning.kind, 'line')
+  const line = { ...archer.warning }
+  assert.ok(line.tx < archer.x, 'warns toward the player in the ward')
+  for (let tick = 0; tick < 200 && archer.warning.progress < 0.9; tick++) game.step(DT, {})
+  const charge = game.charge
+  let back
+  for (let tick = 0; tick < 20 && !back; tick++) {
+    const e = game.step(DT, { guard: true })
+    back = e.find((event) => event.type === 'wardReturn')
+  }
+  assert.ok(back, 'timed Guard returns the bolt instead of chipping the player')
+  assert.equal(archer.hp, 0)
+  assert.ok(game.charge - charge >= 2.25)
+  assert.equal(game.open, false)
+})
+
+test('stepping away from a committed shot does not make the archer retarget', () => {
+  const game = new RoadGame('bell')
+  Object.assign(game.player, bell)
+  game.takeAction('ring')
+  game.step(DT, {})
+  const archer = game.enemies.find((enemy) => enemy.wardBow)
+  for (let tick = 0; tick < 250 && !archer.warning; tick++) game.step(DT, {})
+  assert.equal(archer.warning?.kind, 'line')
+  const { tx, ty } = archer.warning
+  game.player.y += 45
+  const events = []
+  for (let tick = 0; tick < 90; tick++) {
+    events.push(...game.step(DT, {}))
+    if (events.some((event) => event.type === 'crossbowShot')) break
+  }
+  const shot = events.find((event) => event.type === 'crossbowShot')
+  assert.ok(shot)
+  assert.deepEqual([shot.tx, shot.ty], [tx, ty])
+  assert.equal(archer.hp, 2)
+  assert.ok(!events.some((event) => event.type === 'wardReturn'))
+})
+
+test('the bell defence still restores a clean retry on death', () => {
+  const game = new RoadGame('bell')
+  game.takeAction('ring')
+  game.step(DT, {})
+  game.player.hp = 0
+  assert.ok(game.step(DT, {}).some(({ type }) => type === 'respawn'))
+  assert.equal(game.road, 'bell')
+  assert.equal(game.charge, 0)
+  assert.equal(game.enemies.length, 0)
+})
+
+test('later picket uses a second angle and the third chime sends only swords', () => {
+  const game = new RoadGame('bell')
+  Object.assign(game.player, bell)
+  game.takeAction('ring')
+  game.step(DT, {})
+  for (const charge of [5.5, 11]) {
+    game.charge = charge
+    game.step(DT, {})
+  }
+  const archers = game.enemies.filter((enemy) => enemy.wardBow)
+  assert.equal(archers.length, 2)
+  assert.ok(archers[1].y < archers[0].y)
+  assert.ok(archers.every(({ x, y }) => game.canStand(x, y, 6)))
+  assert.equal(game.enemies.length, 8)
+  assert.equal(game.open, false)
+})

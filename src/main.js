@@ -612,7 +612,7 @@ function execute(action, data) {
       game.takeAction(action)
       if (action === 'ring') {
         audio.battle(true)
-        notify('Archers on the bridge · hold the circle')
+        notify('Hold the ward. Parry a bolt to send it back.')
       } else audio.play('quest')
       break
     case 'pullMarker':
@@ -1166,6 +1166,7 @@ function step() {
     if (e.type === 'chime') audio.play('bell')
     if (e.type === 'impact') audio.play('thunder')
     if (e.type === 'oathCut') audio.play('slash')
+    if (e.type === 'wardReturn') audio.play('bolt')
     if (e.type === 'enrage') {
       audio.play('wave')
       notify('Varric changes stance.')

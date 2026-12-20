@@ -675,6 +675,8 @@ export function makeScene(canvas) {
         unseal: 1.1,
         impact: 0.42,
         oathCut: 0.24,
+        crossbowShot: 0.15,
+        wardReturn: 0.27,
         slash: 0.22,
         storm: 0.78,
         bolt: 0.32,
@@ -747,6 +749,15 @@ export function makeScene(canvas) {
           const l = type === 'break' ? k * 83 : k * 33
           box(x + Math.cos(j * 1.9) * l, y - 44 + Math.sin(j * 1.9) * l, 5, 4, '#bbfbff')
         }
+      } else if (type === 'crossbowShot' || type === 'wardReturn') {
+        const returned = type === 'wardReturn'
+        const start = Math.max(0, k - 0.38)
+        const end = Math.min(1, k + 0.15)
+        line(
+          x + (tx - x) * start, y - 24 + (ty - y) * start,
+          x + (tx - x) * end, y - 24 + (ty - y) * end,
+          returned ? '#b9f8ff' : '#ffd496', returned ? 3 : 2,
+        )
       } else if (type === 'oathCut') {
         c.save()
         c.globalAlpha *= 1 - k
@@ -1121,28 +1132,6 @@ export function makeScene(canvas) {
         c.strokeStyle = '#fff5aa'
         c.lineWidth = 4
         c.stroke()
-        if (game.volley) {
-          const v = game.volley
-          oval(v.x, v.y, v.radius, v.radius / 1.55, '#a5262582')
-          oval(v.x, v.y, v.radius * v.progress, (v.radius * v.progress) / 1.55, '#ff6e3cb0')
-          c.beginPath()
-          c.ellipse(v.x, v.y, v.radius, v.radius / 1.55, 0, 0, TAU)
-          c.strokeStyle = '#ffd786'
-          c.lineWidth = 2
-          c.stroke()
-          if (v.progress > 0.68) {
-            const h = 460 * (1 - v.progress)
-            for (let i = -1; i <= 1; i++)
-              line(
-                v.x + 20 * i + h * 0.29,
-                v.y - h,
-                v.x + 20 * i + h * 0.29 + 10,
-                v.y - h - 34,
-                '#ffcd67',
-                3,
-              )
-          }
-        }
       }
     }
     const actors = [p, ...game.enemies]
