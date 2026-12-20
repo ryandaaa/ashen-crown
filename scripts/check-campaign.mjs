@@ -26,7 +26,7 @@ const open = async (save, mobile = false) => {
     }
   }, save)
   await page.goto(url)
-  await page.waitForSelector('#hud')
+  await page.waitForSelector('#hud', { timeout: 90000 })
   return page
 }
 const snapshot = async (page, name) => {
@@ -44,15 +44,23 @@ try {
       assert.equal(await page.getByRole('button', { name: 'Chain Lightning' }).isDisabled(), true)
     await snapshot(page, 'chapter-' + chapter)
     if (chapter === 4) {
+      // Step only until the actual prompt is visible. On a slow headless browser an
+      // unbounded key hold can overshoot the cleat before Playwright releases it.
+      await page.clock.install()
+      await page.clock.pauseAt(await page.evaluate(() => Date.now() + 5000))
+      const prompt = page.locator('#interact')
       await page.keyboard.down('d')
-      await page.waitForSelector('#interact', { state: 'visible' })
+      for (let i = 0; i < 40 && !(await prompt.isVisible()); i++) {
+        await page.clock.runFor(34)
+      }
       await page.keyboard.up('d')
+      assert.ok(await prompt.isVisible())
       await page.keyboard.press('f')
-      await page.waitForFunction(
-        () => JSON.parse(localStorage.getItem('ashen-v1'))?.campaign?.circuit === 1,
-      )
+      await page.clock.runFor(100)
+      assert.equal((await saved(page)).campaign.circuit, 1)
+      await page.clock.resume()
       await page.reload()
-      await page.waitForSelector('#hud')
+      await page.waitForSelector('#hud', { timeout: 90000 })
       assert.equal((await saved(page)).campaign.circuit, 1)
       assert.match(await page.locator('#mission span').textContent(), /deck cleat/)
     }
