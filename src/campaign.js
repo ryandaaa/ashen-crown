@@ -1,3 +1,4 @@
+import { VAULT_FLOOR, VAULT_LIP, crossSpan, spanGeometry } from './vaultFloor.js'
 import { LOWER_BEACON, emberPrompt, emberTarget, heatAfterCrossing } from './beaconEmber.js'
 import { WEST_WINCH, WEST_BRACED, bracePrompt, nearestBrace, readBraceMask } from './gateBraces.js'
 import { CHOIR_LATCH, CHOIR_MIRRORS, relayTarget, relayTurn } from './choirRelay.js'
@@ -57,6 +58,8 @@ export function readCampaignSave(raw) {
       ? raw.relay
       : raw.circuit === 2 ? 5 : raw.circuit === 1 ? 2 : 0
     : 0
+  const vault = data.beats[beat]?.kind === 'vault-floor' && Number.isInteger(raw.vault)
+    ? clamp(raw.vault, 0, 3) : 0
   const braces = data.beats[beat]?.kind === 'brace-gate' ? readBraceMask(raw.braces) : 0
   const cargo =
     data.beats[beat]?.kind === 'haul' && Number.isInteger(raw.cargo)
@@ -71,6 +74,7 @@ export function readCampaignSave(raw) {
     ...(cargo ? { cargo } : {}),
     ...(relay ? { relay } : {}),
     ...(braces ? { braces } : {}),
+    ...(vault ? { vault } : {}),
   }
 }
 
@@ -139,6 +143,8 @@ export class CampaignGame extends Game {
     this.cargo = s.cargo || 0
     this.relay = s.relay || 0
     this.braces = s.braces || 0
+    this.vault = s.vault || 0
+    this.vaultNotice = 0
     this.heat = 1
     this.sled = null
     this.hazardCycle = -1
@@ -211,7 +217,23 @@ export class CampaignGame extends Game {
     const row = MARKET_AWNINGS[this.awningIndex]
     return { ...row, y: pathY(this.data.path, row.x) }
   }
+  get vaultSpan() {
+    return this.beat?.kind === 'vault-floor' ? VAULT_FLOOR[this.vault >> 1] : null
+  }
+  get vaultGeometry() {
+    const span = this.vaultSpan
+    return span && spanGeometry(span, pathY(this.data.path, span.x), !!(this.vault & 1))
+  }
   get target() {
+    if (this.vaultSpan) {
+      const span = this.vaultSpan, deck = this.vaultGeometry
+      const aligned = Math.abs(this.player.y - deck.y) < 7
+      return {
+        x: aligned || this.player.x > span.x - VAULT_LIP
+          ? span.x + VAULT_LIP + 22 : span.x - VAULT_LIP - 16,
+        y: deck.y,
+      }
+    }
     if (this.beat?.kind === 'ember') return emberTarget(this.heat)
     if (this.beat?.kind === 'brace-gate')
       return nearestBrace(this.player, this.braces) ?? WEST_WINCH
@@ -232,6 +254,10 @@ export class CampaignGame extends Game {
     return this.beat?.boss ?? null
   }
   checkpoint() {
+    if (this.beat?.kind === 'vault-floor' && this.vault >= 2) {
+      const last = VAULT_FLOOR[0]
+      return pointAt(this.data.path, last.x + VAULT_LIP + 38)
+    }
     if (this.beat?.kind === 'relay' && this.relay)
       return CHOIR_MIRRORS[this.target === CHOIR_LATCH ? 1 : 0]
     if (this.beat?.kind === 'haul' && this.cargo) return this.grainStop(this.cargo - 1)
@@ -255,11 +281,15 @@ export class CampaignGame extends Game {
       ...(this.cargo ? { cargo: this.cargo } : {}),
       ...(this.relay ? { relay: this.relay } : {}),
       ...(this.braces ? { braces: this.braces } : {}),
+      ...(this.vault ? { vault: this.vault } : {}),
     }
   }
   prompt() {
     if (!this.beat || this.locked) return null
     if (this.sled) return grainPrompt(this.player, this.sled, this.target, this.cargo === GRAIN_STOPS.length - 1)
+    if (this.vaultSpan) return !(this.vault & 1) &&
+      distance(this.player, this.vaultGeometry.lever) < 23
+      ? { name: 'Swing the wide trestle' } : null
     if (this.beat.kind === 'ember') return emberPrompt(this.heat, this.player)
     if (this.beat.kind === 'brace-gate')
       return this.squadStarted ? bracePrompt(this.player, this.braces) : null
@@ -290,6 +320,7 @@ export class CampaignGame extends Game {
     if (this.sled) return this.sled.hitched
       ? [GRAIN_STOPS[this.cargo].name, p]
       : ['Hitch the grain sled', this.sled]
+    if (this.vaultSpan) return [this.vaultSpan.name, p]
     if (b.kind === 'ember') return [p.name, p]
     if (b.kind === 'brace-gate') return [p.name ?? 'Clear the inner winch', p]
     if (this.beat.kind === 'relay') return [p.name, p]
@@ -344,6 +375,8 @@ export class CampaignGame extends Game {
     this.cargo = 0
     this.relay = 0
     this.braces = 0
+    this.vault = 0
+    this.vaultNotice = 0
     this.heat = 1
     this.resetAwnings()
     this.resetSled()
@@ -372,6 +405,11 @@ export class CampaignGame extends Game {
     const events = []
     if (!this.prompt() || this.beat.kind === 'talk') return events
     const b = this.beat
+    if (this.vaultSpan) {
+      this.vault |= 1
+      events.push({ type: 'checkpoint' }, { type: 'notice', text: 'The wide trestle locks over the chute.' })
+      return events
+    }
     if (b.kind === 'ember') {
       if (this.target === LOWER_BEACON) {
         this.items.delete('coals')
@@ -497,6 +535,7 @@ export class CampaignGame extends Game {
       shift: false,
       space: false,
     }
+    const before = this.vaultSpan && { x: this.player.x, y: this.player.y }
     const events = super.step(h, controls)
     if (events.some((e) => e.type === 'respawn')) return events
     if (this.sled?.hitched) {
@@ -509,6 +548,21 @@ export class CampaignGame extends Game {
     if (this.capstan?.engaged && tickCapstan(this.capstan, this.player)) {
       events.push({ type: 'notice', text: 'The chain clears the passage. Brask is beyond it.' })
       this.advance(events)
+      return events
+    }
+    if (this.vaultSpan) {
+      const result = crossSpan(this.vaultSpan, this.vaultGeometry, this.player, before,
+        !!input.guard && !input.shift && !input.space, !!(this.vault & 1))
+      if (result === 'across') {
+        if (this.vault >= 2) this.advance(events)
+        else {
+          this.vault = 2
+          events.push({ type: 'checkpoint' })
+        }
+      } else if (result === 'blocked' && this.elapsed >= this.vaultNotice) {
+        this.vaultNotice = this.elapsed + 2
+        events.push({ type: 'notice', text: 'Guard across the narrow spine, or swing the wide trestle.' })
+      }
       return events
     }
     if (b.kind === 'awnings') {

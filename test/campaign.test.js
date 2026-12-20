@@ -46,7 +46,7 @@ test('each objective advances to a restorable checkpoint; starting before a trig
       game = at(chapter, 0)
     for (const [i, beat] of data.beats.entries()) {
       assert.equal(game.index, i)
-      assert.ok(game.objective()[0].includes(beat.kind === 'haul' ? 'Hitch the grain sled' : beat.kind === 'capstan' ? 'Take the capstan bar' : beat.kind === 'awnings' ? game.awningRow.name : beat.kind === 'relay' || beat.kind === 'brace-gate' ? game.target.name : game.circuit?.[0].name ?? beat.name))
+      assert.ok(game.objective()[0].includes(beat.kind === 'haul' ? 'Hitch the grain sled' : beat.kind === 'capstan' ? 'Take the capstan bar' : beat.kind === 'awnings' ? game.awningRow.name : beat.kind === 'vault-floor' ? game.vaultSpan.name : beat.kind === 'relay' || beat.kind === 'brace-gate' ? game.target.name : game.circuit?.[0].name ?? beat.name))
       assert.equal(game.blocked(game.target.x, game.target.y), false)
       Object.assign(game.player, game.target)
       if (beat.kind === 'haul') {
@@ -75,6 +75,13 @@ test('each objective advances to a restorable checkpoint; starting before a trig
         for (let j = 0; j < 3; j++) {
           Object.assign(game.player, game.target)
           game.step(1 / 60)
+        }
+      } else if (beat.kind === 'vault-floor') {
+        for (let j = 0; j < 2; j++) {
+          const { x } = game.vaultSpan
+          Object.assign(game.player, { x: x - 22, y: game.vaultGeometry.y })
+          for (let k = 0; k < 30 && game.index === i && game.vaultSpan.x === x; k++)
+            game.step(1 / 30, { x: 1, guard: true })
         }
       } else if (beat.kind === 'relay') {
         for (let j = 0; j < 7 && game.index === i; j++) {

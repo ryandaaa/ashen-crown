@@ -62,16 +62,6 @@ export const SETPIECES = {
       'The loose rail falls first. The stairs hold.',
     ),
   ],
-  '7:8': [
-    pin(
-      -64,
-      50,
-      'Touch the good edge of the next tread',
-      'The hollow step shifts away from your hand.',
-    ),
-    pin(-3, -51, 'Drag the long brace into the slot', 'The uncut beam catches the vault wall.'),
-    pin(61, 40, 'Brace the floor over the gold chute', 'The sound of coins below finally stops.'),
-  ],
   '8:3': [
     pin(-63, 50, 'Pull the banner out of the mud', 'Water spills from the lower hem.'),
     pin(-8, -66, 'Fasten the banner to the planted spear', 'Hadda ties the cord around the haft.'),

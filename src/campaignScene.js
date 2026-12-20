@@ -1,3 +1,4 @@
+import { VAULT_FLOOR, VAULT_LIP, spanGeometry } from './vaultFloor.js'
 import { WIND_REACH, LEE_BRAZIER, LOWER_BEACON } from './beaconEmber.js'
 import { WEST_WINCH, WEST_BRACED, WEST_BRACES } from './gateBraces.js'
 import { CHOIR_LAMP, CHOIR_LATCH, CHOIR_MIRRORS, DIAL_DESTINATIONS, relayBeams, relayDials } from './choirRelay.js'
@@ -460,6 +461,33 @@ function paintEmberPass(c, game, imgs, time) {
 }
 
 let groundCache
+function paintVaultSpan(c, imgs, span, center, swung, crossed, width) {
+  const deck = spanGeometry(span, center, swung)
+  const x = span.x, y = deck.y
+  const top = center - width - 14, bottom = center + width + 14
+  const lip = VAULT_LIP
+  // Coins are far below the slab. The only bright edge identifies usable timber.
+  poly(c, [[x-lip,top],[x+lip,top-5],[x+lip,bottom-5],[x-lip,bottom]], '#181412')
+  poly(c, [[x-lip,top],[x-lip+7,top+9],[x-lip+7,bottom-4],[x-lip,bottom]], '#31241f')
+  for (let k = 0; k < 22; k++) {
+    const cy = top + k * (bottom - top) / 22
+    dot(c, x - 5 + ((k * 11) % 17), cy, k % 4 ? 1 : 2, 1, k % 3 ? '#68512c' : '#a47c3f')
+  }
+  if (crossed) {
+    poly(c, [[x-23,center-17],[x+24,center-17],[x+24,center+17],[x-23,center+17]], '#655039')
+  }
+  const w = deck.halfWidth
+  poly(c, [[x-25,y-w],[x+25,y-w-3],[x+25,y+w-3],[x-25,y+w]], swung ? '#a67d50' : '#927250')
+  for (let py = -w + 4; py < w; py += 7) {
+    poly(c, [[x-24,y+py],[x+24,y+py-3],[x+24,y+py-1],[x-24,y+py+2]], '#56422e')
+  }
+  c.fillStyle = '#c49a5c'
+  c.fillRect(deck.lever.x-6, deck.lever.y-8, 12, 6)
+  poly(c, [[deck.lever.x-4,deck.lever.y-5],[deck.lever.x-1,deck.lever.y-6],
+    [deck.lever.x+(swung?9:-9),deck.lever.y-22],[deck.lever.x+(swung?12:-6),deck.lever.y-23]], '#e2bf79')
+  prop(c, imgs, 'lamp', x - 45, y - 26, 0.42)
+}
+
 export function drawCampaignTerrain(c, game, bounds, imgs, time) {
   const { left, top, right, bottom } = bounds
   const salt = game.chapter + (game.memory ? 19 : 0)
@@ -518,6 +546,14 @@ export function drawCampaignTerrain(c, game, bounds, imgs, time) {
         if (!i) poly(c, [[x-60,y+22],[x+56,y+7],[x+56,y+15],[x-60,y+28]], '#958778')
       }
       prop(c, imgs, 'lamp', lampX, lampY, 0.46)
+    }
+  }
+  if (game.chapter === 7 && !game.memory && game.index >= 6) {
+    for (const [i, span] of VAULT_FLOOR.entries()) {
+      if (span.x < left - 70 || span.x > right + 70) continue
+      const crossed = game.index > 7 || i < (game.vault >> 1)
+      const swung = game.vaultSpan === span && !!(game.vault & 1)
+      paintVaultSpan(c, imgs, span, pathY(game.data.path, span.x), swung, crossed, game.width)
     }
   }
   if (game.chapter === 10 && !game.memory) {

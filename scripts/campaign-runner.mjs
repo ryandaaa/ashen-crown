@@ -49,7 +49,7 @@ export function runCampaign(seed = { chapter: 4, memory: 2, beat: 0 }) {
         const x = p.x + Math.sign(go.x - p.x) * 56
         go = { x, y: pathY(game.data.path, x) }
       }
-      const guard = game.beat.kind === 'ember' || game.data.unarmed || (ticks % 24 < 11 && !!e)
+      const guard = ['ember', 'vault-floor'].includes(game.beat.kind) || game.data.unarmed || (ticks % 24 < 11 && !!e)
       const dx = go.x - p.x,
         dy = go.y - p.y
       const input = {

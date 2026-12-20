@@ -34,8 +34,10 @@ export const COUNTING_CAMPAIGN = make(
       item: 'pin',
       text: 'Loose coins run to the lower floor. The beam rises.',
     }),
-    n(753, 40, 'Vault row', 'reach', 'Cross the hinged floor one vault at a time'),
-    n(967, 122, 'Vault row', 'use', 'Brace the floor over the gold chute'),
+    n(753, 40, 'Vault row', 'vault-floor', 'Cross the hinged floor one vault at a time'),
+    n(967, 122, 'Vault row', 'use', 'Brace the floor over the gold chute', {
+      text: 'The braced floor stops shifting under your feet.',
+    }),
     n(1205, 48, 'Vault row', 'clash', 'Open a passage through the lower guard', {
       squad: ['tar', 'hook', 'guard', 'net'],
     }),
