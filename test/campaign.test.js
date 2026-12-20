@@ -46,7 +46,7 @@ test('each objective advances to a restorable checkpoint; starting before a trig
       game = at(chapter, 0)
     for (const [i, beat] of data.beats.entries()) {
       assert.equal(game.index, i)
-      assert.ok(game.objective()[0].includes(beat.kind === 'haul' ? 'Hitch the grain sled' : beat.kind === 'capstan' ? 'Take the capstan bar' : game.circuit?.[0].name ?? beat.name))
+      assert.ok(game.objective()[0].includes(beat.kind === 'haul' ? 'Hitch the grain sled' : beat.kind === 'capstan' ? 'Take the capstan bar' : beat.kind === 'awnings' ? game.awningRow.name : game.circuit?.[0].name ?? beat.name))
       assert.equal(game.blocked(game.target.x, game.target.y), false)
       Object.assign(game.player, game.target)
       if (beat.kind === 'haul') {
@@ -70,6 +70,11 @@ test('each objective advances to a restorable checkpoint; starting before a trig
         for (let j = 0; j < 600 && game.index === i; j++) {
           const { x, y } = game.target
           game.step(1 / 60, { x: steer(x - game.player.x), y: steer(y - game.player.y) })
+        }
+      } else if (beat.kind === 'awnings') {
+        for (let j = 0; j < 3; j++) {
+          Object.assign(game.player, game.target)
+          game.step(1 / 60)
         }
       } else if (game.circuit) {
         const circuit = game.circuit

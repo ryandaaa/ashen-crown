@@ -1,3 +1,4 @@
+import { MARKET_AWNINGS, SHADOW_EDGE } from './marketAwnings.js'
 import { CAPSTAN_RADIUS, CAPSTAN_START, capstanPoint, capstanTarget } from './capstan.js'
 import { GRAIN_STOPS } from './grainSled.js'
 import { pathY } from './campaign.js'
@@ -306,6 +307,31 @@ function paintCapstan(c, wheel) {
   }
 }
 
+function paintMarketAwning(c, imgs, row, cleared, width) {
+  const { x, y, side } = row
+  const seam = y + side * SHADOW_EDGE
+  const brightEnd = y - side * (width - 3)
+  const darkEnd = y + side * (width - 3)
+  poly(c, [[x - 12, seam], [x + 12, seam], [x + 12, brightEnd], [x - 12, brightEnd]], cleared ? '#eed5991b' : '#f6d17a52')
+  poly(c, [[x - 25, seam], [x + 32, seam], [x + 32, darkEnd], [x - 25, darkEnd]], '#171a2f93')
+  c.fillStyle = cleared ? '#caaa6e74' : '#ffd77aba'
+  c.fillRect(x - 1, Math.min(seam, brightEnd), 2, Math.abs(brightEnd - seam))
+  prop(c, imgs, 'lamp', x - 5, brightEnd + side * 10, 0.5)
+
+  // Canvas sits on two uneven market poles, with a gusset over the edge of the shadow.
+  const edge = seam + side * 7
+  const far = darkEnd - side * 5
+  for (const [px, py] of [[x - 18, edge], [x + 18, far]]) {
+    c.fillStyle = '#392c31'
+    c.fillRect(px - 3, py - 38, 6, 39)
+    c.fillStyle = '#9b7861'
+    c.fillRect(px - 2, py - 36, 2, 33)
+  }
+  poly(c, [[x - 20, edge - 38], [x + 11, edge - 42], [x + 22, far - 44], [x - 12, far - 42]], '#af8d73')
+  poly(c, [[x - 11, edge - 39], [x - 4, edge - 40], [x + 4, far - 43], [x - 3, far - 43]], '#874c4c')
+  poly(c, [[x + 3, edge - 41], [x + 9, edge - 42], [x + 19, far - 44], [x + 12, far - 43]], '#874c4c')
+}
+
 let groundCache
 export function drawCampaignTerrain(c, game, bounds, imgs, time) {
   const { left, top, right, bottom } = bounds
@@ -372,6 +398,16 @@ export function drawCampaignTerrain(c, game, bounds, imgs, time) {
     const mark = game.data.beats[wheelBeat]
     if (mark.x > left - 150 && mark.x < right + 120 && game.index >= wheelBeat)
       paintCapstan(c, game.capstan ?? { ...mark, engaged: true, cleared: true, turn: TAU })
+  }
+  if (game.chapter === 11 && !game.memory) {
+    const awningBeat = game.data.beats.findIndex((beat) => beat.kind === 'awnings')
+    const past = awningBeat >= 0 && game.index > awningBeat
+    if (game.beat?.kind === 'awnings' || past) {
+      for (const [i, row] of MARKET_AWNINGS.entries()) {
+        if (row.x > left - 70 && row.x < right + 70)
+          paintMarketAwning(c, imgs, { ...row, y: pathY(game.data.path, row.x) }, past || i < game.awningIndex, game.width)
+      }
+    }
   }
   if (target) {
     if (game.data.style === 'ship' && game.index > 0 && game.index % 3 === 2) {

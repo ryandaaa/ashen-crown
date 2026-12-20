@@ -4,6 +4,8 @@ Buka [AGENTS.md](AGENTS.md), [DECISIONS.md](DECISIONS.md) dan [GAME_DESIGN.md](G
 
 ## Jalur rilis (20 Desember 2026)
 
+- Bab XI: lorong gubernur sekarang punya tiga celah di bawah tenda kain, bergantian sisi jalan. Lampu menunjukkan batas yang sungguh menghalangi Kael; keluar dari jalur terang tidak membutuhkan damage, pertempuran, atau menunggu. Selesaikan ketiga lintasan untuk mencapai checkpoint perintah asli. Save layout 2 lama tetap masuk di lorong yang sama. `npm run test:awnings` memeriksa lintasan di Chromium offline; bukan pengukuran durasi manusia.
+
 - Bab X: di jalan Brask, kaitkan palang capstan dan berjalan searah jarum jam mengikuti pijakan kuningan. Putaran mengangkat kisi dengan roda bergerigi; berdiri diam, memotong lewat tengah, atau berjalan terbalik tidak mengangkatnya. Pemeriksaan mesin menguji ketiga kondisi tersebut. `npm run test:capstan` memakai keyboard di Chromium offline dan memuat ulang checkpoint setelahnya; layout 2 dan urutan cerita tetap. Ini bukan verifikasi durasi bermain manusia.
 
 - Bab IX: membawa persediaan bukan lagi prompt tunggal. Kaitkan kereta gandum, lewati pagar penahan angin dan dinding batu, lalu bongkar muatan di pelataran. Angin menggeser kereta di jalur terbuka; Guard menstabilkannya. Dua titik berlindung menjadi checkpoint, dan save layout 2 lama tetap bisa dilanjutkan. `npm run test:grain` memakai kontrol sungguhan untuk menarik kereta serta menguji simpan/muat. Rute bot lengkap tetap jauh di bawah target durasi manusia.

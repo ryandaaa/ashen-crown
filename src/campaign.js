@@ -1,3 +1,4 @@
+import { MARKET_AWNINGS, awningTarget, crossAwning } from './marketAwnings.js'
 import { capstanTarget, tickCapstan } from './capstan.js'
 import { GRAIN_STOPS, makeGrainSled, grainPrompt, tickGrainSled, withinGrainStop } from './grainSled.js'
 import { Game } from './engine.js'
@@ -150,6 +151,7 @@ export class CampaignGame extends Game {
     this.player.fx = 1
     this.player.fy = 0
     Object.assign(this.player, this.checkpoint())
+    this.resetAwnings()
     this.resetSled()
     this.resetCapstan()
   }
@@ -186,7 +188,17 @@ export class CampaignGame extends Game {
       ? { ...pointAt(this.data.path, this.data.path[this.index][0]), engaged: false, turn: 0, previous: null }
       : null
   }
+  resetAwnings() {
+    this.awningIndex = 0
+    this.awningNotice = 0
+  }
+  get awningRow() {
+    if (this.beat?.kind !== 'awnings') return null
+    const row = MARKET_AWNINGS[this.awningIndex]
+    return { ...row, y: pathY(this.data.path, row.x) }
+  }
   get target() {
+    if (this.awningRow) return awningTarget(this.awningRow)
     if (this.capstan) return capstanTarget(this.capstan)
     if (this.beat?.kind === 'haul') return this.grainStop(this.cargo)
     const p = this.data.path[this.index]
@@ -251,6 +263,7 @@ export class CampaignGame extends Game {
     if (this.sled) return this.sled.hitched
       ? [GRAIN_STOPS[this.cargo].name, p]
       : ['Hitch the grain sled', this.sled]
+    if (this.awningRow) return [this.awningRow.name, p]
     if (this.capstan)
       return [this.capstan.engaged ? 'Walk clockwise with the bar' : 'Take the capstan bar', p]
     if (this.circuit) return [this.circuit[this.circuitIndex].name, p]
@@ -270,6 +283,7 @@ export class CampaignGame extends Game {
     this.escort = null
     this.conductor = null
     if (this.tide) this.tide.metals = []
+    this.resetAwnings()
     this.resetSled()
     this.resetCapstan()
     Object.assign(events.at(-1), this.checkpoint())
@@ -297,6 +311,7 @@ export class CampaignGame extends Game {
     }
     this.circuitIndex = 0
     this.cargo = 0
+    this.resetAwnings()
     this.resetSled()
     this.resetCapstan()
     this.held = 0
@@ -428,6 +443,16 @@ export class CampaignGame extends Game {
     if (this.capstan?.engaged && tickCapstan(this.capstan, this.player)) {
       events.push({ type: 'notice', text: 'The chain clears the passage. Brask is beyond it.' })
       this.advance(events)
+      return events
+    }
+    if (b.kind === 'awnings') {
+      const outcome = crossAwning(this.awningRow, this.player)
+      if (outcome === 'clear') {
+        if (++this.awningIndex === MARKET_AWNINGS.length) this.advance(events)
+      } else if (outcome === 'lit' && this.elapsed >= this.awningNotice) {
+        this.awningNotice = this.elapsed + 1.8
+        events.push({ type: 'notice', text: 'Stay out of the light. Follow the cloth shadow.' })
+      }
       return events
     }
     if (this.chapter === 12 && !this.memory && b.boss) stepWestGateDuel(this, h, events)

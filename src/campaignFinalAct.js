@@ -152,8 +152,8 @@ export const MARKET_CAMPAIGN = make(
       1261,
       -102,
       'Governor’s passage',
-      'sneak',
-      'Cross the lit passage without your sword',
+      'awnings',
+      'Cross the lamplit passage beneath the awnings',
     ),
     n(1506, -119, 'Governor’s passage', 'collect', 'Take the original order', {
       item: 'seal',
