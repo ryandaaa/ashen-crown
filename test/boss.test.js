@@ -60,7 +60,11 @@ function reachFireWindup(ctx) {
   ctx.game.player.invuln = 0
   ctx.game.player.x = 0
   ctx.game.player.y = 35
-  for (let i = 0; i < 200 && !(ctx.e.warning && ctx.e.warning.radius === 85); i++) {
+  for (
+    let i = 0;
+    i < 200 && !(ctx.e.warning && ctx.e.warning.radius === 85);
+    i++
+  ) {
     tick(ctx)
   }
 }
@@ -149,4 +153,49 @@ test('hero still inside the locked fire blast takes damage', () => {
   reachFireWindup(ctx)
   runUntil(ctx, 'impact')
   assert.deepEqual(ctx.game.hurts, [16])
+})
+
+test('the second stance locks a visible lane from outside smash reach', () => {
+  const ctx = setup(100, 0)
+  ctx.e.hp = 16
+  tick(ctx)
+  const { x, y, tx, ty, halfWidth } = ctx.e.warning
+  assert.equal(ctx.e.warning.kind, 'line')
+  assert.deepEqual([x, y, tx, ty, halfWidth], [-12, 0, 164, 0, 24])
+  ctx.game.player.y = 30
+  tick(ctx)
+  assert.deepEqual([ctx.e.warning.tx, ctx.e.warning.ty], [tx, ty])
+  assert.ok(ctx.e.warning.progress > 0)
+  assert.ok(runUntil(ctx, 'oathCut').some((event) => event.type === 'oathCut'))
+  assert.deepEqual(ctx.game.hurts, [])
+})
+
+test('the locked lane hits across the visible width and respects guard and parry', () => {
+  const result = (offset, guard = false, parry = false) => {
+    const ctx = setup(100, 0)
+    ctx.e.hp = 16
+    tick(ctx)
+    ctx.game.player.y = offset
+    ctx.game.player.guard = guard
+    ctx.game._s.parryTimer = parry ? 1 : 0
+    return { ctx, events: runUntil(ctx, 'oathCut') }
+  }
+  assert.deepEqual(result(15).ctx.game.hurts, [20])
+  assert.deepEqual(result(16).ctx.game.hurts, [])
+  assert.deepEqual(result(0, true).ctx.game.hurts, [7])
+  const { ctx, events } = result(0, true, true)
+  assert.ok(events.some(({ type }) => type === 'parry'))
+  assert.ok(ctx.m.stagger > 0)
+  assert.deepEqual(ctx.game.hurts, [])
+})
+
+test('a first-stance windup is never replaced when the boss crosses half health', () => {
+  const ctx = setup(35, 0)
+  tick(ctx)
+  ctx.e.hp = 16
+  tick(ctx)
+  assert.equal(ctx.e.warning.radius, 105)
+  runUntil(ctx, 'impact')
+  for (let i = 0; i < 150 && !ctx.e.warning; i++) tick(ctx)
+  assert.equal(ctx.e.warning?.kind, 'line')
 })

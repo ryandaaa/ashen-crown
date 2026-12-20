@@ -1165,9 +1165,10 @@ function step() {
     }
     if (e.type === 'chime') audio.play('bell')
     if (e.type === 'impact') audio.play('thunder')
+    if (e.type === 'oathCut') audio.play('slash')
     if (e.type === 'enrage') {
       audio.play('wave')
-      notify('Varric unleashes his fury')
+      notify('Varric changes stance.')
     }
     if (e.type === 'patrol') {
       audio.battle(true)

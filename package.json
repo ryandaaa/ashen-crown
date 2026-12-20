@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "vite build && node scripts/standalone.mjs",
     "test:browser": "node scripts/check-browser.mjs",
+    "test:varric": "node scripts/check-varric.mjs",
     "perf": "node scripts/perf.mjs",
     "test:campaign": "node scripts/check-campaign.mjs",
     "pack:release": "python3 scripts/package-release.py",

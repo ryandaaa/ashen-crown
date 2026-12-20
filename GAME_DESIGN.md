@@ -18,7 +18,7 @@ Surat memerintahkan pembukaan gerbang barat tengah malam agar tentara utara bisa
 
 ### The Broken Oath
 
-Di Whispering Woods, Kael melewati patroli menuju tempat ia dan Lord Varric pernah bersumpah. Prasastinya berbunyi “I give my sword to the Crown. I give my life to the people.” Menurut Kael, Varric memahat kalimat kedua dan raja menghukumnya. Memperbarui sumpah memulihkan Kael dan menggandakan kerusakan petir terhadap Varric.
+Di Whispering Woods, Kael melewati patroli menuju tempat ia dan Lord Varric pernah bersumpah. Prasastinya berbunyi “I give my sword to the Crown. I give my life to the people.” Menurut Kael, Varric memahat kalimat kedua dan raja menghukumnya. Memperbarui sumpah memulihkan Kael dan menggandakan kerusakan petir terhadap Varric. Di paruh kedua duel, Varric mengunci garis tebasan lurus dari tempatnya berdiri. Keluar dari garis sebelum tebasan, dash melewatinya, atau parry saat hantaman. Serangan melingkar dan semburan api tetap dipakai di sela tebasan.
 
 Di jalur antara kuil dan pelataran, Kael menemukan kuburannya sendiri. Batu nisannya bertuliskan namanya, dan tambalan di bahu bagian dalam mantel itu miliknya. Pemain bisa membaca kuburan itu kapan saja di jalur tersebut.
 

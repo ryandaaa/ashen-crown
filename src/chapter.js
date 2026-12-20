@@ -182,7 +182,9 @@ export function objective(g) {
           ? 'Break his shield with lightning'
           : 'Strike while his shield is down'
         : closest.boss
-          ? 'Dodge or parry the blast'
+          ? closest.warning?.kind === 'line'
+            ? 'Step aside or parry the cut'
+            : 'Dodge or parry the blast'
           : 'Defeat the guards · ' + g.enemies.length + ' left',
       closest,
     ]

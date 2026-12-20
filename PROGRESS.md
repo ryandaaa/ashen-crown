@@ -4,6 +4,8 @@ Buka [AGENTS.md](AGENTS.md), [DECISIONS.md](DECISIONS.md) dan [GAME_DESIGN.md](G
 
 ## Jalur rilis (20 Desember 2026)
 
+- Bab II: setelah setengah nyawa, Varric menambahkan tebasan terarah, bukan sekadar mempercepat serangan lama. Jalur dikunci sebelum serangan, bisa disilang dengan dash atau diparry, dan bentuk yang dirender sesuai batas damage. Duel, dialog menyerah, dan checkpoint lama tidak diubah. `npm run test:varric` menguji fase ini dari save lama di build offline Chromium. Perubahan ini memperdalam duel, belum memenuhi target durasi Bab II.
+
 - [Release checklist](docs/RELEASE_CHECKLIST.md) memisahkan RC yang bisa diuji dari rilis final. Jangan ubah nama paket menjadi final sebelum bukti playtest dan target durasi terpenuhi. Tidak ada publikasi.
 - Bab IV–XII diperluas tanpa mengubah urutan wahyu bible. Satu arsiran perjalanan kini punya beberapa ruang/landmark, mekanik titik interaksi yang tersimpan, rute tanpa senjata, escort, serangan lingkungan dan duel Aled yang bisa diparry. Versi layout baru memigrasikan checkpoint dari ekspor sebelumnya.
 - Menu Journey bisa ekspor/impor save dengan konfirmasi sebelum mengganti checkpoint. Pencatat waktu aktif tidak menghitung dialog, pause, dan menunggu tanpa input. Opsi pindah instalasi tidak bergantung pada browser mempertahankan storage `file://`. Paket hosting dan offline terpisah, dengan font lokal dan atribusi; rilis ini memakai audio sintetis.

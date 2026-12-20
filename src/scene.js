@@ -603,7 +603,7 @@ export function makeScene(canvas) {
       }
     }
   }
-  // The Crossbowman's warning: a band on the ground from his feet along the line he has locked.
+  // A locked line on the ground, sized to match the actual attack hitbox.
   // Its half width is the hit width in ground units, so on screen it narrows with the 2:1 view.
   function drawShotLine(w) {
     const dx = w.tx - w.x,
@@ -628,15 +628,41 @@ export function makeScene(canvas) {
       c.fillStyle = fill
       c.fill()
     }
-    band(1, '#bd281955')
+    band(1, w.halfWidth ? '#a62c3fbb' : '#bd281955')
     band(Math.min(1, w.progress), '#ff650e88')
     c.beginPath()
     c.moveTo(w.x - ox, w.y - oy)
     c.lineTo(w.x + dx - ox, w.y + dy - oy)
     c.moveTo(w.x + ox, w.y + oy)
     c.lineTo(w.x + dx + ox, w.y + dy + oy)
+    if (w.halfWidth) {
+      c.moveTo(w.x + dx - ox, w.y + dy - oy)
+      c.lineTo(w.x + dx + ox, w.y + dy + oy)
+      c.moveTo(w.x - ox, w.y - oy)
+      c.lineTo(w.x + ox, w.y + oy)
+    }
     c.strokeStyle = '#ffb05c'
     c.lineWidth = 2
+    c.stroke()
+  }
+  function drawAttackWarning(warning) {
+    if (!warning) return
+    if (warning.kind === 'line') {
+      drawShotLine(warning)
+      return
+    }
+    const { x, y, radius: r, progress: k } = warning
+    oval(x, y, r, r / 1.55, '#bd281963')
+    oval(x, y, r * k, (r * k) / 1.55, '#ff650e66')
+    c.beginPath()
+    c.ellipse(x, y, r, r / 1.55, 0, 0, TAU)
+    c.strokeStyle = '#ffb05c'
+    c.lineWidth = 2
+    c.stroke()
+    c.beginPath()
+    c.ellipse(x, y, r, r / 1.55, 0, -Math.PI / 2, TAU * k - Math.PI / 2)
+    c.strokeStyle = '#fff3a7'
+    c.lineWidth = 4
     c.stroke()
   }
   function emit(events) {
@@ -648,6 +674,7 @@ export function makeScene(canvas) {
         chime: 1.25,
         unseal: 1.1,
         impact: 0.42,
+        oathCut: 0.24,
         slash: 0.22,
         storm: 0.78,
         bolt: 0.32,
@@ -720,6 +747,11 @@ export function makeScene(canvas) {
           const l = type === 'break' ? k * 83 : k * 33
           box(x + Math.cos(j * 1.9) * l, y - 44 + Math.sin(j * 1.9) * l, 5, 4, '#bbfbff')
         }
+      } else if (type === 'oathCut') {
+        c.save()
+        c.globalAlpha *= 1 - k
+        drawShotLine({ ...e, progress: 1 })
+        c.restore()
       } else if (type === 'impact') {
         glow(x, y, e.radius * 1.6, '#ff6026', 0.67 * (1 - k))
         for (let j = 0; j < 28; j++) {
@@ -886,23 +918,7 @@ export function makeScene(canvas) {
     for (const a of actors) {
       oval(a.x, a.y - liftOf(a), 23, 8, '#16142777')
       actor(a, a === p, true)
-      if (a.warning?.kind === 'line') {
-        drawShotLine(a.warning)
-      } else if (a.warning) {
-        const { x, y, radius: r, progress: k } = a.warning
-        oval(x, y, r, r / 1.55, '#bd281963')
-        oval(x, y, r * k, (r * k) / 1.55, '#ff650e66')
-        c.beginPath()
-        c.ellipse(x, y, r, r / 1.55, 0, 0, TAU)
-        c.strokeStyle = '#ffb05c'
-        c.lineWidth = 2
-        c.stroke()
-        c.beginPath()
-        c.ellipse(x, y, r, r / 1.55, 0, -Math.PI / 2, TAU * k - Math.PI / 2)
-        c.strokeStyle = '#fff3a7'
-        c.lineWidth = 4
-        c.stroke()
-      }
+      drawAttackWarning(a.warning)
       items.push({
         y: a.perch && art?.perchSortY ? art.perchSortY(a) : a.y + (a.onPlatform ? 3 : 0),
         draw() {
@@ -1145,21 +1161,8 @@ export function makeScene(canvas) {
     for (const a of actors) {
       oval(a.x, a.y, 23, 8, '#1e142c66')
       actor(a, a === p, true)
-      if (a.warning) {
-        const { x, y, radius: r, progress: k } = a.warning
-        oval(x, y, r, r / 1.55, '#bd281963')
-        oval(x, y, r * k, (r * k) / 1.55, '#ff650e66')
-        c.beginPath()
-        c.ellipse(x, y, r, r / 1.55, 0, 0, TAU)
-        c.strokeStyle = '#ffb05c'
-        c.lineWidth = 2
-        c.stroke()
-        c.beginPath()
-        c.ellipse(x, y, r, r / 1.55, 0, -Math.PI / 2, TAU * k - Math.PI / 2)
-        c.strokeStyle = '#fff3a7'
-        c.lineWidth = 4
-        c.stroke()
-      } else if (a.windup > 0) oval(a.x, a.y, 46, 25, '#f8533350')
+      if (a.warning) drawAttackWarning(a.warning)
+      else if (a.windup > 0) oval(a.x, a.y, 46, 25, '#f8533350')
       list.push({ x: a.x, y: a.y, a })
     }
     if (!forest) list.push({ ...scout, npc: true })
