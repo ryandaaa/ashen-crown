@@ -85,7 +85,7 @@ export const CATHEDRAL_CAMPAIGN = define(
       squad: ['net', 'guard', 'tar'],
     }),
     at(-59, -111, 'The choir stair', 'reach', 'Follow the worn edge of the choir stair'),
-    at(171, 18, 'The choir stair', 'use', 'Turn the surviving aisle lamps'),
+    at(171, 18, 'The choir stair', 'relay', 'Carry the lamp beam to the door'),
     at(411, 109, 'Reliquary doors', 'collect', 'Take the loose brass plate', { item: 'plate' }),
     at(648, 57, 'Reliquary doors', 'deliver', 'Fit the plate to its empty hinge', {
       item: 'plate',

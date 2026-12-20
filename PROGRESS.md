@@ -4,6 +4,8 @@ Buka [AGENTS.md](AGENTS.md), [DECISIONS.md](DECISIONS.md) dan [GAME_DESIGN.md](G
 
 ## Jalur rilis (20 Desember 2026)
 
+- Bab VI: dua cermin di tangga paduan suara benar-benar membelokkan cahaya ke relung berbeda. Sejajarkan kedua cermin supaya sinar menunjukkan kait pintu, lalu buka pintunya. Arah cermin disimpan dan checkpoint sirkuit lama dimigrasikan. `npm run test:relay` memeriksa lintasan cahaya, tombol interaksi dan reload checkpoint di Chromium offline.
+
 - Bab XI: lorong gubernur sekarang punya tiga celah di bawah tenda kain, bergantian sisi jalan. Lampu menunjukkan batas yang sungguh menghalangi Kael; keluar dari jalur terang tidak membutuhkan damage, pertempuran, atau menunggu. Selesaikan ketiga lintasan untuk mencapai checkpoint perintah asli. Save layout 2 lama tetap masuk di lorong yang sama. `npm run test:awnings` memeriksa lintasan di Chromium offline; bukan pengukuran durasi manusia.
 
 - Bab X: di jalan Brask, kaitkan palang capstan dan berjalan searah jarum jam mengikuti pijakan kuningan. Putaran mengangkat kisi dengan roda bergerigi; berdiri diam, memotong lewat tengah, atau berjalan terbalik tidak mengangkatnya. Pemeriksaan mesin menguji ketiga kondisi tersebut. `npm run test:capstan` memakai keyboard di Chromium offline dan memuat ulang checkpoint setelahnya; layout 2 dan urutan cerita tetap. Ini bukan verifikasi durasi bermain manusia.

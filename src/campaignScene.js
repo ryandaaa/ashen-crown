@@ -1,3 +1,4 @@
+import { CHOIR_LAMP, CHOIR_LATCH, CHOIR_MIRRORS, DIAL_DESTINATIONS, relayBeams, relayDials } from './choirRelay.js'
 import { MARKET_AWNINGS, SHADOW_EDGE } from './marketAwnings.js'
 import { CAPSTAN_RADIUS, CAPSTAN_START, capstanPoint, capstanTarget } from './capstan.js'
 import { GRAIN_STOPS } from './grainSled.js'
@@ -332,6 +333,65 @@ function paintMarketAwning(c, imgs, row, cleared, width) {
   poly(c, [[x + 3, edge - 41], [x + 9, edge - 42], [x + 19, far - 44], [x + 12, far - 43]], '#874c4c')
 }
 
+function paintChoirRelay(c, imgs, relay, opened) {
+  const ray = relayBeams(relay)
+  const [west, east] = relayDials(relay)
+  const lit = ray.at(-1) === CHOIR_LATCH
+  const { x, y } = CHOIR_LATCH
+  c.fillStyle = '#282b37'
+  c.fillRect(x - 34, y - 84, 68, 82)
+  for (let i = 0; i < 4; i++) {
+    c.fillStyle = i % 2 ? '#454754' : '#3b3e4c'
+    c.fillRect(x - 34, y - 83 + 19 * i, 13, 17)
+    c.fillRect(x + 21, y - 83 + 19 * i, 13, 17)
+  }
+  poly(c, [[x-21,y-3],[x-21,y-63],[x-14,y-73],[x+15,y-73],[x+22,y-63],[x+22,y-3]],
+    opened ? '#181a26' : '#343541')
+  if (lit) {
+    c.fillStyle = opened ? '#a98558' : '#ecc685'
+    c.fillRect(x - 5, y - 42, 10, 11)
+    c.fillStyle = '#fff0c2'
+    c.fillRect(x - 2, y - 39, 4, 3)
+  }
+
+  prop(c, imgs, 'lamp', CHOIR_LAMP.x, CHOIR_LAMP.y, 0.56)
+  for (let i = 0; i < CHOIR_MIRRORS.length; i++) {
+    const point = CHOIR_MIRRORS[i], to = DIAL_DESTINATIONS[i][i ? east : west]
+    const source = i ? CHOIR_MIRRORS[0] : CHOIR_LAMP
+    const incoming = Math.atan2(source.y - point.y, source.x - point.x)
+    const outgoing = Math.atan2(to.y - point.y, to.x - point.x)
+    const facing = Math.atan2(Math.sin(incoming) + Math.sin(outgoing), Math.cos(incoming) + Math.cos(outgoing))
+    const tangent = facing + Math.PI / 2
+    const a = Math.cos(tangent) * 10, b = Math.sin(tangent) * 10
+    dot(c, point.x, point.y + 2, 16, 6, '#1d1e2b88')
+    c.fillStyle = '#705641'
+    c.fillRect(point.x - 5, point.y - 36, 10, 38)
+    c.fillStyle = '#a18b70'
+    c.fillRect(point.x - 3, point.y - 30, 4, 30)
+    poly(c, [[point.x-a,point.y-b-45],[point.x+a,point.y+b-45],
+      [point.x+a,point.y+b-27],[point.x-a,point.y-b-27]],
+      i === 0 || ray.length === 4 ? '#dbc48f' : '#898583')
+    dot(c, point.x, point.y-36, 4, 3, '#e0bb77')
+  }
+  c.save()
+  c.lineJoin = 'round'
+  c.lineCap = 'round'
+  c.beginPath()
+  for (const [i, point] of ray.entries()) {
+    if (i) c.lineTo(point.x, point.y - 36)
+    else c.moveTo(point.x, point.y - 36)
+  }
+  c.lineWidth = 13
+  c.strokeStyle = '#eebd5b24'
+  c.stroke()
+  c.lineWidth = 3
+  c.strokeStyle = '#efca81cc'
+  c.stroke()
+  c.restore()
+  const end = ray.at(-1)
+  dot(c, end.x, end.y-36, 7, 4, '#f6cf81a0')
+}
+
 let groundCache
 export function drawCampaignTerrain(c, game, bounds, imgs, time) {
   const { left, top, right, bottom } = bounds
@@ -408,6 +468,11 @@ export function drawCampaignTerrain(c, game, bounds, imgs, time) {
           paintMarketAwning(c, imgs, { ...row, y: pathY(game.data.path, row.x) }, past || i < game.awningIndex, game.width)
       }
     }
+  }
+  if (game.chapter === 6 && !game.memory && right > 15 && left < 340) {
+    const relayBeat = game.data.beats.findIndex((b) => b.kind === 'relay')
+    if (game.index >= relayBeat)
+      paintChoirRelay(c, imgs, game.index > relayBeat ? 5 : game.relay, game.index > relayBeat)
   }
   if (target) {
     if (game.data.style === 'ship' && game.index > 0 && game.index % 3 === 2) {

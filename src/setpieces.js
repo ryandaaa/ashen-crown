@@ -47,21 +47,6 @@ export const SETPIECES = {
     ),
     pin(66, 37, 'Set the lamp on the stair column', 'The cold stone throws back your light.'),
   ],
-  '6:4': [
-    pin(-58, 44, 'Open the choir stair’s bronze shutter', 'Only one aisle answers with light.'),
-    pin(
-      6,
-      -52,
-      'Turn the lamp away from the burial slots',
-      'The service door appears between the columns.',
-    ),
-    pin(
-      76,
-      38,
-      'Light the narrow hinge mark',
-      'The route is visible even with your sword lowered.',
-    ),
-  ],
   '6:12': [
     pin(-55, 50, 'Read the families’ drawer labels', 'There were royal names in these too.'),
     pin(2, -47, 'Return the worn company tags', 'The tags no longer lie on royal linen.'),

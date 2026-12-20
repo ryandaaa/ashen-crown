@@ -1,3 +1,4 @@
+import { CHOIR_LATCH, CHOIR_MIRRORS, relayTarget, relayTurn } from './choirRelay.js'
 import { MARKET_AWNINGS, awningTarget, crossAwning } from './marketAwnings.js'
 import { capstanTarget, tickCapstan } from './capstan.js'
 import { GRAIN_STOPS, makeGrainSled, grainPrompt, tickGrainSled, withinGrainStop } from './grainSled.js'
@@ -49,6 +50,11 @@ export function readCampaignSave(raw) {
   const markers = !memory && SETPIECES[key]
   const circuit =
     markers && Number.isInteger(raw.circuit) ? clamp(raw.circuit, 0, markers.length - 1) : 0
+  const relay = data.beats[beat]?.kind === 'relay'
+    ? Number.isInteger(raw.relay) && raw.relay >= 0 && raw.relay < 9
+      ? raw.relay
+      : raw.circuit === 2 ? 5 : raw.circuit === 1 ? 2 : 0
+    : 0
   const cargo =
     data.beats[beat]?.kind === 'haul' && Number.isInteger(raw.cargo)
       ? clamp(raw.cargo, 0, GRAIN_STOPS.length - 1)
@@ -60,6 +66,7 @@ export function readCampaignSave(raw) {
     ...(layout ? { layout } : {}),
     ...(circuit ? { circuit } : {}),
     ...(cargo ? { cargo } : {}),
+    ...(relay ? { relay } : {}),
   }
 }
 
@@ -126,6 +133,7 @@ export class CampaignGame extends Game {
     this.index = s.beat
     this.circuitIndex = s.circuit || 0
     this.cargo = s.cargo || 0
+    this.relay = s.relay || 0
     this.sled = null
     this.hazardCycle = -1
     this.mirrorDuel = null
@@ -198,6 +206,7 @@ export class CampaignGame extends Game {
     return { ...row, y: pathY(this.data.path, row.x) }
   }
   get target() {
+    if (this.beat?.kind === 'relay') return relayTarget(this.relay)
     if (this.awningRow) return awningTarget(this.awningRow)
     if (this.capstan) return capstanTarget(this.capstan)
     if (this.beat?.kind === 'haul') return this.grainStop(this.cargo)
@@ -214,6 +223,8 @@ export class CampaignGame extends Game {
     return this.beat?.boss ?? null
   }
   checkpoint() {
+    if (this.beat?.kind === 'relay' && this.relay)
+      return CHOIR_MIRRORS[this.target === CHOIR_LATCH ? 1 : 0]
     if (this.beat?.kind === 'haul' && this.cargo) return this.grainStop(this.cargo - 1)
     if (this.circuit && this.circuitIndex) {
       const previous = this.circuit[this.circuitIndex - 1],
@@ -233,11 +244,14 @@ export class CampaignGame extends Game {
       ...(this.data.layout ? { layout: this.data.layout } : {}),
       ...(this.circuitIndex ? { circuit: this.circuitIndex } : {}),
       ...(this.cargo ? { cargo: this.cargo } : {}),
+      ...(this.relay ? { relay: this.relay } : {}),
     }
   }
   prompt() {
     if (!this.beat || this.locked) return null
     if (this.sled) return grainPrompt(this.player, this.sled, this.target, this.cargo === GRAIN_STOPS.length - 1)
+    if (this.beat.kind === 'relay')
+      return distance(this.player, this.target) < 46 ? { name: this.target.name } : null
     if (this.capstan)
       return !this.capstan.engaged && distance(this.player, this.target) < 23
         ? { name: 'Take the capstan bar' }
@@ -263,6 +277,7 @@ export class CampaignGame extends Game {
     if (this.sled) return this.sled.hitched
       ? [GRAIN_STOPS[this.cargo].name, p]
       : ['Hitch the grain sled', this.sled]
+    if (this.beat.kind === 'relay') return [p.name, p]
     if (this.awningRow) return [this.awningRow.name, p]
     if (this.capstan)
       return [this.capstan.engaged ? 'Walk clockwise with the bar' : 'Take the capstan bar', p]
@@ -311,6 +326,7 @@ export class CampaignGame extends Game {
     }
     this.circuitIndex = 0
     this.cargo = 0
+    this.relay = 0
     this.resetAwnings()
     this.resetSled()
     this.resetCapstan()
@@ -338,6 +354,16 @@ export class CampaignGame extends Game {
     const events = []
     if (!this.prompt() || this.beat.kind === 'talk') return events
     const b = this.beat
+    if (b.kind === 'relay') {
+      if (this.target === CHOIR_LATCH) {
+        events.push({ type: 'notice', text: 'A door between the burial slots.' })
+        this.advance(events)
+      } else {
+        this.relay = relayTurn(this.relay)
+        events.push({ type: 'checkpoint' })
+      }
+      return events
+    }
     if (this.capstan) {
       this.capstan.engaged = true
       events.push({ type: 'notice', text: 'Follow the brass shoe around the wheel.' })

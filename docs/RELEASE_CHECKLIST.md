@@ -14,6 +14,7 @@ npm run test:backwash
 npm run test:grain
 npm run test:capstan
 npm run test:awnings
+npm run test:relay
 npm run test:varric
 npm run test:campaign
 npm run test:release
