@@ -1,3 +1,4 @@
+import { CAPSTAN_RADIUS, CAPSTAN_START, capstanPoint, capstanTarget } from './capstan.js'
 import { GRAIN_STOPS } from './grainSled.js'
 import { pathY } from './campaign.js'
 
@@ -248,6 +249,63 @@ function paintGround(c, game, bounds, imgs) {
     }
   }
 }
+function paintCapstan(c, wheel) {
+  const { x, y, turn, engaged, cleared } = wheel
+  const chainTop = y - 83
+  const chainX = x + 104
+  const lift = Math.round(Math.min(1, turn / TAU) * 28)
+  c.fillStyle = '#574b48'
+  c.fillRect(chainX - 16, chainTop, 5, 60)
+  c.fillRect(chainX + 20, chainTop, 5, 60)
+  c.fillRect(chainX - 16, chainTop, 41, 7)
+  for (let j = 0; j < 6; j++) {
+    c.fillStyle = j % 2 ? '#816d5b' : '#967e63'
+    c.fillRect(chainX - 9 + j * 5, chainTop + 8, 3, 46 - lift)
+  }
+  c.fillStyle = '#c2a77d'
+  c.fillRect(chainX - 9, chainTop + 51 - lift, 29, 3)
+  // The torn tailor's apron is tied to the bar, not drawn over the interface.
+  c.beginPath()
+  c.arc(x, y, CAPSTAN_RADIUS, 0, TAU)
+  c.strokeStyle = '#95887888'
+  c.setLineDash([4, 6])
+  c.lineWidth = 2
+  c.stroke()
+  c.setLineDash([])
+  for (let i = 0; i < 4; i++) {
+    const angle = CAPSTAN_START + (i * TAU) / 4
+    const notch = capstanPoint(wheel, angle)
+    const locked = engaged && turn + 0.09 >= ((i || 4) * TAU) / 4
+    c.fillStyle = '#29242b'
+    c.fillRect(notch.x - 5, notch.y - 4, 10, 8)
+    c.fillStyle = locked ? '#ffdc91' : '#ab9885'
+    c.fillRect(notch.x - 3, notch.y - 2, 6, 4)
+  }
+
+  dot(c, x, y + 1, 44, 22, '#2a252d')
+  for (let i = -3; i <= 3; i++) {
+    c.fillStyle = i % 2 === 0 ? '#65564c' : '#725d4c'
+    c.fillRect(x + i * 9 - 4, y - 12 + Math.abs(i) * 2, 8, 24 - Math.abs(i) * 4)
+  }
+  c.fillStyle = '#554940'
+  c.fillRect(x - 12, y - 37, 24, 37)
+  dot(c, x, y - 35, 14, 6, '#a48c69', '#40372d')
+  c.fillStyle = '#303039'
+  c.fillRect(x + 5, y - 34, 4, 28)
+
+  const grip = capstanPoint(wheel, CAPSTAN_START + turn)
+  poly(c, [[x - 3, y - 29], [grip.x - 4, grip.y - 15], [grip.x + 4, grip.y - 10], [x + 4, y - 23]], '#594336')
+  poly(c, [[x - 3, y - 31], [grip.x - 4, grip.y - 17], [grip.x + 4, grip.y - 13], [x + 4, y - 28]], '#ac8461')
+  c.fillStyle = '#b3786d'
+  c.fillRect(grip.x - 4, grip.y - 17, 8, 11)
+  c.fillStyle = '#cbb89a'
+  c.fillRect(grip.x - 3, grip.y - 12, 2, 4)
+  if (!cleared) {
+    const shoe = capstanTarget(wheel)
+    dot(c, shoe.x, shoe.y, 10, 5, '#eac47f30', '#eac47f')
+  }
+}
+
 let groundCache
 export function drawCampaignTerrain(c, game, bounds, imgs, time) {
   const { left, top, right, bottom } = bounds
@@ -308,6 +366,12 @@ export function drawCampaignTerrain(c, game, bounds, imgs, time) {
       }
       prop(c, imgs, 'lamp', lampX, lampY, 0.46)
     }
+  }
+  if (game.chapter === 10 && !game.memory) {
+    const wheelBeat = game.data.beats.findIndex((b) => b.kind === 'capstan')
+    const mark = game.data.beats[wheelBeat]
+    if (mark.x > left - 150 && mark.x < right + 120 && game.index >= wheelBeat)
+      paintCapstan(c, game.capstan ?? { ...mark, engaged: true, cleared: true, turn: TAU })
   }
   if (target) {
     if (game.data.style === 'ship' && game.index > 0 && game.index % 3 === 2) {

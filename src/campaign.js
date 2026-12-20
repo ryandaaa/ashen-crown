@@ -1,3 +1,4 @@
+import { capstanTarget, tickCapstan } from './capstan.js'
 import { GRAIN_STOPS, makeGrainSled, grainPrompt, tickGrainSled, withinGrainStop } from './grainSled.js'
 import { Game } from './engine.js'
 import {
@@ -150,6 +151,7 @@ export class CampaignGame extends Game {
     this.player.fy = 0
     Object.assign(this.player, this.checkpoint())
     this.resetSled()
+    this.resetCapstan()
   }
   get beat() {
     return this.data.beats[this.index]
@@ -179,7 +181,13 @@ export class CampaignGame extends Game {
       : pointAt(this.data.path, this.data.path[this.index - 1][0] + 47)
     this.sled = makeGrainSled(start.x, start.y)
   }
+  resetCapstan() {
+    this.capstan = this.beat?.kind === 'capstan'
+      ? { ...pointAt(this.data.path, this.data.path[this.index][0]), engaged: false, turn: 0, previous: null }
+      : null
+  }
   get target() {
+    if (this.capstan) return capstanTarget(this.capstan)
     if (this.beat?.kind === 'haul') return this.grainStop(this.cargo)
     const p = this.data.path[this.index]
     if (!p) return null
@@ -218,6 +226,10 @@ export class CampaignGame extends Game {
   prompt() {
     if (!this.beat || this.locked) return null
     if (this.sled) return grainPrompt(this.player, this.sled, this.target, this.cargo === GRAIN_STOPS.length - 1)
+    if (this.capstan)
+      return !this.capstan.engaged && distance(this.player, this.target) < 23
+        ? { name: 'Take the capstan bar' }
+        : null
     if (distance(this.player, this.target) > 74) return null
     if (this.circuit) return { name: this.circuit[this.circuitIndex].name }
     if (['use', 'talk', 'collect', 'deliver'].includes(this.beat.kind))
@@ -239,6 +251,8 @@ export class CampaignGame extends Game {
     if (this.sled) return this.sled.hitched
       ? [GRAIN_STOPS[this.cargo].name, p]
       : ['Hitch the grain sled', this.sled]
+    if (this.capstan)
+      return [this.capstan.engaged ? 'Walk clockwise with the bar' : 'Take the capstan bar', p]
     if (this.circuit) return [this.circuit[this.circuitIndex].name, p]
     if (b.kind === 'conductor' && this.conductor?.charged) return ['Clear the mast deck', p]
     if (b.kind === 'hold' && this.squadStarted)
@@ -257,6 +271,7 @@ export class CampaignGame extends Game {
     this.conductor = null
     if (this.tide) this.tide.metals = []
     this.resetSled()
+    this.resetCapstan()
     Object.assign(events.at(-1), this.checkpoint())
   }
   advance(events) {
@@ -283,6 +298,7 @@ export class CampaignGame extends Game {
     this.circuitIndex = 0
     this.cargo = 0
     this.resetSled()
+    this.resetCapstan()
     this.held = 0
     this.squadStarted = false
     this.locked = false
@@ -307,6 +323,11 @@ export class CampaignGame extends Game {
     const events = []
     if (!this.prompt() || this.beat.kind === 'talk') return events
     const b = this.beat
+    if (this.capstan) {
+      this.capstan.engaged = true
+      events.push({ type: 'notice', text: 'Follow the brass shoe around the wheel.' })
+      return events
+    }
     if (this.sled) {
       if (!this.sled.hitched) {
         this.sled.hitched = true
@@ -403,6 +424,11 @@ export class CampaignGame extends Game {
         this.cargo++
         events.push({ type: 'checkpoint' })
       }
+    }
+    if (this.capstan?.engaged && tickCapstan(this.capstan, this.player)) {
+      events.push({ type: 'notice', text: 'The chain clears the passage. Brask is beyond it.' })
+      this.advance(events)
+      return events
     }
     if (this.chapter === 12 && !this.memory && b.boss) stepWestGateDuel(this, h, events)
     if (events.some((e) => ['thunder', 'bolt', 'storm'].includes(e.type))) this.flare = 0.82

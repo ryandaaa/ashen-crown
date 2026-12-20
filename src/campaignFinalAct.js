@@ -1,5 +1,12 @@
 // The last three chapters close the old names, not a new branch of the story.
-const n = (x, y, zone, kind, name, extra = {}) => ({ x, y, zone, kind, name, ...extra })
+const n = (x, y, zone, kind, name, extra = {}) => ({
+  x,
+  y,
+  zone,
+  kind,
+  name,
+  ...extra,
+})
 const say = (speaker, ...str) => ({ lines: str.map((line) => [speaker, line]) })
 const make = (title, place, sky, style, beats, legacy, extra = {}) => ({
   title,
@@ -19,26 +26,68 @@ export const MENDER_CAMPAIGN = make(
   'ash',
   [
     n(-815, 142, 'The tailor’s houses', 'use', 'Open the tailor’s empty shop'),
-    n(-556, 93, 'The tailor’s houses', 'collect', 'Pocket the lining offcut', { item: 'cloth' }),
-    n(-309, -66, 'The servant alley', 'clash', 'Take the alley to the gate house', {
-      squad: ['guard', 'net', 'hook'],
+    n(-556, 93, 'The tailor’s houses', 'collect', 'Pocket the lining offcut', {
+      item: 'cloth',
     }),
+    n(
+      -309,
+      -66,
+      'The servant alley',
+      'clash',
+      'Take the alley to the gate house',
+      {
+        squad: ['guard', 'net', 'hook'],
+      },
+    ),
     n(-65, -112, 'The servant alley', 'hold', 'Secure the winch passage', {
       seconds: 7,
       squad: ['tar', 'guard', 'rod'],
     }),
-    n(182, -1, 'The shutter row', 'reach', 'Follow the stitch marks on the shutters'),
-    n(417, 96, 'The shutter row', 'use', 'Clear the ash from the tailor’s ledger'),
-    n(684, 113, 'Cistern yard', 'collect', 'Take the brass grate key', { item: 'grate-key' }),
+    n(
+      182,
+      -1,
+      'The shutter row',
+      'reach',
+      'Follow the stitch marks on the shutters',
+    ),
+    n(
+      417,
+      96,
+      'The shutter row',
+      'use',
+      'Clear the ash from the tailor’s ledger',
+    ),
+    n(684, 113, 'Cistern yard', 'collect', 'Take the brass grate key', {
+      item: 'grate-key',
+    }),
     n(904, -17, 'Cistern yard', 'deliver', 'Open the cistern’s return grate', {
       item: 'grate-key',
       text: 'Clean air comes up from the market stairs.',
     }),
-    n(1129, -111, 'Cistern yard', 'clash', 'Clear the return toward the winch house', {
-      squad: ['guard', 'hook', 'tar'],
-    }),
-    n(1399, -71, 'Brask’s watch', 'reach', 'Take the old ledge around the watch house'),
-    n(1647, 69, 'Brask’s watch', 'use', 'Unjam the wheel with the empty capstan'),
+    n(
+      1129,
+      -111,
+      'Cistern yard',
+      'clash',
+      'Clear the return toward the winch house',
+      {
+        squad: ['guard', 'hook', 'tar'],
+      },
+    ),
+    n(
+      1399,
+      -71,
+      'Brask’s watch',
+      'reach',
+      'Take the old ledge around the watch house',
+    ),
+    n(
+      1647,
+      69,
+      'Brask’s watch',
+      'capstan',
+      'Free the passage with the capstan',
+    ),
     n(
       1927,
       136,
@@ -70,18 +119,45 @@ export const MARKET_CAMPAIGN = make(
     n(-612, 34, 'Cloth market', 'use', 'Lift the stall curtain'),
     n(-357, 82, 'Oil stalls', 'sneak', 'Cross between the oil lamps'),
     n(-133, -40, 'Oil stalls', 'use', 'Carry the covered oil lamp'),
-    n(95, -120, 'Flower court', 'sneak', 'Wait for the lamplighter at the flower court'),
-    n(329, -52, 'Flower court', 'collect', 'Take the coin for the water seller', {
-      item: 'market-coin',
-    }),
+    n(
+      95,
+      -120,
+      'Flower court',
+      'sneak',
+      'Wait for the lamplighter at the flower court',
+    ),
+    n(
+      329,
+      -52,
+      'Flower court',
+      'collect',
+      'Take the coin for the water seller',
+      {
+        item: 'market-coin',
+      },
+    ),
     n(570, 75, 'Water court', 'deliver', 'Pay for a cup at the far screen', {
       item: 'market-coin',
       text: 'The seller sets out the cup without turning around.',
     }),
     n(812, 116, 'Water court', 'sneak', 'Cross beneath the awnings'),
-    n(1037, 25, 'Governor’s passage', 'use', 'Move the latch from the chain to the post'),
-    n(1261, -102, 'Governor’s passage', 'sneak', 'Cross the lit passage without your sword'),
-    n(1506, -119, 'Governor’s passage', 'collect', 'Take the original order', { item: 'seal' }),
+    n(
+      1037,
+      25,
+      'Governor’s passage',
+      'use',
+      'Move the latch from the chain to the post',
+    ),
+    n(
+      1261,
+      -102,
+      'Governor’s passage',
+      'sneak',
+      'Cross the lit passage without your sword',
+    ),
+    n(1506, -119, 'Governor’s passage', 'collect', 'Take the original order', {
+      item: 'seal',
+    }),
     n(1760, 20, 'The upper stair', 'sneak', 'Reach the governor’s back stair'),
     n(
       1995,
@@ -95,7 +171,13 @@ export const MARKET_CAMPAIGN = make(
         'See the chip in the seal? No copied order has it. Carry that one with you.',
       ),
     ),
-    n(2226, 29, 'The upper stair', 'reach', 'Reach the inside of the west gate'),
+    n(
+      2226,
+      29,
+      'The upper stair',
+      'reach',
+      'Reach the inside of the west gate',
+    ),
   ],
   [0, 1, 2, 3, 11, 12, 13, 14],
   { unarmed: true },
@@ -112,15 +194,34 @@ export const WEST_GATE_CAMPAIGN = make(
       seconds: 10,
       squad: ['tar', 'rod', 'guard', 'hook'],
     }),
-    n(-347, -22, 'Guard passage', 'reach', 'Open the covered route across the guard passage'),
+    n(
+      -347,
+      -22,
+      'Guard passage',
+      'reach',
+      'Open the covered route across the guard passage',
+    ),
     n(-103, -119, 'Guard passage', 'use', 'Raise the inside portcullis'),
     n(151, -50, 'Guard passage', 'clash', 'Keep the broken portcullis clear', {
       squad: ['guard', 'tar', 'rod'],
     }),
-    n(408, 70, 'Old parade steps', 'collect', 'Lift Aled’s sword from the rack', {
-      item: 'aled-sword',
-    }),
-    n(655, 119, 'Old parade steps', 'reach', 'Descend into the old muster yard'),
+    n(
+      408,
+      70,
+      'Old parade steps',
+      'collect',
+      'Lift Aled’s sword from the rack',
+      {
+        item: 'aled-sword',
+      },
+    ),
+    n(
+      655,
+      119,
+      'Old parade steps',
+      'reach',
+      'Descend into the old muster yard',
+    ),
     n(890, 33, 'Muster yard', 'clash', 'Reach the man in your coat', {
       squad: ['guard', 'tar', 'net'],
       boss: 'Aled Fenn',
@@ -141,13 +242,31 @@ export const WEST_GATE_CAMPAIGN = make(
       item: 'aled-sword',
       text: 'The blade that never went home lies beside him.',
     }),
-    n(1637, 32, 'The chapel landing', 'reach', 'Go past the empty chapel landing'),
-    n(1865, 118, 'The royal stair', 'use', 'Release the stair latch from inside'),
+    n(
+      1637,
+      32,
+      'The chapel landing',
+      'reach',
+      'Go past the empty chapel landing',
+    ),
+    n(
+      1865,
+      118,
+      'The royal stair',
+      'use',
+      'Release the stair latch from inside',
+    ),
     n(2116, 105, 'The royal stair', 'reach', 'Climb to the king’s door'),
     n(2380, -21, 'The king’s door', 'talk', 'Knock three times', {
       lines: [
-        ['King Edrean', 'I heard you this time. Put the order down where I can see it.'],
-        ['Kael', 'I left the gate open. They’ll come up the steps to read it themselves.'],
+        [
+          'King Edrean',
+          'I heard you this time. Put the order down where I can see it.',
+        ],
+        [
+          'Kael',
+          'I left the gate open. They’ll come up the steps to read it themselves.',
+        ],
       ],
       final: true,
     }),

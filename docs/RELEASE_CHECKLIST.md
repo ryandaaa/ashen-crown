@@ -12,6 +12,7 @@ npm run test:browser
 npm run test:ward
 npm run test:backwash
 npm run test:grain
+npm run test:capstan
 npm run test:varric
 npm run test:campaign
 npm run test:release

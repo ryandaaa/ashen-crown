@@ -10,7 +10,7 @@ The west-gate bible governs revelation order. These implementation beats elabora
 | VII · The Counting House | Read the ledger above ground, move down through damaged vaults, stop the guards from reclaiming the ledger, meet Corvin. | Royal gold is buying the army that will retake the city; Corvin recruited Mira. |
 | VIII · Crimson Fields | Hold the left of the line, reach Hadda's standard, let the storm break before crossing the contested field. | Hadda recognizes the real Kael; the king's other commander has used his name but does not unhelm. |
 | IX · The Hollow Kingdom | Cross the winter pass, tow the grain sled past two windbreaks and unload it at the dock, then recover the broken treaty under attack and bring it to Mathis. | Northern hunger and the broken promise predated the occupation. |
-| X · The Mender's Street | Search the empty shop, follow the alley through to the gate house, secure the winch passage, speak to Brask. | Odile carried Kael away. Someone took Kael's good coat from the tailor. |
+| X · The Mender's Street | Search the empty shop, follow the alley through to the gate house, secure the winch passage, walk the old capstan around its ratchet to raise the grille, speak to Brask. | Odile carried Kael away. Someone took Kael's good coat from the tailor. |
 | XI · Under Northern Banners | Approach unarmed, slip through the lamplit market, take the original order and reach Lucan. | Aled is the man in the coat. The old seal is proof of the king's order. |
 | XII · The West Gate | Remember the unanswered chapel door, hold the gate from inside, face Aled, take the steps to the king's door and knock. | Aled's grievance has its place; Kael chooses the people rather than wearing the oath as an excuse. The king is finally seen. |
 
