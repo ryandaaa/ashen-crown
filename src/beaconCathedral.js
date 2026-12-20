@@ -23,7 +23,7 @@ export const BEACON_CAMPAIGN = define(
       squad: ['guard', 'hook', 'guard'],
     }),
     at(-282, -111, 'Charcoal shelter', 'collect', 'Take the banked coals', { item: 'coals' }),
-    at(-19, 21, 'Charcoal shelter', 'deliver', 'Light the lower beacon', {
+    at(-19, 21, 'Charcoal shelter', 'ember', 'Light the lower beacon', {
       item: 'coals',
       text: 'The riders turn toward the smoke.',
     }),

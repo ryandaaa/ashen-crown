@@ -5,7 +5,7 @@ The west-gate bible governs revelation order. These implementation beats elabora
 | Chapter | Playable arc | Reveal and handoff |
 | --- | --- | --- |
 | IV · The One Ship | Board on the lee side, secure a line, fight across the deck in full storm, cut the blockade, release Danek. | The city did not burn. Danek had been deliberately sailing slowly; the ship carried the treasury. |
-| V · The Beacon Line | Relight the lower signal, cross the exposed saddle, inspect the wrong beacon's chalk, then reach Sabin. | Mira's mark ties her to the crown, as a rider spreads the new story that Kael is alive and at the king's side. |
+| V · The Beacon Line | Cross the exposed saddle, shelter live coals from the crosswind to relight the lower signal, inspect the wrong beacon's chalk, then reach Sabin. | Mira's mark ties her to the crown, as a rider spreads the new story that Kael is alive and at the king's side. |
 | VI · Cathedral of Silence | Find the steps by flashes of light, defend the way into the ossuary, reflect the lamp through two choir mirrors to find the latch, inspect the dated order, leave with Isidor's testimony. | The bodies were commissioned months before the gate opened. Isidor communicates in writing. |
 | VII · The Counting House | Read the ledger above ground, move down through damaged vaults, stop the guards from reclaiming the ledger, meet Corvin. | Royal gold is buying the army that will retake the city; Corvin recruited Mira. |
 | VIII · Crimson Fields | Hold the left of the line, reach Hadda's standard, let the storm break before crossing the contested field. | Hadda recognizes the real Kael; the king's other commander has used his name but does not unhelm. |

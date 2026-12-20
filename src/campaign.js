@@ -1,3 +1,4 @@
+import { LOWER_BEACON, emberPrompt, emberTarget, heatAfterCrossing } from './beaconEmber.js'
 import { WEST_WINCH, WEST_BRACED, bracePrompt, nearestBrace, readBraceMask } from './gateBraces.js'
 import { CHOIR_LATCH, CHOIR_MIRRORS, relayTarget, relayTurn } from './choirRelay.js'
 import { MARKET_AWNINGS, awningTarget, crossAwning } from './marketAwnings.js'
@@ -138,6 +139,7 @@ export class CampaignGame extends Game {
     this.cargo = s.cargo || 0
     this.relay = s.relay || 0
     this.braces = s.braces || 0
+    this.heat = 1
     this.sled = null
     this.hazardCycle = -1
     this.mirrorDuel = null
@@ -158,7 +160,7 @@ export class CampaignGame extends Game {
     this.items = new Set()
     for (const beat of data.beats.slice(0, s.beat)) {
       if (beat.kind === 'collect') this.items.add(beat.item)
-      if (beat.kind === 'deliver') this.items.delete(beat.item)
+      if (beat.kind === 'deliver' || beat.kind === 'ember') this.items.delete(beat.item)
     }
     this.player.fx = 1
     this.player.fy = 0
@@ -210,6 +212,7 @@ export class CampaignGame extends Game {
     return { ...row, y: pathY(this.data.path, row.x) }
   }
   get target() {
+    if (this.beat?.kind === 'ember') return emberTarget(this.heat)
     if (this.beat?.kind === 'brace-gate')
       return nearestBrace(this.player, this.braces) ?? WEST_WINCH
     if (this.beat?.kind === 'relay') return relayTarget(this.relay)
@@ -257,6 +260,7 @@ export class CampaignGame extends Game {
   prompt() {
     if (!this.beat || this.locked) return null
     if (this.sled) return grainPrompt(this.player, this.sled, this.target, this.cargo === GRAIN_STOPS.length - 1)
+    if (this.beat.kind === 'ember') return emberPrompt(this.heat, this.player)
     if (this.beat.kind === 'brace-gate')
       return this.squadStarted ? bracePrompt(this.player, this.braces) : null
     if (this.beat.kind === 'relay')
@@ -286,6 +290,7 @@ export class CampaignGame extends Game {
     if (this.sled) return this.sled.hitched
       ? [GRAIN_STOPS[this.cargo].name, p]
       : ['Hitch the grain sled', this.sled]
+    if (b.kind === 'ember') return [p.name, p]
     if (b.kind === 'brace-gate') return [p.name ?? 'Clear the inner winch', p]
     if (this.beat.kind === 'relay') return [p.name, p]
     if (this.awningRow) return [this.awningRow.name, p]
@@ -308,6 +313,7 @@ export class CampaignGame extends Game {
     this.escort = null
     this.conductor = null
     if (this.tide) this.tide.metals = []
+    this.heat = 1
     this.resetAwnings()
     this.resetSled()
     this.resetCapstan()
@@ -338,6 +344,7 @@ export class CampaignGame extends Game {
     this.cargo = 0
     this.relay = 0
     this.braces = 0
+    this.heat = 1
     this.resetAwnings()
     this.resetSled()
     this.resetCapstan()
@@ -365,6 +372,17 @@ export class CampaignGame extends Game {
     const events = []
     if (!this.prompt() || this.beat.kind === 'talk') return events
     const b = this.beat
+    if (b.kind === 'ember') {
+      if (this.target === LOWER_BEACON) {
+        this.items.delete('coals')
+        events.push({ type: 'notice', text: b.text })
+        this.advance(events)
+      } else {
+        this.heat = 1
+        events.push({ type: 'notice', text: 'Cup the coals with Guard, or carry them along the lee wall.' })
+      }
+      return events
+    }
     if (b.kind === 'brace-gate') {
       const brace = bracePrompt(this.player, this.braces)
       this.braces |= brace.id
@@ -501,6 +519,15 @@ export class CampaignGame extends Game {
         this.awningNotice = this.elapsed + 1.8
         events.push({ type: 'notice', text: 'Stay out of the light. Follow the cloth shadow.' })
       }
+      return events
+    }
+    if (b.kind === 'ember') {
+      const oldHeat = this.heat
+      this.heat = heatAfterCrossing(oldHeat, this.player, pathY(this.data.path, this.player.x), h)
+      if (oldHeat === 1 && this.heat < 1)
+        events.push({ type: 'notice', text: 'Cup the coals with Guard, or carry them along the lee wall.' })
+      if (oldHeat > 0 && this.heat === 0)
+        events.push({ type: 'notice', text: 'The coals went dark. The lee brazier still burns.' })
       return events
     }
     if (this.chapter === 12 && !this.memory && b.boss) stepWestGateDuel(this, h, events)

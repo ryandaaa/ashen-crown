@@ -1,3 +1,4 @@
+import { WIND_REACH, LEE_BRAZIER, LOWER_BEACON } from './beaconEmber.js'
 import { WEST_WINCH, WEST_BRACED, WEST_BRACES } from './gateBraces.js'
 import { CHOIR_LAMP, CHOIR_LATCH, CHOIR_MIRRORS, DIAL_DESTINATIONS, relayBeams, relayDials } from './choirRelay.js'
 import { MARKET_AWNINGS, SHADOW_EDGE } from './marketAwnings.js'
@@ -237,7 +238,8 @@ function paintGround(c, game, bounds, imgs) {
     // Keep the inner winch readable: the usual tower roof covers both the gate and the feet of its defenders.
     const innerWinch = game.data.style === 'gate' && !game.memory && i === 1
     const large = innerWinch ? 'barrel' : ship && i === 0 ? 'ironhold_boat' : ship ? props[i % 3] : props[i % props.length]
-    const minor = ship ? props[(i + 1) % 2] : props[(i + 2) % props.length]
+    const leeWall = game.data.style === 'beacon' && !game.memory && i === 2
+    const minor = leeWall ? 'rock' : ship ? props[(i + 1) % 2] : props[(i + 2) % props.length]
     const scale = large === 'ironhold_boat' ? 0.5 : 0.55 + seed(i, i, salt) * 0.22
     dot(c, x + 19, fy, 43, 10, '#12131b62')
     prop(c, imgs, large, x - 13, fy, scale)
@@ -434,6 +436,29 @@ function paintGateBraces(c, imgs, mask) {
   c.fillRect(x - 18, y - 4 - rise, 37, 3)
 }
 
+function paintEmberPass(c, game, imgs, time) {
+  const { start, end } = WIND_REACH
+  const yAt = (x) => pathY(game.data.path, x)
+  for (let x = start; x < end; x += 18) {
+    const y = yAt(x) + 79
+    c.fillStyle = '#736d55'
+    c.fillRect(x, y - 13, 17, 11)
+    c.fillStyle = '#a49a78'
+    c.fillRect(x + 2, y - 13, 14, 3)
+    c.fillStyle = '#4d4a3e'
+    c.fillRect(x + 1, y - 3, 16, 4)
+  }
+  for (let i = 0; i < 8; i++) {
+    const x = end - ((i * 43 + time * 240) % (end - start))
+    const y = yAt(x) - 36 + (i * 22) % 79
+    c.fillStyle = '#dcc6a247'
+    c.fillRect(x, y, 13 + (i % 3) * 7, 1)
+  }
+  prop(c, imgs, 'brazier', LEE_BRAZIER.x, LEE_BRAZIER.y, 0.54)
+  prop(c, imgs, game.beat?.kind === 'ember' ? 'beacon' : 'litbeacon', LOWER_BEACON.x + 15, LOWER_BEACON.y - 18, 0.63)
+  dot(c, LEE_BRAZIER.x, LEE_BRAZIER.y - 24, 6, 3, '#eda85f')
+}
+
 let groundCache
 export function drawCampaignTerrain(c, game, bounds, imgs, time) {
   const { left, top, right, bottom } = bounds
@@ -518,6 +543,8 @@ export function drawCampaignTerrain(c, game, bounds, imgs, time) {
   }
   if (game.chapter === 12 && !game.memory && right > -730 && left < -450 && game.index > 0)
     paintGateBraces(c, imgs, game.beat?.kind === 'brace-gate' ? game.braces : WEST_BRACED)
+  if (game.chapter === 5 && !game.memory && game.index >= 3 && left < 30 && right > -280)
+    paintEmberPass(c, game, imgs, time)
   if (target) {
     if (game.data.style === 'ship' && game.index > 0 && game.index % 3 === 2) {
       poly(

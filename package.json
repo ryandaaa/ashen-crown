@@ -8,6 +8,7 @@
     "build": "vite build && node scripts/standalone.mjs",
     "test:browser": "node scripts/check-browser.mjs",
     "test:gate-braces": "node scripts/check-gate-braces.mjs",
+    "test:embers": "node scripts/check-embers.mjs",
     "test:relay": "node scripts/check-relay.mjs",
     "test:awnings": "node scripts/check-awnings.mjs",
     "test:capstan": "node scripts/check-capstan.mjs",

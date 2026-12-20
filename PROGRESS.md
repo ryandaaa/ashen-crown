@@ -4,6 +4,8 @@ Buka [AGENTS.md](AGENTS.md), [DECISIONS.md](DECISIONS.md) dan [GAME_DESIGN.md](G
 
 ## Jalur rilis (20 Desember 2026)
 
+- Bab V: bara yang dibawa dari pondok bisa padam di pelana terbuka. Guard melindunginya; jalur di balik tembok lebih panjang tapi terlindung. Kalau padam, nyalakan lagi di tungku di tengah rute tanpa mengulang encounter. Penyalaan suar dan dialog Sabin tidak dipindah. `npm run test:embers` menguji mekanik dan checkpoint di Chromium offline.
+
 - Bab XII: penahanan Gerbang Barat tidak lagi ditentukan timer. Pasang dua penyangga untuk menahan gerbang tetap terbuka sambil menangani penjaga. Penyangga bisa dipasang dalam urutan mana saja, kondisi tiap penyangga tersimpan, dan setelah keduanya terkunci batu berhenti berjatuhan. Duel Aled dan ketukan di pintu raja tidak berubah. `npm run test:gate-braces` memeriksa penyangga dan reload di Chromium offline.
 
 - Bab VI: dua cermin di tangga paduan suara benar-benar membelokkan cahaya ke relung berbeda. Sejajarkan kedua cermin supaya sinar menunjukkan kait pintu, lalu buka pintunya. Arah cermin disimpan dan checkpoint sirkuit lama dimigrasikan. `npm run test:relay` memeriksa lintasan cahaya, tombol interaksi dan reload checkpoint di Chromium offline.

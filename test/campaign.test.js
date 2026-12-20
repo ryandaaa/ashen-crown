@@ -91,6 +91,9 @@ test('each objective advances to a restorable checkpoint; starting before a trig
         assert.equal(game.index, i)
         game.enemies.length = 0
         game.step(1 / 60)
+      } else if (beat.kind === 'ember') {
+        assert.equal(game.prompt().name, 'Light the lower beacon')
+        assert.ok(game.act().some((e) => e.type === 'checkpoint'))
       } else if (game.circuit) {
         const circuit = game.circuit
         for (let j = 0; j < circuit.length; j++) {

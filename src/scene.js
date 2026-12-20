@@ -1080,6 +1080,14 @@ export function makeScene(canvas) {
         }
         actor(a, a === p || mirrored)
         if (mirrored) c.restore()
+        if (a === p && game.beat?.kind === 'ember') {
+          const x = p.x + 11, y = p.y - 19
+          oval(x, y + 4, 9, 4, '#22202a')
+          box(x - 7, y, 14, 4, '#806949')
+          box(x - 6, y - 2, 12, 2, '#b49a74')
+          box(x - 5, y - 2, Math.ceil(10 * game.heat), 2, '#ffc47c')
+          if (game.heat > 0 && !p.guard) box(x + 1, y - 5, 2, 2, '#e4a15e')
+        }
       }
       for (const rod of game.rods) {
         if (rod.dead) continue
