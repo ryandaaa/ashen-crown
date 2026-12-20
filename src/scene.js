@@ -1,4 +1,4 @@
-import { drawCampaignTerrain, drawCampaignWalker } from './campaignScene.js'
+import { drawCampaignTerrain, drawCampaignWalker, drawCampaignSpeaker } from './campaignScene.js'
 import { drawPortal } from './portal.js'
 import { drawPassage } from './travel.js'
 import { makeGuide } from './guidance.js'
@@ -47,7 +47,7 @@ const imgs = {},
   shade = {}
 const warm = '#ff913b',
   blue = '#4bbaff'
-export const spriteURL = (name) => globalThis.ashenSprites?.[name] ?? '/art/' + name + '.png'
+export const spriteURL = (name) => globalThis.ashenSprites?.[name] ?? (import.meta.env?.BASE_URL ?? '/') + 'art/' + name + '.png'
 // Narrative art from art/narrative.md. Each entry is optional. Until a PNG exists, the
 // logical name falls back to an existing sprite, or is skipped.
 const narrativeSprites = {
@@ -991,8 +991,13 @@ export function makeScene(canvas) {
       c.imageSmoothingEnabled = false
       activeLights = []
       drawCampaignTerrain(c, game, { left, top, right, bottom }, imgs, reduce ? 0 : t)
-      for (const a of [p, ...game.enemies].sort((a, b) => a.y - b.y)) {
+      const crew = game.escort ? [game.escort] : []
+      for (const a of [p, ...game.enemies, ...crew].sort((a, b) => a.y - b.y)) {
         oval(a.x, a.y, 22, 8, '#16152480')
+        if (a===game.escort) {
+          drawCampaignWalker(c,{player:a,data:{role:a.role||'Danek'}},imgs,reduce?0:t)
+          continue
+        }
         if (a === p && game.data.unarmed && drawCampaignWalker(c, game, imgs, reduce ? 0 : t))
           continue
         const mirrored = a.campaignBoss && game.chapter === 12
@@ -1343,6 +1348,7 @@ export function makeScene(canvas) {
     return { left, top }
   }
   function portrait(canvas, name) {
+    if (drawCampaignSpeaker(canvas,name)) return true
     if (!imgs[name]) return false
     canvas.width = canvas.height = 48
     const ctx = canvas.getContext('2d')

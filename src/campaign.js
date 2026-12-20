@@ -7,6 +7,10 @@ import {
   createTarshield,
 } from './harbor.js'
 import { CAMPAIGN, INTERLUDES, ROMAN } from './campaignData.js'
+import { LEGACY_SHIP_BEATS } from './chapterFour.js'
+import { Tide } from './tide.js'
+import { stepWestGateDuel } from './westGateDuel.js'
+import { MOVE_STYLES, SETPIECES, circuitKey } from './setpieces.js'
 
 const SPECIAL = {
   hook: createHookman,
@@ -14,6 +18,7 @@ const SPECIAL = {
   rod: createRodbearer,
   tar: createTarshield,
 }
+const protectedShipZone = (b) => ['Bilge passage', 'Chart room'].includes(b?.zone)
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x))
 const distance = (a, b) => Math.hypot(a.x - b.x, (a.y - b.y) * 1.4)
 const validMemory = (id) =>
@@ -30,8 +35,24 @@ export function readCampaignSave(raw) {
   )
     return null
   const data = memory ? INTERLUDES[memory] : CAMPAIGN[raw.chapter]
-  if (!Number.isInteger(raw.beat) || raw.beat < 0 || raw.beat > data.beats.length) return null
-  return { chapter: raw.chapter, memory, beat: raw.beat }
+  const layout = data.layout
+  if (raw.layout !== undefined && raw.layout !== layout) return null
+  const beat =
+    layout === 2 && raw.layout === undefined
+      ? (data.legacy || LEGACY_SHIP_BEATS)[raw.beat]
+      : raw.beat
+  if (!Number.isInteger(beat) || beat < 0 || beat > data.beats.length) return null
+  const key = circuitKey(raw.chapter, beat)
+  const markers = !memory && SETPIECES[key]
+  const circuit =
+    markers && Number.isInteger(raw.circuit) ? clamp(raw.circuit, 0, markers.length - 1) : 0
+  return {
+    chapter: raw.chapter,
+    memory,
+    beat,
+    ...(layout ? { layout } : {}),
+    ...(circuit ? { circuit } : {}),
+  }
 }
 
 export function nextCampaignSegment(s) {
@@ -79,8 +100,14 @@ export class CampaignGame extends Game {
       (x, y) => x < minX || x > maxX || Math.abs(y - pathY(data.path, x)) > wide,
       () => false,
       {
-        sky: data.stormBeat !== undefined && s.beat > data.stormBeat ? 'storm' : data.sky,
+        sky:
+          data.style === 'ship' && protectedShipZone(data.beats[s.beat])
+            ? 'indoors'
+            : data.stormBeat !== undefined && s.beat > data.stormBeat
+              ? 'storm'
+              : data.sky,
         lightningDisabled: data.unarmed,
+        tide: data.style === 'ship' && !data.memory ? new Tide() : null,
       },
     )
     this.campaign = true
@@ -89,6 +116,12 @@ export class CampaignGame extends Game {
     this.chapter = s.chapter
     this.memory = s.memory
     this.index = s.beat
+    this.circuitIndex = s.circuit || 0
+    this.hazardCycle = -1
+    this.mirrorDuel = null
+    this.mirrorSweep = null
+    this.conductor = null
+    this.escort = null
     this.elapsed = 0
     this.held = 0
     this.squadStarted = false
@@ -120,23 +153,45 @@ export class CampaignGame extends Game {
       ? this.data.title
       : 'Chapter ' + ROMAN[this.chapter] + ' · ' + this.data.title
   }
+  get circuit() {
+    return this.memory ? null : (SETPIECES[circuitKey(this.chapter, this.index)] ?? null)
+  }
   get target() {
     const p = this.data.path[this.index]
-    return p ? { x: p[0], y: p[1] } : null
+    if (!p) return null
+    const mark = this.circuit?.[this.circuitIndex]
+    const x = p[0] + (mark?.x || 0)
+    return { x, y: pathY(this.data.path, x) + (mark?.y || 0) }
+  }
+  get location() {
+    return this.beat?.zone || this.data.place
   }
   get bossName() {
     return this.beat?.boss ?? null
   }
   checkpoint() {
+    if (this.circuit && this.circuitIndex) {
+      const previous = this.circuit[this.circuitIndex - 1],
+        p = this.data.path[this.index]
+      const x = p[0] + previous.x
+      return { x, y: pathY(this.data.path, x) + previous.y }
+    }
     const p = this.data.path[this.index - 1],
       q = this.data.path[0]
     return p ? pointAt(this.data.path, p[0] + 13) : { x: q[0] - 128, y: q[1] }
   }
   checkpointState() {
-    return { chapter: this.chapter, memory: this.memory, beat: this.index }
+    return {
+      chapter: this.chapter,
+      memory: this.memory,
+      beat: this.index,
+      ...(this.data.layout ? { layout: this.data.layout } : {}),
+      ...(this.circuitIndex ? { circuit: this.circuitIndex } : {}),
+    }
   }
   prompt() {
     if (!this.beat || this.locked || distance(this.player, this.target) > 74) return null
+    if (this.circuit) return { name: this.circuit[this.circuitIndex].name }
     if (['use', 'talk', 'collect', 'deliver'].includes(this.beat.kind))
       return { name: this.beat.name }
     return null
@@ -153,6 +208,8 @@ export class CampaignGame extends Game {
             : 'Chapter complete',
         null,
       ]
+    if (this.circuit) return [this.circuit[this.circuitIndex].name, p]
+    if (b.kind === 'conductor' && this.conductor?.charged) return ['Clear the mast deck', p]
     if (b.kind === 'hold' && this.squadStarted)
       return [b.name + ' · ' + Math.ceil(Math.max(0, b.seconds - this.held)) + 's', p]
     return [b.name, p]
@@ -163,6 +220,11 @@ export class CampaignGame extends Game {
     this.held = 0
     this.squadStarted = false
     this.warning = null
+    this.mirrorDuel = null
+    this.mirrorSweep = null
+    this.escort = null
+    this.conductor = null
+    if (this.tide) this.tide.metals = []
     Object.assign(events.at(-1), this.checkpoint())
   }
   advance(events) {
@@ -173,13 +235,32 @@ export class CampaignGame extends Game {
       events.push({ type: 'notice', text: 'The storm answers.' })
     }
     this.index++
+    if (
+      this.data.style === 'ship' &&
+      this.beat &&
+      protectedShipZone(b) !== protectedShipZone(this.beat)
+    ) {
+      this.setSky(protectedShipZone(this.beat) ? 'indoors' : 'storm', 0.9)
+      events.push({
+        type: 'notice',
+        text: protectedShipZone(this.beat)
+          ? 'The deck muffles the storm.'
+          : 'The open sky answers.',
+      })
+    }
+    this.circuitIndex = 0
     this.held = 0
     this.squadStarted = false
     this.locked = false
     this.flare = 2
     this.warning = null
+    this.mirrorDuel = null
+    this.mirrorSweep = null
     this.patrol = null
     this.rods.length = 0
+    this.escort = null
+    this.conductor = null
+    if (this.tide) this.tide.metals = []
     events.push({ type: 'checkpoint' })
     if (!this.beat) events.push({ type: 'campaignComplete' })
   }
@@ -192,6 +273,12 @@ export class CampaignGame extends Game {
     const events = []
     if (!this.prompt() || this.beat.kind === 'talk') return events
     const b = this.beat
+    if (this.circuit) {
+      events.push({ type: 'notice', text: this.circuit[this.circuitIndex].detail })
+      if (++this.circuitIndex === this.circuit.length) this.advance(events)
+      else events.push({ type: 'checkpoint' })
+      return events
+    }
     if (b.kind === 'collect') this.items.add(b.item)
     if (b.kind === 'deliver' && !this.items.delete(b.item)) return events
     if (this.beat.text) events.push({ type: 'notice', text: this.beat.text })
@@ -259,11 +346,17 @@ export class CampaignGame extends Game {
       }
     const events = super.step(h, controls)
     if (events.some((e) => e.type === 'respawn')) return events
+    if (this.chapter === 12 && !this.memory && b.boss) stepWestGateDuel(this, h, events)
     if (events.some((e) => ['thunder', 'bolt', 'storm'].includes(e.type))) this.flare = 0.82
     const d = distance(this.player, point)
     if (b.kind === 'sneak') {
       this.patrol = this.patrolAt(point)
-      if (!this.grace && distance(this.player, this.patrol) < this.patrol.radius && !input.guard) {
+      const cover = Math.abs(this.player.y - pathY(this.data.path, this.player.x)) > 33
+      if (
+        !this.grace &&
+        distance(this.player, this.patrol) < this.patrol.radius &&
+        !(input.guard && (this.data.memory || cover))
+      ) {
         this.grace = 1.45
         this.moveBody(this.player, -29, 0, 11)
         events.push({
@@ -273,7 +366,37 @@ export class CampaignGame extends Game {
       }
     }
     if (['reach', 'sneak'].includes(b.kind) && d < 35) this.advance(events)
-    else if (['clash', 'hold'].includes(b.kind)) {
+    else if (b.kind === 'escort') {
+      if (!this.escort) {
+        const from = this.checkpoint()
+        this.escort = { ...from, role: b.role, moving: false, fx: 1, fy: 0, attack: 0, hp: 100 }
+      }
+      const companion = this.escort
+      const distanceToPlayer = distance(this.player, companion)
+      companion.moving = distanceToPlayer > 52
+      if (companion.moving) {
+        const dx = this.player.x - companion.x,
+          dy = this.player.y - companion.y
+        const len = Math.max(1, Math.hypot(dx, dy))
+        companion.fx = dx / len
+        companion.fy = dy / len
+        this.moveBody(companion, (dx / len) * 155 * h, (dy / len) * 155 * h, 8)
+      }
+      if (d < 52 && distance(companion, point) < 77) this.advance(events)
+    } else if (b.kind === 'conductor') {
+      if (!this.squadStarted && d < 146) {
+        this.spawnSquad(b, point, events)
+        this.conductor = this.tide.addMetal({
+          id: b.metal,
+          x: point.x,
+          y: point.y,
+          radius: 140,
+          damage: 2,
+        })
+      }
+      if (events.some((e) => e.type === 'metal' && e.id === b.metal)) this.conductor.charged = true
+      if (this.squadStarted && !this.enemies.length && this.conductor?.charged) this.advance(events)
+    } else if (['clash', 'hold'].includes(b.kind)) {
       if (!this.squadStarted && d < 120) this.spawnSquad(b, point, events)
       if (this.squadStarted && b.kind === 'hold' && d < 80)
         this.held = Math.min(b.seconds, this.held + h)
@@ -284,27 +407,31 @@ export class CampaignGame extends Game {
       )
         this.advance(events)
     }
+    const threat =
+      !this.memory &&
+      !this.data.unarmed &&
+      !(this.data.style === 'ship' && protectedShipZone(b)) &&
+      MOVE_STYLES[this.data.style]
     if (
-      (this.data.style === 'ship' || (this.data.style === 'field' && this.sky === 'storm')) &&
-      this.squadStarted
+      threat &&
+      (this.squadStarted ||
+        (this.circuitIndex > 0 && ['ship', 'vault', 'gate'].includes(this.data.style)))
     ) {
-      const phase = this.elapsed % 6
-      if (!this.warning && phase > 3.9 && phase < 4.1) {
-        this.warning = {
-          x: this.player.x,
-          y: this.player.y,
-          life: 0.85,
-          radius: 41,
-        }
+      const cycle = Math.floor(this.elapsed / threat.cadence)
+      const phase = this.elapsed % threat.cadence
+      if (cycle !== this.hazardCycle && phase >= threat.cadence - 1.8) {
+        this.hazardCycle = cycle
+        this.warning = { x: this.player.x, y: this.player.y, life: 0.92, radius: threat.radius }
+        events.push({ type: 'notice', text: threat.cue })
       }
-      if (this.warning) {
-        this.warning.life -= h
-        if (this.warning.life <= 0) {
-          if (distance(this.player, this.warning) < this.warning.radius && this.player.invuln <= 0)
-            this._dealCampaignHazard(events)
-          this.warning = null
-          this.flare = 0.25
-        }
+    }
+    if (this.warning) {
+      this.warning.life -= h
+      if (this.warning.life <= 0) {
+        if (distance(this.player, this.warning) < this.warning.radius && this.player.invuln <= 0)
+          this._dealCampaignHazard(events)
+        this.warning = null
+        this.flare = 0.25
       }
     }
     return events

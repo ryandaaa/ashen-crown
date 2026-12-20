@@ -1,0 +1,30 @@
+# Ashen Crown release gates
+
+A playable route to the credits is a release candidate, not evidence of a final campaign. This checklist applies to the existing free, non-commercial, offline-first game.
+
+## Run before packaging
+
+```sh
+npm ci
+npm test
+npm run build
+npm run test:browser
+npm run test:campaign
+npm run test:release
+npm run test:route
+npm run pack:release -- --label rc1
+```
+
+For constrained machines use a working Chromium path with `CHROMIUM_PATH`. For focused scene sampling run `PERF_SCENES=campaign-ship,campaign-market npm run perf`. The release browser test serves the production assets beneath a nested HTTP path, checks touch menu, save export, cancellation, import and persistence. The route runner drives the simulation from the first post-Ironhold memories through the ending, not a human session.
+
+## Before dropping the RC label
+
+- Play Chapters I–XII on desktop and spot-check touch on a physical phone, including losing focus, switching input, death, reload and ending credits.
+- Log active play excluding dialogue, title cards, pause, idle and menus. The Journey screen measures movement/actions in the current chapter and can export that checkpoint. Do not treat a bot, scene seed, or menu-to-menu wall clock as a human measurement. Target: at least 15 minutes of meaningful play per chapter, without padding.
+- Keep the screen readable during motion and storms; verify the Aled telegraph, Ironhold water, lantern stealth, and the bilge-to-mast transition. Ensure the existing late-stage visual fixtures remain distinct.
+- Ship default synthesized audio unless the rights for each optional recording are documented. Packages exclude optional recordings. Credit third-party fonts and AI assistance in game and distribution as applicable; keep the freely downloadable release non-commercial under the owner's current constraints.
+- Extract both archives and validate them. The web ZIP contains index.html at its root and can be uploaded as a browser game. Offline ZIP loads its own HTML, pixel art and fonts without network. No archive or app is uploaded by the build.
+
+## Current coverage
+
+The release pass expands Chapters IV–XII into distinct places and objectives, including the ship’s bilge, lightning-conducting mast, Danek escort, the beacon optics, the cathedral's lighting, river stores, old gates and the structured Aled duel. The rapid scripted route demonstrates reachability but remains far below the per-chapter gameplay target. The release still needs encounter depth throughout, replayable human pacing data, physical-device testing and final per-chapter visual review. No public release was made.

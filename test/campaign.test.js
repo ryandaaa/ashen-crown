@@ -2,7 +2,14 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { CAMPAIGN, INTERLUDES } from '../src/campaignData.js'
 import { CampaignGame, nextCampaignSegment, readCampaignSave } from '../src/campaign.js'
-const at = (chapter, beat, memory = null) => new CampaignGame({ chapter, memory, beat })
+import { mirrorPhase, withinSweep, stepWestGateDuel } from '../src/westGateDuel.js'
+const at = (chapter, beat, memory = null) =>
+  new CampaignGame({
+    chapter,
+    memory,
+    beat,
+    ...(!memory && CAMPAIGN[chapter].layout ? { layout: CAMPAIGN[chapter].layout } : {}),
+  })
 
 test('legacy and malformed late-campaign saves fall through; valid checkpoints survive', () => {
   for (const s of [
@@ -16,8 +23,8 @@ test('legacy and malformed late-campaign saves fall through; valid checkpoints s
     assert.equal(readCampaignSave(s), null)
   const s = at(9, 6).checkpointState()
   assert.deepEqual(new CampaignGame(s).checkpointState(), s)
-  assert.ok(at(9, 6).items.has('treaty'))
-  assert.equal(at(9, 6).items.has('flour'), false)
+  assert.ok(at(9, 13).items.has('treaty'))
+  assert.equal(at(9, 13).items.has('flour'), false)
 })
 
 test('the late campaign traverses all nine main chapters and twelve memories before credits', () => {
@@ -39,13 +46,34 @@ test('each objective advances to a restorable checkpoint; starting before a trig
       game = at(chapter, 0)
     for (const [i, beat] of data.beats.entries()) {
       assert.equal(game.index, i)
-      assert.ok(game.objective()[0].includes(beat.name))
+      assert.ok(game.objective()[0].includes(game.circuit?.[0].name ?? beat.name))
       assert.equal(game.blocked(game.target.x, game.target.y), false)
       Object.assign(game.player, game.target)
-      if (beat.kind === 'talk') {
+      if (game.circuit) {
+        const circuit = game.circuit
+        for (let j = 0; j < circuit.length; j++) {
+          assert.equal(game.blocked(game.target.x, game.target.y), false)
+          Object.assign(game.player, game.target)
+          assert.ok(game.act().some((e) => e.type === 'checkpoint'))
+          if (j < circuit.length - 1) {
+            const restored = new CampaignGame(game.checkpointState())
+            assert.deepEqual(restored.target, game.target)
+          }
+        }
+      } else if (beat.kind === 'talk') {
         assert.ok(game.speak().length)
         assert.deepEqual(game.step(1 / 60), [])
         game.advance([])
+      } else if (beat.kind === 'escort') {
+        for (let n = 0; n < 360 && game.index === i; n++) game.step(1 / 60)
+      } else if (beat.kind === 'conductor') {
+        game.step(1 / 60)
+        assert.ok(game.conductor)
+        const m = game.conductor
+        for (let n = 0; n < 6; n++) game.step(1 / 60, { q: n === 0, aimX: m.x, aimY: m.y })
+        assert.equal(m.charged, true)
+        game.enemies.length = 0
+        game.step(1 / 60)
       } else if (['clash', 'hold'].includes(beat.kind)) {
         game.step(1 / 60)
         assert.equal(game.index, i)
@@ -143,4 +171,59 @@ test('scripted combat clears each late encounter using real engine damage', () =
       assert.equal(g.index, index + 1, `chapter ${chapter}: ${beat.name}`)
     }
   }
+})
+
+test('Chapter IV migrates legacy landmarks without skipping the new required ship work', () => {
+  for (const [legacy, expected] of [
+    [0, 0],
+    [3, 3],
+    [4, 4],
+    [5, 14],
+    [6, 19],
+    [7, 20],
+  ]) {
+    const migrated = readCampaignSave({ chapter: 4, beat: legacy })
+    assert.equal(migrated.beat, expected)
+    assert.equal(migrated.layout, 2)
+    assert.deepEqual(readCampaignSave(migrated), migrated)
+  }
+})
+
+test('Aled switches stance and telegraphs a directional counter with a timed parry response', () => {
+  const game = at(
+    12,
+    CAMPAIGN[12].beats.findIndex((b) => b.boss === 'Aled Fenn'),
+  )
+  Object.assign(game.player, game.target)
+  game.step(1 / 60)
+  const boss = game.enemies.find((e) => e.campaignBoss)
+  boss.hp = 10
+  assert.equal(mirrorPhase(boss), 2)
+  Object.assign(game.player, { x: boss.x - 90, y: boss.y })
+  game.mirrorDuel = { phase: 1, cool: 0 }
+  const events = []
+  stepWestGateDuel(game, 0.016, events)
+  assert.ok(game.mirrorSweep)
+  assert.equal(withinSweep(game.player, game.mirrorSweep), true)
+  assert.equal(withinSweep({ x: boss.x + 90, y: boss.y }, game.mirrorSweep), false)
+  game.player.guard = true
+  game._s.parryTimer = 0.2
+  stepWestGateDuel(game, 1, events)
+  assert.equal(boss.hp, 8)
+  assert.ok(events.some((e) => e.type === 'parry'))
+  assert.equal(game.player.hp, 100)
+})
+
+test('legacy terrace and cathedral saves migrate the known location and preserve inventory', () => {
+  for (const [chapter, old, next] of [
+    [5, 5, 13],
+    [5, 7, 15],
+    [6, 4, 10],
+    [6, 7, 14],
+  ]) {
+    const save = readCampaignSave({ chapter, beat: old })
+    assert.equal(save.beat, next)
+    assert.equal(save.layout, 2)
+  }
+  assert.equal(new CampaignGame({ chapter: 6, beat: 4 }).items.has('order'), true)
 })

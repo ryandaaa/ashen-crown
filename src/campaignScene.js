@@ -76,6 +76,9 @@ const PALETTES = {
   ],
 }
 const TAU = Math.PI * 2
+const TILE_W = 768
+const internalShip = (game, x) =>
+  game.data.layout === 2 && ((x >= 46 && x < 993) || (x >= 2525 && x < 2920))
 const fract = (x) => x - Math.floor(x)
 const seed = (x, y, n) => fract(Math.sin(x * 14.276 + y * 73.13 + n * 12.412) * 18732.8)
 const dot = (c, x, y, rx, ry, fill, stroke = null) => {
@@ -137,6 +140,7 @@ function paintGround(c, game, bounds, imgs) {
         continue
       }
       const r = seed(x, y, salt)
+      const inside = internalShip(game, x)
       poly(
         c,
         [
@@ -145,7 +149,17 @@ function paintGround(c, game, bounds, imgs) {
           [x + 23, y],
           [x, y + 12],
         ],
-        Math.abs(dy) < 47 + r * 10 ? (r < 0.17 ? alternate : trail) : r < 0.35 ? alternate : ground,
+        inside
+          ? r < 0.34
+            ? '#382d3b'
+            : '#4b3d4b'
+          : Math.abs(dy) < 47 + r * 10
+            ? r < 0.17
+              ? alternate
+              : trail
+            : r < 0.35
+              ? alternate
+              : ground,
       )
       c.fillStyle = edge
       c.fillRect(x - 6, y + 5, Math.floor(r * 13 + 2), 1)
@@ -155,7 +169,7 @@ function paintGround(c, game, bounds, imgs) {
   if (game.data.style === 'ship') {
     // The playable surface is the ship's own midship deck, not a chain of little ships.
     for (
-      let x = Math.max(game.minX + 4, Math.floor(left / 23) * 23);
+      let x = game.minX + 4 + Math.max(0, Math.floor((left - game.minX - 4) / 23)) * 23;
       x < Math.min(right + 46, game.maxX);
       x += 23
     ) {
@@ -186,12 +200,22 @@ function paintGround(c, game, bounds, imgs) {
       }
     }
     for (
-      let x = Math.max(game.minX + 10, Math.floor(left / 31) * 31);
+      let x = game.minX + 10 + Math.max(0, Math.floor((left - game.minX - 10) / 31)) * 31;
       x < Math.min(right + 30, game.maxX);
       x += 31
     ) {
       const y = pathY(path, x)
       for (const dir of [-1, 1]) {
+        if (internalShip(game, x)) {
+          if (Math.abs(Math.round((x - game.minX) / 31)) % 3 === 0) {
+            const yy = y + dir * (game.width - 8)
+            c.fillStyle = '#281f2b'
+            c.fillRect(x - 5, yy - 52, 12, 54)
+            c.fillStyle = '#67525c'
+            c.fillRect(x - 5, yy - 53, 4, 50)
+          }
+          continue
+        }
         c.fillStyle = '#2a252b'
         c.fillRect(x, y + dir * 92 - 13, 4, 14)
         c.fillStyle = '#9c8056'
@@ -230,22 +254,27 @@ export function drawCampaignTerrain(c, game, bounds, imgs, time) {
   const edge = PALETTES[game.data.style][0]
   c.fillStyle = edge
   c.fillRect(left, top, right - left, bottom - top)
-  // Reuse one bounded backing surface. Old chapters do not retain canvases.
-  if (groundCache?.data !== game.data) {
-    const x = game.minX - 240,
-      y = Math.min(...game.data.path.map((p) => p[1])) - game.width - 350
-    const r = game.maxX + 240,
-      b = Math.max(...game.data.path.map((p) => p[1])) + game.width + 220
-    const canvas = groundCache?.canvas || document.createElement('canvas')
-    canvas.width = r - x
-    canvas.height = b - y
-    const ctx = canvas.getContext('2d', { alpha: false })
-    ctx.setTransform(1, 0, 0, 1, -x, -y)
-    ctx.imageSmoothingEnabled = false
-    paintGround(ctx, game, { left: x, top: y, right: r, bottom: b }, imgs)
-    groundCache = { data: game.data, canvas, x, y }
+  // Cache visible strips only; the expanded ship does not allocate one long canvas.
+  if (groundCache?.data !== game.data) groundCache = { data: game.data, tiles: new Map() }
+  const y = Math.min(...game.data.path.map((p) => p[1])) - game.width - 350
+  const b = Math.max(...game.data.path.map((p) => p[1])) + game.width + 220
+  for (let col = Math.floor(left / TILE_W); col <= Math.floor(right / TILE_W); col++) {
+    const x = col * TILE_W
+    let tile = groundCache.tiles.get(col)
+    if (!tile) {
+      tile = document.createElement('canvas')
+      tile.width = TILE_W
+      tile.height = b - y
+      const ctx = tile.getContext('2d', { alpha: false })
+      ctx.setTransform(1, 0, 0, 1, -x, -y)
+      ctx.imageSmoothingEnabled = false
+      paintGround(ctx, game, { left: x, top: y, right: x + TILE_W, bottom: b }, imgs)
+    }
+    groundCache.tiles.delete(col)
+    groundCache.tiles.set(col, tile)
+    c.drawImage(tile, x, y)
   }
-  c.drawImage(groundCache.canvas, groundCache.x, groundCache.y)
+  while (groundCache.tiles.size > 4) groundCache.tiles.delete(groundCache.tiles.keys().next().value)
   const target = game.target
   if (target) {
     if (game.data.style === 'ship' && game.index > 0 && game.index % 3 === 2) {
@@ -297,10 +326,43 @@ export function drawCampaignTerrain(c, game, bounds, imgs, time) {
       c.stroke()
     }
   }
+  if (game.conductor) {
+    const { x, y, charged } = game.conductor
+    const edge = charged ? '#f8dd9e' : '#89c5dc'
+    dot(c, x, y, 22, 7, '#292639')
+    c.fillStyle = '#644534'
+    c.fillRect(x - 6, y - 84, 11, 84)
+    c.fillStyle = edge
+    c.fillRect(x - 3, y - 82, 3, 76)
+    dot(c, x, y - 80, 5, 3, edge)
+  }
   if (game.patrol) {
     const { x, y, radius } = game.patrol
     dot(c, x, y, radius, radius * 0.63, '#ffd37b32', '#e4ac69')
     prop(c, imgs, 'lamp', x, y, 0.4)
+  }
+  if (game.mirrorSweep) {
+    const a = game.mirrorSweep,
+      nx = -a.dy * a.width,
+      ny = a.dx * a.width
+    const ex = a.x + a.dx * a.range,
+      ey = a.y + a.dy * a.range
+    poly(
+      c,
+      [
+        [a.x + nx, a.y + ny],
+        [ex + nx, ey + ny],
+        [ex - nx, ey - ny],
+        [a.x - nx, a.y - ny],
+      ],
+      '#b73c4a72',
+    )
+    c.beginPath()
+    c.moveTo(a.x, a.y)
+    c.lineTo(ex, ey)
+    c.strokeStyle = '#ffe0a2'
+    c.lineWidth = 2
+    c.stroke()
   }
   if (game.warning) {
     const { x, y, radius, life } = game.warning
@@ -314,7 +376,7 @@ export function drawCampaignTerrain(c, game, bounds, imgs, time) {
       '#ffb16b51',
     )
   }
-  if (game.memory || game.data.style === 'cathedral') {
+  if (game.memory || game.data.style === 'cathedral' || internalShip(game, game.player.x)) {
     const p = game.player,
       lit = game.data.style === 'cathedral' && game.flare > 0
     const radius = lit ? 315 : game.memory ? 225 : 145
@@ -352,6 +414,7 @@ const CIVILIAN = {
   Isidor: ['#2c2938', '#555365', '#a397a5'],
   Corvin: ['#3a2e36', '#694751', '#ba945e'],
   Hadda: ['#342d37', '#785050', '#c67d65'],
+  Danek: ['#2e3035', '#5a6b73', '#cbba8f'],
   Mathis: ['#293843', '#557385', '#b9a778'],
   Brask: ['#343231', '#7c6654', '#aa8b66'],
   Lucan: ['#333644', '#59647b', '#b1a28d'],
@@ -400,5 +463,41 @@ export function drawCampaignWalker(c, game, imgs, time) {
     }
   }
   c.restore()
+  return true
+}
+
+// Edrean's face is reserved for the final room. The crown sits low, above one tired eye.
+export function drawCampaignSpeaker(canvas, name) {
+  if (name !== 'edrean') return false
+  canvas.width = canvas.height = 48
+  const c = canvas.getContext('2d')
+  const rect = (x, y, w, h, color) => {
+    c.fillStyle = color
+    c.fillRect(x, y, w, h)
+  }
+  rect(0, 0, 48, 48, '#211f2a')
+  rect(4, 35, 40, 13, '#252c37')
+  rect(9, 32, 29, 16, '#444354')
+  rect(9, 34, 8, 14, '#615645')
+  rect(31, 33, 7, 15, '#8e6e48')
+  rect(15, 10, 19, 24, '#3a2930')
+  rect(17, 12, 16, 20, '#c09374')
+  rect(15, 13, 4, 16, '#8a645c')
+  rect(29, 15, 4, 15, '#93675c')
+  rect(16, 26, 4, 8, '#595056')
+  rect(20, 29, 12, 5, '#685858')
+  rect(19, 18, 4, 2, '#453442')
+  rect(28, 18, 4, 2, '#453442')
+  rect(21, 25, 6, 2, '#9c6d64')
+  rect(20, 31, 8, 2, '#3a3039')
+  rect(23, 33, 4, 2, '#b09279')
+  rect(13, 7, 21, 6, '#926d43')
+  rect(14, 5, 3, 8, '#d3b17a')
+  rect(22, 3, 4, 10, '#ddc090')
+  rect(31, 6, 3, 6, '#bc9362')
+  rect(18, 9, 12, 2, '#e2c793')
+  rect(23, 7, 2, 2, '#7d635f')
+  rect(23, 39, 4, 7, '#b99162')
+  rect(24, 40, 2, 5, '#e7ca90')
   return true
 }

@@ -780,3 +780,13 @@ body:has(#story[open]) :is(#notice, #interact, #skills, #joystick) {
 /* Noncombat segments keep movement, interact and cover; combat meters and unavailable actions stay quiet. */
 body.campaign-unarmed :is(#portrait, #hp, #mana) { display: none; }
 body.campaign-unarmed #skills button:disabled { opacity: .29; cursor: default; filter: saturate(.35); }
+
+#journey { width:min(420px, calc(100% - 24px)); }
+#journey > p { color:#ddd5d2; font-size:14px; }
+#journeyStorage:empty { display:none; }
+#journeyActions { display:grid; gap:7px; margin:15px 0; }
+#saveConfirm { margin:12px 0; padding:12px; background:#3d2939; }
+#saveConfirm p { margin:0 0 9px; line-height:1.45; }
+#saveConfirm button + button { margin-top:5px; }
+#journeyBtn { margin-top:7px; }
+#journey button:focus-visible, #journeyBtn:focus-visible { outline:2px solid var(--gold); outline-offset:2px; }

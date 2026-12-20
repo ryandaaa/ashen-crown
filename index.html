@@ -59,7 +59,7 @@
       <h2>Controls</h2>
       <dl>
         <dt>Move</dt>
-        <dd>W A S D</dd>
+        <dd>W A S D / arrow keys</dd>
         <dt>Interact</dt>
         <dd>F</dd>
         <dt>Sprint</dt>
@@ -84,6 +84,25 @@
       </div>
       <button id="resume">Resume</button><button id="restart">Restart encounter</button
       ><button id="creditsBtn">Credits</button>
+      <button id="journeyBtn">Journey &amp; saves</button>
+    </dialog>
+    <dialog id="journey" aria-labelledby="journeyTitle">
+      <h1 id="journeyTitle">Journey</h1>
+      <p id="journeyCheckpoint"></p>
+      <p id="journeyTime"></p>
+      <p id="journeyStorage" role="status"></p>
+      <div id="journeyActions">
+        <button id="exportSave">Export checkpoint</button>
+        <button id="chooseSave">Import checkpoint</button>
+        <input id="savePicker" type="file" accept=".json,application/json" hidden />
+        <button id="newJourney">Start a new journey</button>
+      </div>
+      <div id="saveConfirm" hidden>
+        <p id="savePrompt"></p>
+        <button id="saveApply">Replace checkpoint</button>
+        <button id="saveCancel">Keep current checkpoint</button>
+      </div>
+      <button id="journeyBack">Back to pause menu</button>
     </dialog>
     <dialog id="titlecard" aria-labelledby="titlecardText">
       <strong id="titlecardText">Chapter IV · The One Ship</strong>

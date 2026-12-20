@@ -19,6 +19,7 @@ import { Soundtrack } from './audio.js'
 import { CREDITS_TEXT, parseCredits } from './credits.js'
 import { CampaignGame, readCampaignSave, nextCampaignSegment } from './campaign.js'
 import { INTERLUDES } from './campaignData.js'
+import { SLOT, chapterFromSave, chapterLabel, formatTime, readJourney, encodeBackup, decodeBackup } from './releaseSave.js'
 
 const $ = (s) => document.querySelector(s)
 const canvas = $('#game'),
@@ -40,6 +41,9 @@ let interludes = []
 let interludePending = false
 let interludeTimer = 0
 let creditsSeen = false
+let journey = readJourney()
+let runtimeSave = null
+let persistentSave = true
 let creditsFromMenu = false
 let activeInterlude = null
 let returnState = null
@@ -255,6 +259,7 @@ function save(force = false) {
     markerPulled: woodsMarker,
     woods: game.woods,
     encounter: !!game.enemies.length || game.road === 'defend',
+    journey,
   }
   if (game.ironhold) {
     payload.area = 'ironhold'
@@ -275,13 +280,22 @@ function save(force = false) {
   if (bakehouseRevisited || game.bakehouseRevisited) payload.bakehouseRevisited = true
   if (swordLeft || game.swordLeft) payload.swordLeft = true
   if (shutterClosed || game.shutterClosed) payload.shutterClosed = true
+  runtimeSave = payload
   try {
-    localStorage.setItem('ashen-v1', JSON.stringify(payload))
-  } catch {}
+    localStorage.setItem(SLOT, JSON.stringify(payload))
+    persistentSave = true
+  } catch { persistentSave = false }
 }
-function restore() {
+function restore(incoming = undefined) {
   try {
-    const data = JSON.parse(localStorage.getItem('ashen-v1'))
+    let data = incoming
+    if (data === undefined) {
+      try { data = JSON.parse(localStorage.getItem(SLOT)) }
+      catch { persistentSave = false; data = null }
+    }
+    runtimeSave = data
+    journey = readJourney(data?.journey)
+    ironholdMeta = { stage: null, chainsCut: [], tasks: {} }
     const validStage = ['trail', 'shrine', 'awakened', 'fallen', 'complete'].includes(data?.woodsStage)
     const validIronStage = IRONHOLD_STAGES.includes(data?.ironholdStage)
     const savedChains = Array.isArray(data?.chainsCut) ? data.chainsCut : []
@@ -339,7 +353,7 @@ function restore() {
         Object.assign(game.player, { x: data.x, y: data.y })
       }
     }
-    if (localStorage.getItem('ashen-audio') === 'off') toggleAudio()
+    if (incoming === undefined && persistentSave && localStorage.getItem('ashen-audio') === 'off' && !muted) toggleAudio()
     syncAudio()
   } catch {}
 }
@@ -645,6 +659,7 @@ function showDialogue(lines, opts = {}) {
     Patrol: 'guard',
     'Watch sergeant': 'guard',
     Ferrywoman: 'ilse',
+    'King Edrean': 'edrean',
     Ilse: 'ilse',
     'The Lockkeeper': 'lockkeeper',
     'Guard Sergeant': 'guard_sergeant',
@@ -733,6 +748,7 @@ function campaignEvents(events) {
       } else {
         showTitleCard('Ashen Crown', () => {
           creditsSeen = true
+          journey.complete = true
           save(true)
           openCredits({ fromMenu: false })
         })
@@ -810,7 +826,86 @@ function interact() {
     },
   })
 }
+function installJourneyMenu() {
+  const dialog = $('#journey')
+  const status = $('#journeyStorage')
+  const picker = $('#savePicker')
+  let pending = null
+  const clearPrompt = () => { pending = null; $('#saveConfirm').hidden = true }
+  const back = () => {
+    clearPrompt()
+    dialog.close()
+    menu.showModal()
+    $('#journeyBtn').focus()
+  }
+  const refresh = () => {
+    const chapter = chapterFromSave(runtimeSave)
+    setText($('#journeyCheckpoint'), journey.complete ? 'Campaign complete · ' + chapterLabel(chapter) : chapterLabel(chapter))
+    const active = journey.chapters[chapter]
+    setText($('#journeyTime'), active > 0 ? 'Active play in this chapter: ' + formatTime(active) : 'Active play is recorded from this build onward.')
+    setText(status, persistentSave ? '' : 'Browser storage is unavailable. Export a checkpoint before closing the game.')
+    $('#exportSave').disabled = !runtimeSave
+  }
+  $('#journeyBtn').onclick = () => {
+    save(true)
+    menu.close()
+    clearPrompt()
+    refresh()
+    dialog.showModal()
+    $('#journeyBack').focus()
+  }
+  $('#journeyBack').onclick = back
+  dialog.oncancel = (e) => { e.preventDefault(); back() }
+  $('#saveCancel').onclick = () => { clearPrompt(); $('#chooseSave').focus() }
+  const confirm = (action, prompt, label) => {
+    pending = action
+    setText($('#savePrompt'), prompt)
+    setText($('#saveApply'), label)
+    $('#saveConfirm').hidden = false
+    $('#saveCancel').focus()
+  }
+  $('#exportSave').onclick = () => {
+    try {
+      const url = URL.createObjectURL(new Blob([encodeBackup(runtimeSave)], { type:'application/json' }))
+      const a = document.createElement('a')
+      a.href = url
+      a.download = 'Ashen-Crown-checkpoint.json'
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(url), 5000)
+      setText(status, 'Checkpoint exported.')
+    } catch (e) { setText(status, e.message) }
+  }
+  $('#chooseSave').onclick = () => { picker.value = ''; picker.click() }
+  picker.onchange = async () => {
+    const file = picker.files?.[0]
+    if (!file || !dialog.open) return
+    try {
+      if (file.size > 65536) throw new Error('The save file exceeds 64 KB.')
+      const data = decodeBackup(await file.text())
+      if (dialog.open) confirm({ kind:'import', data }, 'Replace the current checkpoint with ' + chapterLabel(chapterFromSave(data)) + '?', 'Replace checkpoint')
+    } catch (e) { setText(status, e.message) }
+  }
+  $('#newJourney').onclick = () => confirm({ kind:'restart' }, 'Start from Emberfall and replace the current checkpoint? Export it first if you want to return to it.', 'Start new journey')
+  $('#saveApply').onclick = () => {
+    if (!pending) return
+    const action = pending
+    clearPrompt()
+    // A restored game owns its checkpoint; a playback interlude cannot keep the previous game alive.
+    activeInterlude = null
+    returnState = null
+    interludeTimer = 0
+    passage = null
+    document.body.classList.remove('interlude')
+    game = new RoadGame()
+    restore(action.kind === 'import' ? action.data : null)
+    changeArea(game)
+    dialog.close()
+    resume()
+    notify(action.kind === 'import' ? 'Checkpoint imported' : 'A new journey begins')
+  }
+}
 function controls() {
+  installJourneyMenu()
   $('#interact').onclick = interact
   $('#interact').onpointerdown = () => {
     if (activeInterlude || game.ironhold) keys.add('f')
@@ -951,7 +1046,7 @@ function controls() {
       press(k)
     }
   })
-  const keyName = (e) => (e.code === 'Space' ? 'space' : e.key.toLowerCase())
+  const keyName = (e) => ({ Space:'space', ArrowLeft:'a', ArrowUp:'w', ArrowRight:'d', ArrowDown:'s' })[e.code] || e.key.toLowerCase()
   window.onkeyup = (e) =>
     keys.delete(e.code === 'KeyJ' ? 'attack' : e.code === 'KeyK' ? 'guard' : keyName(e))
   window.addEventListener('pointerdown', sound, true)
@@ -1000,6 +1095,11 @@ function step() {
   let x = stickX + Number(down('d')) - Number(down('a')),
     y = stickY + Number(down('s')) - Number(down('w'))
   const p = game.player
+  const active = (Math.abs(x) + Math.abs(y) > .075 || ['attack','guard','space','q','e','r','f'].some(down))
+  if (active && !journey.complete) {
+    const chapter = game.campaign ? game.chapter : game.ironhold ? 3 : game.woods ? 2 : 1
+    if (!game.memory) journey.chapters[chapter] = (journey.chapters[chapter] || 0) + 1 / 60
+  }
   // Assist horizontal crossings of the diagonal bridge without overriding manual steering.
   if (
     !game.campaign &&
@@ -1168,7 +1268,7 @@ function hud() {
   setText(
     $('#location span'),
     game.campaign
-      ? game.data.place
+      ? game.location
       : game.ironhold
         ? ironholdLocation(game)
         : game.woods

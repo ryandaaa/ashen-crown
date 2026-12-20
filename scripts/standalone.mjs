@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs'
-import { extname, basename } from 'node:path'
+import { extname, basename, posix } from 'node:path'
 
 const types = {
   '.woff2': 'font/woff2',
@@ -15,16 +15,20 @@ const sprites = Object.fromEntries(
     .map((p) => [basename(p, '.png'), data('art/' + p)]),
 )
 const html = readFileSync('dist/index.html', 'utf8')
-  .replaceAll('/crest.svg', data('crest.svg'))
+  .replace(/(?:\.\/|\/)crest\.svg/g, data('crest.svg'))
   .replace(/<link rel="stylesheet"[^>]+href="([^"]+)"[^>]*>/, (_, href) => {
-    const css = readFileSync('dist' + href, 'utf8').replace(
-      /url\(\/?(assets\/[^)]+)\)/g,
-      (_, font) => 'url(' + data(font) + ')',
+    const relative = href.replace(/^(?:\.\/|\/)/, '')
+    const css = readFileSync('dist/' + relative, 'utf8').replace(
+      /url\(([^)]*\.woff2?)\)/g,
+      (_, filename) => {
+        const font = filename.startsWith('/') ? filename.slice(1) : posix.join(posix.dirname(relative), filename)
+        return 'url(' + data(font) + ')'
+      },
     )
     return '<style>' + css + '</style>'
   })
   .replace(/<script type="module"[^>]+src="([^"]+)"><\/script>/, (_, src) => {
-    const js = readFileSync('dist' + src, 'utf8')
+    const js = readFileSync('dist/' + src.replace(/^(?:\.\/|\/)/, ''), 'utf8')
     return (
       '<script type="module">globalThis.ashenSprites=' +
       JSON.stringify(sprites) +
@@ -33,6 +37,9 @@ const html = readFileSync('dist/index.html', 'utf8')
       '</script>'
     )
   })
+for (const needle of ['<style>', 'globalThis.ashenSprites=', 'data:font/woff2;base64,', 'data:image/svg+xml;base64,']) {
+  if (!html.includes(needle)) throw Error('Standalone build is missing ' + needle)
+}
 const credits = ['@fontsource-variable/onest', '@fontsource/pixelify-sans', 'vite']
   .map((name) =>
     readFileSync('node_modules/' + name + '/' + (name === 'vite' ? 'LICENSE.md' : 'LICENSE'), 'utf8'),

@@ -3,6 +3,7 @@ import { existsSync, mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { chromium } from 'playwright'
 import { CAMPAIGN, ROMAN } from '../src/campaignData.js'
+import { SETPIECES } from '../src/setpieces.js'
 const executablePath =
   process.env.CHROMIUM_PATH || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined)
 const browser = await chromium.launch({ executablePath })
@@ -38,7 +39,7 @@ try {
     const page = await open({ campaign: { chapter, beat: 0 } }, chapter === 11)
     const title = 'Chapter ' + ROMAN[chapter] + ' · ' + data.title
     assert.equal(await page.locator('#mission strong').textContent(), title)
-    assert.equal(await page.locator('#mission span').textContent(), data.beats[0].name)
+    assert.equal(await page.locator('#mission span').textContent(), SETPIECES[chapter+':0']?.[0].name ?? data.beats[0].name)
     if (chapter === 11)
       assert.equal(await page.getByRole('button', { name: 'Chain Lightning' }).isDisabled(), true)
     await snapshot(page, 'chapter-' + chapter)
@@ -48,12 +49,12 @@ try {
       await page.keyboard.up('d')
       await page.keyboard.press('f')
       await page.waitForFunction(
-        () => JSON.parse(localStorage.getItem('ashen-v1'))?.campaign?.beat === 1,
+        () => JSON.parse(localStorage.getItem('ashen-v1'))?.campaign?.circuit === 1,
       )
       await page.reload()
       await page.waitForSelector('#hud')
-      assert.equal((await saved(page)).campaign.beat, 1)
-      assert.match(await page.locator('#mission span').textContent(), /lee rail/)
+      assert.equal((await saved(page)).campaign.circuit, 1)
+      assert.match(await page.locator('#mission span').textContent(), /deck cleat/)
     }
     await page.close()
   }

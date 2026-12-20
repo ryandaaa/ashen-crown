@@ -2,6 +2,13 @@
 
 Buka [AGENTS.md](AGENTS.md), [DECISIONS.md](DECISIONS.md) dan [GAME_DESIGN.md](GAME_DESIGN.md) sebelum melanjutkan. Jika berpindah harness, cukup minta agen membaca AGENTS.md dari root proyek. Repo ada di GitHub (`ryandaaa/ashen-crown`, privat). Setiap pekerjaan di-commit setelah dicek dengan tes dan screenshot.
 
+## Jalur rilis (20 Desember 2026)
+
+- [Release checklist](docs/RELEASE_CHECKLIST.md) memisahkan RC yang bisa diuji dari rilis final. Jangan ubah nama paket menjadi final sebelum bukti playtest dan target durasi terpenuhi. Tidak ada publikasi.
+- Bab IV–XII diperluas tanpa mengubah urutan wahyu bible. Satu arsiran perjalanan kini punya beberapa ruang/landmark, mekanik titik interaksi yang tersimpan, rute tanpa senjata, escort, serangan lingkungan dan duel Aled yang bisa diparry. Versi layout baru memigrasikan checkpoint dari ekspor sebelumnya.
+- Menu Journey bisa ekspor/impor save dengan konfirmasi sebelum mengganti checkpoint. Pencatat waktu aktif tidak menghitung dialog, pause, dan menunggu tanpa input. Opsi pindah instalasi tidak bergantung pada browser mempertahankan storage `file://`. Paket hosting dan offline terpisah, dengan font lokal dan atribusi; rilis ini memakai audio sintetis.
+- [Runner kampanye](scripts/campaign-runner.mjs) bisa mengulang jalur Bab IV–XII dengan pergerakan dan damage nyata tanpa teleport atau penghapusan musuh. Ini verifikasi alur, **bukan** durasi manusia. Untuk iterasi berikutnya, Bab I–III tetap perlu jalur yang lebih dalam dan data durasi; setelah itu lanjut revisi per bab pada bagian IV–XII yang baru. Utamakan set piece, bukan memperpanjang perjalanan atau menambah musuh identik.
+
 ## Status serah terima
 
 - Pemilik mengganti urutan kerja: lanjut langsung ke Bab XII tanpa menunggu playtest di tengah. Lihat [DECISIONS.md](DECISIONS.md). Tidak ada keputusan release publik atau perubahan izin audio.

@@ -16,7 +16,7 @@ Open `dist/Ashen-Crown.html` in a browser. This single-file build embeds the art
 
 | Action | Input |
 | --- | --- |
-| Walk and sprint | WASD, hold Shift to sprint |
+| Walk and sprint | WASD or arrow keys, hold Shift to sprint |
 | Interact | F or the on-screen prompt |
 | Sword combo | Hold left click to aim or J for automatic targeting |
 | Guard and parry | Right click or K, timed just before impact |
@@ -36,3 +36,7 @@ When switching coding tools, start with [AGENTS.md](AGENTS.md). The current [han
 Use Node 22.12+ and npm. Run `npm ci`, then `npm run dev`. Use `npm test` for simulation tests. Run `npm run build` to produce the Vite site and the standalone HTML in `dist/`. Run `npm run test:browser` after building for an offline smoke test. It uses system Chromium, a browser specified with `CHROMIUM_PATH`, or Playwright's installed Chromium.
 
 The fixed-step simulation lives in `src/engine.js`. Terrain and collision use projected coordinates in `src/world.js`. Canvas 2D rendering, shadows, dynamic lighting, particles and sprite sorting live in `src/scene.js`. Music and effects are generated with Web Audio until recorded files are added; see `docs/AUDIO.md`. The PNGs are included. To regenerate the sprites, run the Python scripts in `art/` from the project root with Pillow installed. Export the navigation arrow separately with `cairosvg art/chevron.svg -o public/art/chevron.png`.
+
+## Release candidate packages
+
+Use Journey & saves in the pause menu to export or import a checkpoint when switching browsers or moving between the hosted and offline builds. Run `npm run test:release` to verify nested hosting and the save UI, `npm run test:route` to simulate the later campaign, and `npm run pack:release` once the build passes. See [release gates](docs/RELEASE_CHECKLIST.md). These commands never publish the game.
