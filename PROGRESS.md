@@ -3,6 +3,8 @@
 Buka [AGENTS.md](AGENTS.md), [DECISIONS.md](DECISIONS.md) dan [GAME_DESIGN.md](GAME_DESIGN.md) sebelum melanjutkan. Jika berpindah harness, cukup minta agen membaca AGENTS.md dari root proyek. Repo ada di GitHub (`ryandaaa/ashen-crown`, privat). Setiap pekerjaan di-commit setelah dicek dengan tes dan screenshot.
 
 ## Jalur rilis (20 Desember 2026)
+
+- Bab III: membuka pintu air kini mengirim gelombang balik ke arah dermaga. Batas alur ditandai sebelum buih tiba; Guard menahan dorongan, dash atau sisi alur menghindarinya, dan gelombang juga menyapu penjaga di air. Ini menggantikan rombongan pertama di jalur pulang, bukan menambah musuh. Save lama dan rute ke kapal Ilse tetap bisa dipakai. `npm run test:backwash` menguji tanda dan Guard di build offline.
 - Bab I: pertahanan lonceng memakai pemanah sungguhan yang menandai jalur tembakan tetap. Pemanah dapat diserbu, tembakannya bisa dihindari, atau dikembalikan dengan parry; pantulan di dalam lingkaran mempercepat pengisian ward. Jumlah lawan turun dari 10 ke 8, checkpoint dan rangkaian cerita tetap. `npm run test:ward` memeriksa telegraf dan pantulan di build offline. Ini perubahan mekanik, bukan bukti durasi 15 menit.
 
 

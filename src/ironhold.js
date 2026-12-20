@@ -3,6 +3,7 @@
 // stages, objectives, interactions and verbatim English dialogue from docs/CHAPTER_3.md.
 
 import { Game } from './engine.js'
+import { stepBackwash, WASH } from './backwash.js'
 import { Tide, pointInPolygon } from './tide.js'
 import {
   createNetter,
@@ -846,6 +847,7 @@ export class IronholdGame extends Game {
     this.lockOpen = ['run', 'boat', 'complete'].includes(validStage)
 
     // Run back through flooded warehouse
+    this.backwash = null
     this.runSpawned = false
     this.runVisitedWarehouse = false
     this.runShoutDone = false
@@ -950,6 +952,7 @@ export class IronholdGame extends Game {
       this._removeChamberWater()
     }
     if (this.stage === 'run') {
+      this.backwash = null
       this.tide.setChainsCut(3)
       this.lockOpen = true
       this.runSpawned = false
@@ -1253,14 +1256,7 @@ export class IronholdGame extends Game {
   _spawnRunGroups() {
     if (this.runSpawned) return
     this.runSpawned = true
-    // Four groups on the flooded warehouse return path:
-    // 1. East quay approach: 4 loyalists
-    this._spawnPatrol([
-      [1760, -90],
-      [1815, -35],
-      [1745, 25],
-      [1845, -105],
-    ])
+    // East quay: the sea-lock wash replaces the first pack of identical swords.
     // 2. North-east warehouse approach: 4 loyalists + 1 Tarshield
     this._spawnPatrol([
       [1390, -280],
@@ -1648,6 +1644,7 @@ export class IronholdGame extends Game {
     }
 
     this._updateTriggers(events)
+    stepBackwash(this, dt, events)
     return events
   }
 
@@ -1678,6 +1675,7 @@ export class IronholdGame extends Game {
         break
       case 'boardBoat':
         this.stage = 'boat'
+        this.backwash = null
         this.player.x = BOAT_SPOT.x
         this.player.y = BOAT_SPOT.y
         break
@@ -1861,7 +1859,10 @@ export function ironholdObjective(g) {
       return ['Defeat the Lockkeeper', g.enemies.find((e) => e.lockkeeper) || LOCK_CENTER]
     case 'run':
       if (!g.runVisitedWarehouse && p.x > 560) {
-        return ['Get back to the ferry steps', WAREHOUSE_SLUICE]
+        return [
+          g.backwash && p.x > WASH.west ? 'Skirt the backwash or guard' : 'Get back to the ferry steps',
+          WAREHOUSE_SLUICE,
+        ]
       }
       return ['Get back to the ferry steps', FERRY_STEPS]
     case 'boat':

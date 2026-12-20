@@ -243,7 +243,7 @@ test('Lockkeeper uses warden shield, phases at HP 9 and 4, drops platforms, and 
   g.takeAction('windLock')
   assert.equal(g.stage, 'run')
   assert.equal(g.tideLevel, 3)
-  assert.ok(g.enemies.length >= 16)
+  assert.equal(g.enemies.length, 14)
 })
 
 test('ferry steps board boat and finish with title card', () => {

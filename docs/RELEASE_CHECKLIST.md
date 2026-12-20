@@ -10,6 +10,7 @@ npm test
 npm run build
 npm run test:browser
 npm run test:ward
+npm run test:backwash
 npm run test:varric
 npm run test:campaign
 npm run test:release
@@ -23,7 +24,7 @@ For constrained machines use a working Chromium path with `CHROMIUM_PATH`. For f
 
 - Play Chapters I–XII on desktop and spot-check touch on a physical phone, including losing focus, switching input, death, reload and ending credits.
 - Log active play excluding dialogue, title cards, pause, idle and menus. The Journey screen measures movement/actions in the current chapter and can export that checkpoint. Do not treat a bot, scene seed, or menu-to-menu wall clock as a human measurement. Target: at least 15 minutes of meaningful play per chapter, without padding.
-- Keep the screen readable during motion and storms; verify the Aled telegraph, Ironhold water, lantern stealth, and the bilge-to-mast transition. Ensure the existing late-stage visual fixtures remain distinct.
+- Keep the screen readable during motion and storms; verify the Aled telegraph, Ironhold water and backwash boundary, lantern stealth, and the bilge-to-mast transition. Ensure the existing late-stage visual fixtures remain distinct.
 - Ship default synthesized audio unless the rights for each optional recording are documented. Packages exclude optional recordings. Credit third-party fonts and AI assistance in game and distribution as applicable; keep the freely downloadable release non-commercial under the owner's current constraints.
 - Extract both archives and validate them. The web ZIP contains index.html at its root and can be uploaded as a browser game. Offline ZIP loads its own HTML, pixel art and fonts without network. No archive or app is uploaded by the build.
 

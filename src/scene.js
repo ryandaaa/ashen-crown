@@ -1,3 +1,4 @@
+import { WASH, washEdge } from './backwash.js'
 import { drawCampaignTerrain, drawCampaignWalker, drawCampaignSpeaker } from './campaignScene.js'
 import { drawPortal } from './portal.js'
 import { drawPassage } from './travel.js'
@@ -677,6 +678,8 @@ export function makeScene(canvas) {
         oathCut: 0.24,
         crossbowShot: 0.15,
         wardReturn: 0.27,
+        washBrace: 0.26,
+        washSplash: 0.31,
         slash: 0.22,
         storm: 0.78,
         bolt: 0.32,
@@ -749,6 +752,9 @@ export function makeScene(canvas) {
           const l = type === 'break' ? k * 83 : k * 33
           box(x + Math.cos(j * 1.9) * l, y - 44 + Math.sin(j * 1.9) * l, 5, 4, '#bbfbff')
         }
+      } else if (type === 'washBrace' || type === 'washSplash') {
+        for (let j = 0; j < 8; j++)
+          box(x - j * k * 7, y + (j - 4) * k * 8 - (j % 3) * 3, 6, 3, '#e4f2da')
       } else if (type === 'crossbowShot' || type === 'wardReturn') {
         const returned = type === 'wardReturn'
         const start = Math.max(0, k - 0.38)
@@ -882,6 +888,33 @@ export function makeScene(canvas) {
       box(d.x, d.y, 3, 2, d.color)
     }
   }
+  function drawBackwash(wave) {
+    if (!wave || wave.resting) return
+    const { north, south, west, east, halfWidth } = WASH
+    const shore = (x, y) => [washEdge(x, y), y]
+    c.save()
+    c.setLineDash([14, 12])
+    for (const y of [north, south])
+      line(...shore(west, y), ...shore(east, y), wave.warning ? '#f1ce8b' : '#b9d8d680', 2)
+    c.restore()
+    if (wave.warning) return
+    c.fillStyle = '#7ed0dc66'
+    c.beginPath()
+    for (const [i, point] of [
+      shore(wave.x - halfWidth, north), shore(wave.x + halfWidth, north),
+      shore(wave.x + halfWidth, south), shore(wave.x - halfWidth, south),
+    ].entries()) {
+      if (i === 0) c.moveTo(...point)
+      else c.lineTo(...point)
+    }
+    c.closePath()
+    c.fill()
+    for (let row = 0, y = north; y < south; row++, y += 4 + ((row * 7) % 9)) {
+      const x = washEdge(wave.x - halfWidth, y) + ((row * 5) % 7) - (row % 4)
+      box(x, y, 7 + ((row * 11) % 18), Math.min(2 + row % 3, south - y), '#eef3d8')
+      if (row % 3 === 0) box(x + 31, y, 11, 2, '#b4e4db')
+    }
+  }
   function drawIronhold(game, dt, instant, travel) {
     const p = travel?.actor ?? game.player,
       w = canvas.width,
@@ -910,6 +943,7 @@ export function makeScene(canvas) {
       art.drawWater(c, game, time, vw)
       art.drawGround(c, vw)
       art.drawTide(c, game, time, vw)
+      drawBackwash(game.backwash)
       art.drawCurbs(c, game, vw)
     } else {
       box(left - 20, top - 20, w + 40, h + 40, '#102131')

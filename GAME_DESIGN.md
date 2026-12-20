@@ -36,7 +36,7 @@ Setelah Bab 2, jalan pesisir di utara Eastwatch membawa Kael ke Ironhold, kota p
 
 Kael memutus tiga rantai pintu air dalam urutan bebas. Air pelabuhan naik setiap kali satu rantai putus, jadi petir makin kuat. Tiap lokasi punya tugas: membanjiri halaman gudang lewat pintu air kecil, memutar derek supaya kaitnya tergantung di atas rantai, dan menurunkan papan titian ke kapal tambat. Musuh pelabuhan memaksa cara lawan berbeda: jaring Netter diputus dengan dash, kaitan Hookman dipatahkan dengan parry, Guard Sergeant menahan combo ketiga, perisai ter Tarshield menahan petir dari depan, batang besi Rodbearer menyedot petir sampai meledak, dan Crossbowman menembak dari tempat tinggi.
 
-Boss The Lockkeeper bertarung dalam tiga fase: kolam kering, kolam yang ia banjiri sendiri dengan platform gantung, lalu arus dari pintu yang setengah terbuka. Setelah ia kalah, alarm Ironhold berbunyi dan Kael lari kembali lewat pelabuhan yang banjir. Bab ditutup dengan adegan perahu bersama Ilse dan kartu judul `Chapter IV · The One Ship`.
+Boss The Lockkeeper bertarung dalam tiga fase: kolam kering, kolam yang ia banjiri sendiri dengan platform gantung, lalu arus dari pintu yang setengah terbuka. Setelah ia kalah, alarm Ironhold berbunyi dan Kael lari kembali lewat pelabuhan yang banjir. Gelombang balik yang bergerak ke barat menandai alur sebelum buih tiba. Kael bisa menahan posisi dengan Guard, dash menembus buih, atau mengitari alur. Jika terkena, ia terdorong ke barat dan kehilangan sedikit mana; penjaga di air ikut tersapu, sedangkan penembak di loteng tidak. Bab ditutup dengan adegan perahu bersama Ilse dan kartu judul `Chapter IV · The One Ship`.
 
 ## Aturan yang sudah dipilih pemilik
 

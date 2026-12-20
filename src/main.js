@@ -1167,6 +1167,7 @@ function step() {
     if (e.type === 'impact') audio.play('thunder')
     if (e.type === 'oathCut') audio.play('slash')
     if (e.type === 'wardReturn') audio.play('bolt')
+    if (e.type === 'washBrace' || (e.type === 'washSplash' && e.hero)) audio.play('splash')
     if (e.type === 'enrage') {
       audio.play('wave')
       notify('Varric changes stance.')

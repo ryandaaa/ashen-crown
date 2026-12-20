@@ -864,7 +864,7 @@ function createBotDriver(g) {
     assert.equal(g.tideLevel, 3)
 
     // ------------------------------------------------------------------
-    // F. Flooded return run through the warehouse (4 groups)
+    // F. Flooded return run through the warehouse (three groups and backwash)
     // ------------------------------------------------------------------
     activeSeg = 'F'
     assert.ok(moveTo(WAREHOUSE_SLUICE, { stopDist: 60, maxSeconds: 60, label: 'F-through-warehouse', engageEnemies: false }))
@@ -1113,9 +1113,10 @@ test('dying during Lockkeeper phase 2 restores lock checkpoint and allows clean 
   assert.equal(g.lockPlatforms.every((p) => !p.dropped), true)
 })
 
-test('tide level 3 flooded return run spawns 4 groups including Tarshield, loft Crossbowmen, and Hookman', () => {
+test('tide level 3 flooded return run spawns three groups including Tarshield, loft Crossbowmen, and Hookman', () => {
   const g = new IronholdGame('run', ['warehouse', 'crane', 'east'])
   assert.equal(g.tideLevel, 3)
+  assert.equal(g.enemies.length, 14)
   assert.equal(g.enemies.filter((e) => e.tarshield).length, 1)
   assert.equal(g.enemies.filter((e) => e.crossbowman).length, 2)
   assert.equal(g.enemies.filter((e) => e.hookman).length, 1)
@@ -1362,7 +1363,7 @@ test('no enemy in any wave at any site spawns inside an obstacle or on an unreac
   // Flooded return run (4 groups)
   {
     const g = new IronholdGame('run', ['warehouse', 'crane', 'east'])
-    assert.ok(g.enemies.length >= 16)
+    assert.equal(g.enemies.length, 14)
     pushAll('run', 'flooded', g)
   }
 
