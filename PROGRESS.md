@@ -1,6 +1,12 @@
-# Ashen Crown — serah terima 20 Desember 2026, dini hari
+# Ashen Crown — serah terima 20 Desember 2026, pagi
 
 Buka [AGENTS.md](AGENTS.md), [DECISIONS.md](DECISIONS.md) dan [GAME_DESIGN.md](GAME_DESIGN.md) sebelum melanjutkan. Jika berpindah harness, cukup minta agen membaca AGENTS.md dari root proyek. Repo ada di GitHub (`ryandaaa/ashen-crown`, privat). Setiap pekerjaan di-commit setelah dicek dengan tes dan screenshot.
+
+## Status serah terima
+
+- Pemilik melanjutkan di Codex. Semua pekerjaan sudah di-commit dan di-push ke `main`; tidak ada worker Kiro atau Agy yang berjalan dan tidak ada tugas setengah jadi.
+- Tiga hal menunggu pemilik sebelum kerja berikutnya: tinjauan naskah penanaman ulang Bab 1 (`docs/WEST_GATE_NIGHT.md` bagian 9), playtest Bab 1 sampai 3 dan Selingan 1 (terutama jumlah gelombang Bab 3), dan keputusan apakah membuat subtitle bahasa Indonesia.
+- Jika push ke GitHub gagal karena jaringan, pemilik kadang memutus Cloudflare WARP; jalankan `warp-cli connect` lalu coba lagi.
 
 ## Arah saat ini
 
@@ -10,7 +16,7 @@ Iterasi skala naik Bab 3 sudah selesai. Sekarang **jeda polish**: tidak ada kont
 
 - **Bab 1, The King's Road** dan **Bab 2, The Broken Oath:** revisi naratif lengkap. Penanaman ulang dari bible bagian 9 sudah dipasang (naskah draf, menunggu tinjauan pemilik): kurir melihat dua pedang Kael, Kael bisa menaruh pedang Odile di pintu rumah roti setelah Bab 1 (`swordLeft`, pedang tergambar di pintu yang tertutup), sosok di jendela cottage berkapur dekat sumur menutup daun jendela saat Kael pertama lewat (`shutterClosed`), dan baris terakhir Mira *"Everyone in Emberfall knows which doors to knock on."*
 - **Selingan 1, Bread Before Midnight:** dimainkan sebagai Odile, kini tiga gang dengan bayangan, satu patroli lentera per gang, dan barisan pasukan yang harus ditunggu di persimpangan pasar sebelum momen Kael. Gang kedua dan ketiga punya muka jalan sendiri (tukang tong, pembuat lilin). Robot 65 sampai 98 detik.
-- **Bab 3, The Ferryman's Price:** dari jalan pesisir Eastwatch sampai kartu judul `Chapter IV · The One Ship`, lalu layar kredit sekali. Semua aset final terpasang, termasuk Lockkeeper fase 3 dengan perisai pecah (0,8 detik tak bisa diserang) dan serangan putar; pukulan berat di fase 2 kini berhenti di awal fase 3, termasuk Tarshield, Rodbearer dengan batang besi, Crossbowman di atap pos tol, loteng, gantry, dek kapal dan bibir kolam. Palang tol, papan titian dan pintu air berubah gambar sesuai kemajuan tugas. Prompt dinding peringatan menampilkan nama yang dibaca. Tepi halaman pelabuhan kini mengikuti diagonal peta.
+- **Bab 3, The Ferryman's Price:** dari jalan pesisir Eastwatch sampai kartu judul `Chapter IV · The One Ship`, lalu layar kredit sekali. Semua aset final terpasang: Tarshield, Rodbearer dengan batang besi, dan Crossbowman di atap pos tol, loteng, gantry, dek kapal dan bibir kolam. Lockkeeper fase 3 memecahkan perisainya (0,8 detik tak bisa diserang) lalu memakai serangan putar; pukulan berat di fase 2 kini berhenti di awal fase 3. Palang tol, papan titian dan pintu air berubah gambar sesuai kemajuan tugas. Prompt dinding peringatan menampilkan nama yang dibaca. Tepi halaman pelabuhan kini mengikuti diagonal peta.
 - **Audio:** `src/audio.js` memutar berkas dari `public/audio/bgm/` dan `public/audio/sfx/` (nama di `docs/AUDIO.md`) dengan crossfade, juga saat game dibuka sebagai berkas lokal (`file://`, lewat elemen audio biasa). Berkas yang belum ada memakai suara sintetis.
 - **Kredit:** menu Esc `Credits`, teks dari `docs/CREDITS.md`.
 
