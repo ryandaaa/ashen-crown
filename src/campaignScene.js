@@ -1,3 +1,4 @@
+import { WEST_WINCH, WEST_BRACED, WEST_BRACES } from './gateBraces.js'
 import { CHOIR_LAMP, CHOIR_LATCH, CHOIR_MIRRORS, DIAL_DESTINATIONS, relayBeams, relayDials } from './choirRelay.js'
 import { MARKET_AWNINGS, SHADOW_EDGE } from './marketAwnings.js'
 import { CAPSTAN_RADIUS, CAPSTAN_START, capstanPoint, capstanTarget } from './capstan.js'
@@ -233,7 +234,9 @@ function paintGround(c, game, bounds, imgs) {
     const side = i % 3 === 1 ? 1 : -1
     const fy = y + side * (game.data.style === 'ship' && i > 0 ? game.width - 19 : game.width + 12)
     const ship = game.data.style === 'ship'
-    const large = ship && i === 0 ? 'ironhold_boat' : ship ? props[i % 3] : props[i % props.length]
+    // Keep the inner winch readable: the usual tower roof covers both the gate and the feet of its defenders.
+    const innerWinch = game.data.style === 'gate' && !game.memory && i === 1
+    const large = innerWinch ? 'barrel' : ship && i === 0 ? 'ironhold_boat' : ship ? props[i % 3] : props[i % props.length]
     const minor = ship ? props[(i + 1) % 2] : props[(i + 2) % props.length]
     const scale = large === 'ironhold_boat' ? 0.5 : 0.55 + seed(i, i, salt) * 0.22
     dot(c, x + 19, fy, 43, 10, '#12131b62')
@@ -392,6 +395,45 @@ function paintChoirRelay(c, imgs, relay, opened) {
   dot(c, end.x, end.y-36, 7, 4, '#f6cf81a0')
 }
 
+function paintGateBraces(c, imgs, mask) {
+  const center = WEST_WINCH
+  for (const brace of WEST_BRACES) {
+    const seated = !!(mask & brace.id)
+    const { x, y } = brace
+    const tipY = y - (seated ? 17 : 46)
+    c.beginPath()
+    c.moveTo(center.x, center.y - 42)
+    c.quadraticCurveTo((x + center.x) / 2, (y + center.y) / 2 - (seated ? 20 : 4), x, y - 12)
+    c.lineWidth = seated ? 3 : 2
+    c.strokeStyle = seated ? '#c3a98bb0' : '#5a545b'
+    c.stroke()
+    dot(c, x, y + 3, 25, 8, '#23202b99')
+    c.fillStyle = '#5d5550'
+    c.fillRect(x - 8, y - 28, 16, 28)
+    c.fillStyle = '#8b7d70'
+    c.fillRect(x - 8, y - 29, 16, 4)
+    poly(c, [[x - 2, y - 21], [x + 17, tipY - 5], [x + 21, tipY - 2], [x + 2, y - 16]],
+      seated ? '#bd9e73' : '#776b66')
+    c.fillStyle = seated ? '#fff1b1' : '#4c4140'
+    c.fillRect(x - 4, y - 17, 7, 6)
+    prop(c, imgs, 'lamp', x - 16, y + 12, 0.42)
+  }
+  const { x, y } = center
+  dot(c, x, y + 5, 35, 12, '#181925a0')
+  c.fillStyle = '#605555'
+  c.fillRect(x - 25, y - 62, 9, 65)
+  c.fillRect(x + 17, y - 60, 9, 63)
+  c.fillStyle = '#89817b'
+  c.fillRect(x - 24, y - 62, 49, 7)
+  const rise = (Number(!!(mask & 1)) + Number(!!(mask & 2))) * 16
+  for (let j = 0; j < 6; j++) {
+    c.fillStyle = j % 2 ? '#968474' : '#6d6867'
+    c.fillRect(x - 17 + 6 * j, y - 56, 3, 54 - rise)
+  }
+  c.fillStyle = '#baaa91'
+  c.fillRect(x - 18, y - 4 - rise, 37, 3)
+}
+
 let groundCache
 export function drawCampaignTerrain(c, game, bounds, imgs, time) {
   const { left, top, right, bottom } = bounds
@@ -474,6 +516,8 @@ export function drawCampaignTerrain(c, game, bounds, imgs, time) {
     if (game.index >= relayBeat)
       paintChoirRelay(c, imgs, game.index > relayBeat ? 5 : game.relay, game.index > relayBeat)
   }
+  if (game.chapter === 12 && !game.memory && right > -730 && left < -450 && game.index > 0)
+    paintGateBraces(c, imgs, game.beat?.kind === 'brace-gate' ? game.braces : WEST_BRACED)
   if (target) {
     if (game.data.style === 'ship' && game.index > 0 && game.index % 3 === 2) {
       poly(

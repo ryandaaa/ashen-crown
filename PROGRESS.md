@@ -4,6 +4,8 @@ Buka [AGENTS.md](AGENTS.md), [DECISIONS.md](DECISIONS.md) dan [GAME_DESIGN.md](G
 
 ## Jalur rilis (20 Desember 2026)
 
+- Bab XII: penahanan Gerbang Barat tidak lagi ditentukan timer. Pasang dua penyangga untuk menahan gerbang tetap terbuka sambil menangani penjaga. Penyangga bisa dipasang dalam urutan mana saja, kondisi tiap penyangga tersimpan, dan setelah keduanya terkunci batu berhenti berjatuhan. Duel Aled dan ketukan di pintu raja tidak berubah. `npm run test:gate-braces` memeriksa penyangga dan reload di Chromium offline.
+
 - Bab VI: dua cermin di tangga paduan suara benar-benar membelokkan cahaya ke relung berbeda. Sejajarkan kedua cermin supaya sinar menunjukkan kait pintu, lalu buka pintunya. Arah cermin disimpan dan checkpoint sirkuit lama dimigrasikan. `npm run test:relay` memeriksa lintasan cahaya, tombol interaksi dan reload checkpoint di Chromium offline.
 
 - Bab XI: lorong gubernur sekarang punya tiga celah di bawah tenda kain, bergantian sisi jalan. Lampu menunjukkan batas yang sungguh menghalangi Kael; keluar dari jalur terang tidak membutuhkan damage, pertempuran, atau menunggu. Selesaikan ketiga lintasan untuk mencapai checkpoint perintah asli. Save layout 2 lama tetap masuk di lorong yang sama. `npm run test:awnings` memeriksa lintasan di Chromium offline; bukan pengukuran durasi manusia.

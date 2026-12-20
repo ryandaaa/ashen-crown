@@ -12,7 +12,7 @@ The west-gate bible governs revelation order. These implementation beats elabora
 | IX · The Hollow Kingdom | Cross the winter pass, tow the grain sled past two windbreaks and unload it at the dock, then recover the broken treaty under attack and bring it to Mathis. | Northern hunger and the broken promise predated the occupation. |
 | X · The Mender's Street | Search the empty shop, follow the alley through to the gate house, secure the winch passage, walk the old capstan around its ratchet to raise the grille, speak to Brask. | Odile carried Kael away. Someone took Kael's good coat from the tailor. |
 | XI · Under Northern Banners | Approach unarmed, cross the lamplit passage beneath three alternating cloth awnings, take the original order and reach Lucan. | Aled is the man in the coat. The old seal is proof of the king's order. |
-| XII · The West Gate | Remember the unanswered chapel door, hold the gate from inside, face Aled, take the steps to the king's door and knock. | Aled's grievance has its place; Kael chooses the people rather than wearing the oath as an excuse. The king is finally seen. |
+| XII · The West Gate | Remember the unanswered chapel door, seat both braces to hold the west gate open while clearing its defenders, face Aled, take the steps to the king's door and knock. | Aled's grievance has its place; Kael chooses the people rather than wearing the oath as an excuse. The king is finally seen. |
 
 Where the main path gives Kael a decision, the interlude supplies the cost from somebody else's perspective. Interludes reuse the single night, never add a failure reset, and do not reveal Kael's face early. Existing English dialogue in Chapters I–III is unchanged.
 

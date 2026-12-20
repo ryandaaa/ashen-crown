@@ -46,7 +46,7 @@ test('each objective advances to a restorable checkpoint; starting before a trig
       game = at(chapter, 0)
     for (const [i, beat] of data.beats.entries()) {
       assert.equal(game.index, i)
-      assert.ok(game.objective()[0].includes(beat.kind === 'haul' ? 'Hitch the grain sled' : beat.kind === 'capstan' ? 'Take the capstan bar' : beat.kind === 'awnings' ? game.awningRow.name : beat.kind === 'relay' ? game.target.name : game.circuit?.[0].name ?? beat.name))
+      assert.ok(game.objective()[0].includes(beat.kind === 'haul' ? 'Hitch the grain sled' : beat.kind === 'capstan' ? 'Take the capstan bar' : beat.kind === 'awnings' ? game.awningRow.name : beat.kind === 'relay' || beat.kind === 'brace-gate' ? game.target.name : game.circuit?.[0].name ?? beat.name))
       assert.equal(game.blocked(game.target.x, game.target.y), false)
       Object.assign(game.player, game.target)
       if (beat.kind === 'haul') {
@@ -81,6 +81,16 @@ test('each objective advances to a restorable checkpoint; starting before a trig
           Object.assign(game.player, game.target)
           assert.ok(game.act().some((e) => e.type === 'checkpoint'))
         }
+      } else if (beat.kind === 'brace-gate') {
+        game.step(1 / 60)
+        assert.ok(game.enemies.length)
+        for (let j = 0; j < 2; j++) {
+          Object.assign(game.player, game.target)
+          assert.ok(game.act().some((e) => e.type === 'checkpoint'))
+        }
+        assert.equal(game.index, i)
+        game.enemies.length = 0
+        game.step(1 / 60)
       } else if (game.circuit) {
         const circuit = game.circuit
         for (let j = 0; j < circuit.length; j++) {

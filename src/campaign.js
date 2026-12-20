@@ -1,3 +1,4 @@
+import { WEST_WINCH, WEST_BRACED, bracePrompt, nearestBrace, readBraceMask } from './gateBraces.js'
 import { CHOIR_LATCH, CHOIR_MIRRORS, relayTarget, relayTurn } from './choirRelay.js'
 import { MARKET_AWNINGS, awningTarget, crossAwning } from './marketAwnings.js'
 import { capstanTarget, tickCapstan } from './capstan.js'
@@ -55,6 +56,7 @@ export function readCampaignSave(raw) {
       ? raw.relay
       : raw.circuit === 2 ? 5 : raw.circuit === 1 ? 2 : 0
     : 0
+  const braces = data.beats[beat]?.kind === 'brace-gate' ? readBraceMask(raw.braces) : 0
   const cargo =
     data.beats[beat]?.kind === 'haul' && Number.isInteger(raw.cargo)
       ? clamp(raw.cargo, 0, GRAIN_STOPS.length - 1)
@@ -67,6 +69,7 @@ export function readCampaignSave(raw) {
     ...(circuit ? { circuit } : {}),
     ...(cargo ? { cargo } : {}),
     ...(relay ? { relay } : {}),
+    ...(braces ? { braces } : {}),
   }
 }
 
@@ -134,6 +137,7 @@ export class CampaignGame extends Game {
     this.circuitIndex = s.circuit || 0
     this.cargo = s.cargo || 0
     this.relay = s.relay || 0
+    this.braces = s.braces || 0
     this.sled = null
     this.hazardCycle = -1
     this.mirrorDuel = null
@@ -206,6 +210,8 @@ export class CampaignGame extends Game {
     return { ...row, y: pathY(this.data.path, row.x) }
   }
   get target() {
+    if (this.beat?.kind === 'brace-gate')
+      return nearestBrace(this.player, this.braces) ?? WEST_WINCH
     if (this.beat?.kind === 'relay') return relayTarget(this.relay)
     if (this.awningRow) return awningTarget(this.awningRow)
     if (this.capstan) return capstanTarget(this.capstan)
@@ -245,11 +251,14 @@ export class CampaignGame extends Game {
       ...(this.circuitIndex ? { circuit: this.circuitIndex } : {}),
       ...(this.cargo ? { cargo: this.cargo } : {}),
       ...(this.relay ? { relay: this.relay } : {}),
+      ...(this.braces ? { braces: this.braces } : {}),
     }
   }
   prompt() {
     if (!this.beat || this.locked) return null
     if (this.sled) return grainPrompt(this.player, this.sled, this.target, this.cargo === GRAIN_STOPS.length - 1)
+    if (this.beat.kind === 'brace-gate')
+      return this.squadStarted ? bracePrompt(this.player, this.braces) : null
     if (this.beat.kind === 'relay')
       return distance(this.player, this.target) < 46 ? { name: this.target.name } : null
     if (this.capstan)
@@ -277,6 +286,7 @@ export class CampaignGame extends Game {
     if (this.sled) return this.sled.hitched
       ? [GRAIN_STOPS[this.cargo].name, p]
       : ['Hitch the grain sled', this.sled]
+    if (b.kind === 'brace-gate') return [p.name ?? 'Clear the inner winch', p]
     if (this.beat.kind === 'relay') return [p.name, p]
     if (this.awningRow) return [this.awningRow.name, p]
     if (this.capstan)
@@ -327,6 +337,7 @@ export class CampaignGame extends Game {
     this.circuitIndex = 0
     this.cargo = 0
     this.relay = 0
+    this.braces = 0
     this.resetAwnings()
     this.resetSled()
     this.resetCapstan()
@@ -354,6 +365,17 @@ export class CampaignGame extends Game {
     const events = []
     if (!this.prompt() || this.beat.kind === 'talk') return events
     const b = this.beat
+    if (b.kind === 'brace-gate') {
+      const brace = bracePrompt(this.player, this.braces)
+      this.braces |= brace.id
+      events.push({ type: 'checkpoint' })
+      if (this.braces === WEST_BRACED) {
+        this.warning = null
+        events.push({ type: 'notice', text: 'The braces will keep the gate open.' })
+        if (!this.enemies.length) this.advance(events)
+      }
+      return events
+    }
     if (b.kind === 'relay') {
       if (this.target === CHOIR_LATCH) {
         events.push({ type: 'notice', text: 'A door between the burial slots.' })
@@ -531,6 +553,13 @@ export class CampaignGame extends Game {
       }
       if (events.some((e) => e.type === 'metal' && e.id === b.metal)) this.conductor.charged = true
       if (this.squadStarted && !this.enemies.length && this.conductor?.charged) this.advance(events)
+    } else if (b.kind === 'brace-gate') {
+      if (!this.squadStarted && distance(this.player, WEST_WINCH) < 176)
+        this.spawnSquad(b, WEST_WINCH, events)
+      if (this.squadStarted && this.braces === WEST_BRACED && !this.enemies.length) {
+        this.advance(events)
+        return events
+      }
     } else if (['clash', 'hold'].includes(b.kind)) {
       if (!this.squadStarted && d < 120) this.spawnSquad(b, point, events)
       if (this.squadStarted && b.kind === 'hold' && d < 80)
@@ -543,6 +572,7 @@ export class CampaignGame extends Game {
         this.advance(events)
     }
     const threat =
+      !(b.kind === 'brace-gate' && this.braces === WEST_BRACED) &&
       !this.memory &&
       !this.data.unarmed &&
       !(this.data.style === 'ship' && protectedShipZone(b)) &&
