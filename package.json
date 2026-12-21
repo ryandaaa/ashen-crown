@@ -14,6 +14,7 @@
     "test:rolling-cargo": "node scripts/check-rolling-cargo.mjs",
     "test:ossuary": "node scripts/check-ossuary.mjs",
     "test:relay": "node scripts/check-relay.mjs",
+    "test:market-crossing": "node scripts/check-market-crossing.mjs",
     "test:awnings": "node scripts/check-awnings.mjs",
     "test:capstan": "node scripts/check-capstan.mjs",
     "test:grain": "node scripts/check-grain.mjs",

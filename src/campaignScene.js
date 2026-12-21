@@ -1,3 +1,4 @@
+import { WATER_CART, FISH_STALL, DYE_CLOTH, MARKET_LAMPS, marketLight, clipMarketRay } from './marketCrossing.js'
 import { OSSUARY_SCREENS, OSSUARY_GRILLES, OSSUARY_STOPS, ossuaryPoint } from './ossuary.js'
 import { WEST_KEEP, WEST_PORTCULLIS, chainHandle, chainRatchet, makeWestChain, westEntry } from './westPass.js'
 import { NORTH_CUTS, NORTH_BARRIER } from './northPass.js'
@@ -593,6 +594,104 @@ function paintWestPass(c, game, bounds, imgs) {
 
 // Two displaced burial screens frame opposite openings. Slabs, bronze
 // plaques and the sparse lamp brackets identify the space without extra HUD.
+// The two inspection lanterns illuminate the same clipped fan tested by
+// marketSeen. Moving the cart or lowering the dyed cloth changes its shadow.
+function paintMarketCrossing(c,game,bounds,imgs) {
+  const {left,right}=bounds,yAt=x=>pathY(game.data.path,x)
+  const inView=(x,pad=120)=>x>left-pad&&x<right+pad
+  if(game.index>=7)for(const raw of MARKET_LAMPS) {
+    if(!inView(raw.x,210))continue
+    const lamp=marketLight(raw,yAt),edge=[]
+    for(let i=0;i<=34;i++)edge.push(clipMarketRay(lamp,
+      {x:lamp.x-lamp.half+2*lamp.half*i/34,y:lamp.farY},
+      (x,y)=>game.marketOccluded(x,y)))
+    const g=c.createRadialGradient(lamp.x,lamp.y,4,lamp.x,lamp.y,212)
+    g.addColorStop(0,'#e9bc6c96');g.addColorStop(.6,'#db9e4d65');g.addColorStop(1,'#c8843635')
+    poly(c,[[lamp.x,lamp.y],...edge.map(p=>[p.x,p.y])],g)
+    // Narrow bright beam origin and a northern wool-clad inspector, not an
+    // enemy that can be attacked. The visible fan does not pass through cover.
+    const {x,y}=lamp
+    dot(c,x,y,18,6,'#242632cc')
+    if(imgs.interlude_patrol){
+      c.save()
+      c.translate(Math.round(x),Math.round(y))
+      c.scale(lamp.side,1)
+      // Raised-lantern pose from the existing occupied-city patrol artwork.
+      c.drawImage(imgs.interlude_patrol,0,144,144,144,-72,-110,144,144)
+      c.restore()
+    }else{
+      c.fillStyle='#303945';c.fillRect(x-9,y-27,18,24)
+      c.fillStyle='#6d8190';c.fillRect(x-7,y-29,14,19)
+      c.fillStyle='#a3a7a6';c.fillRect(x-8,y-39,16,10)
+      prop(c,imgs,'lamp',x+14,y-5,.38)
+    }
+  }
+  const {x}=game.waterCart,y=yAt(x)
+  if(inView(x)){
+    const l=x-WATER_CART.halfX,r=x+WATER_CART.halfX
+    const q=(px,off,h=0)=>[px,yAt(px)+off-h]
+    // The exact cart footprint, worn axle and two tall casks are the shadow.
+    poly(c,[q(l,-15),q(r,-15),q(r,15),q(l,15)],'#302a30')
+    poly(c,[q(l,-15,13),q(r,-15,13),q(r,15,13),q(l,15,13)],'#81715d')
+    poly(c,[q(l,15,13),q(r,15,13),q(r,15),q(l,15)],'#544538')
+    for(let u=l+6;u<r;u+=12)poly(c,[q(u,-14,13),q(u+1,15,13),q(u+2,15,11),q(u+1,-14,11)],'#584a40')
+    for(const u of [x-37,x+37]){
+      dot(c,u,yAt(u)+17,11,13,'#302a2b','#a58b68')
+      dot(c,u,yAt(u)+17,3,4,'#b49a74')
+      poly(c,[[u-9,yAt(u)+13],[u+10,yAt(u)+19],[u+9,yAt(u)+21],[u-10,yAt(u)+15]],'#a3896c')
+      prop(c,imgs,'barrel',u,yAt(u)+3,.56)
+    }
+    prop(c,imgs,'barrel',x,y-3,.62)
+    const hx=x,hy=yAt(x)+WATER_CART.handle
+    poly(c,[[hx-18,hy],[hx+18,hy],[hx+18,hy-3],[hx-18,hy-3]],game.waterCart.engaged?'#ecd39b':'#a89174')
+    poly(c,[[hx-17,hy],[hx-19,hy+26],[hx-15,hy+26],[hx-13,hy]],'#6d5543')
+    poly(c,[[hx+15,hy],[hx+18,hy+26],[hx+22,hy+26],[hx+19,hy]],'#6d5543')
+  }
+  if(inView(FISH_STALL.left)){
+    const {left:l,right:r,low:a,high:b}=FISH_STALL
+    const q=(x,y,h=0)=>[x,yAt(x)+y-h]
+    poly(c,[q(l,a),q(r,a),q(r,b),q(l,b)],'#2f3037')
+    for(const xx of [l+6,r-6])for(const off of [a+4,b-4]){
+      c.fillStyle='#655141';c.fillRect(xx-3,yAt(xx)+off-25,6,25)
+    }
+    poly(c,[q(l,a,27),q(r,a,27),q(r,b,27),q(l,b,27)],'#75624f')
+    poly(c,[q(l,b,27),q(r,b,27),q(r,b,16),q(l,b,16)],'#544437')
+    for(let off=a+3;off<b-4;off+=11)
+      poly(c,[q(l+2,off,27),q(r-2,off,27),q(r-2,off+1,27),q(l+2,off+1,27)],'#a38a6e')
+    // Irregular fish on separate wet boards, not a generic striped platform.
+    for(let row=0;row<4;row++){
+      const off=a+8+row*15,xx=l+8+Math.floor(seed(row,l,11)*8),len=24+Math.floor(seed(row,l,3)*10)
+      const y=yAt(xx)+off-29
+      poly(c,[[xx-3,y-4],[xx+3,y],[xx-2,y+5],[xx+9,y+3],[xx+len-5,y+4],[xx+len,y],[xx+len-4,y-3],[xx+9,y-3]],row%2?'#95a1a4':'#708d96')
+      poly(c,[[xx+7,y-2],[xx+len-5,y-2],[xx+len-8,y],[xx+7,y+1]],'#c4c8c3')
+      c.fillStyle='#33383d';c.fillRect(xx+len-5,y-1,2,2)
+      c.fillStyle='#aaa294';c.fillRect(xx+4,y+5,14,1)
+    }
+    prop(c,imgs,'crate',r-8,yAt(r-8)+b+5,.30)
+  }
+  if(right>DYE_CLOTH.left-80&&left<DYE_CLOTH.right+80){
+    const {left:l,right:r,low}=DYE_CLOTH,down=game.marketClothDown
+    const q=(x,off,h=0)=>[x,yAt(x)+off-h]
+    for(const xx of [l,r]){
+      dot(c,xx,yAt(xx)+low,14,5,'#28242d')
+      c.fillStyle='#5a473a';c.fillRect(xx-3,yAt(xx)+low-50,6,50)
+      c.fillStyle='#a28a6e';c.fillRect(xx-2,yAt(xx)+low-48,2,45)
+    }
+    poly(c,[q(l,low,50),q(r,low,50),q(r,low,47),q(l,low,47)],'#b89b74')
+    for(let xx=l+3;xx<r;xx+=17){
+      const end=Math.min(xx+17,r),bottom=down?4+Math.floor(seed(xx,7,11)*5):37
+      poly(c,[q(xx,low,46),q(end,low,46),q(end,low,bottom),q(xx,low,bottom+3)],xx%3?'#785662':'#664853')
+      poly(c,[q(xx+2,low,44),q(xx+6,low,44),q(xx+6,low,bottom+5),q(xx+2,low,bottom+3)],'#a47b7f')
+    }
+    const px=218,py=yAt(px)+63
+    dot(c,px,py,12,5,'#22212c')
+    c.fillStyle='#765846';c.fillRect(px-4,py-32,8,32)
+    c.fillStyle='#c8a57a';c.fillRect(px-9,py-27,18,4)
+    c.beginPath();c.moveTo(px,py-26);c.lineTo(l,yAt(l)+low-50)
+    c.strokeStyle='#ae9471';c.lineWidth=2;c.stroke()
+  }
+}
+
 function paintOssuary(c,game,bounds,imgs) {
   const yAt=x=>pathY(game.data.path,x)
   const phase=game.index<2?0:game.index===2?game.ossuary:OSSUARY_STOPS.length
@@ -866,6 +965,7 @@ export function drawCampaignTerrain(c, game, bounds, imgs, time) {
   }
   while (groundCache.tiles.size > 4) groundCache.tiles.delete(groundCache.tiles.keys().next().value)
   if (game.chapter === 12 && !game.memory) paintWestPass(c,game,bounds,imgs)
+  if (game.chapter === 11 && !game.memory) paintMarketCrossing(c,game,bounds,imgs)
   if (game.chapter === 6 && !game.memory) paintOssuary(c,game,bounds,imgs)
   if (game.chapter === 9 && !game.memory) paintNorthPass(c,game,bounds,imgs)
   const target = game.sled && !game.sled.hitched ? game.sled : game.target

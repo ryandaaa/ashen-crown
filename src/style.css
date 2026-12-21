@@ -428,6 +428,11 @@ body.interlude :is(#vitals, #location, #mission, #boss, #marker, #skills, #joyst
     transform: scale(0.85);
     transform-origin: top right;
   }
+  #notice {
+    top: max(20%, 108px);
+    width: min(86vw, 540px);
+    font-size: 18px;
+  }
   #skills {
     gap: 8px;
     bottom: 24px;
@@ -442,6 +447,9 @@ body.interlude :is(#vitals, #location, #mission, #boss, #marker, #skills, #joyst
   }
   #mission {
     top: 69px;
+  }
+  #notice {
+    top: max(20%, 124px);
   }
 }
 @media (pointer: coarse) {

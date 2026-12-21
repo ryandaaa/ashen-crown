@@ -3,6 +3,7 @@ import {
   readWestLane, chainRatchet, portcullisExit,
   makeWestChain, chainPrompt, chainTarget, stepWestChain,
 } from './westPass.js'
+import { MARKET_STOPS, WATER_CART, readMarketCrossing, marketPoint, marketCart, cartHandle, crossingTarget, marketBlocked, pushWaterCart, marketSeen } from './marketCrossing.js'
 import { OSSUARY_STOPS, ossuaryBlocked, ossuaryPoint, ossuaryLamp, lampCarried, readOssuary } from './ossuary.js'
 import { northBlocked, northPoint, readNorthPass } from './northPass.js'
 import { readLashes, makeRolls, nearestLoad, lashable, tickRoll } from './rollingCargo.js'
@@ -75,6 +76,7 @@ export function readCampaignSave(raw) {
   const braces = data.beats[beat]?.kind === 'brace-gate' ? readBraceMask(raw.braces) : 0
   const westLane = data.beats[beat]?.kind === 'west-passage' ? readWestLane(raw.westLane) : 0
   const portcullis = data.beats[beat]?.kind === 'portcullis' && raw.portcullis === true
+  const market = data.beats[beat]?.kind === 'market-crossing' ? readMarketCrossing(raw.market) : 0
   const ossuary = data.beats[beat]?.kind === 'ossuary' ? readOssuary(raw.ossuary) : 0
   const north = data.beats[beat]?.kind === 'north-pass' ? readNorthPass(raw.north) : 0
   const cargo =
@@ -90,6 +92,7 @@ export function readCampaignSave(raw) {
     ...(cargo ? { cargo } : {}),
     ...(north ? { north } : {}),
     ...(ossuary ? { ossuary } : {}),
+    ...(market ? { market } : {}),
     ...(westLane ? { westLane } : {}),
     ...(portcullis ? { portcullis } : {}),
     ...(relay ? { relay } : {}),
@@ -165,6 +168,9 @@ export class CampaignGame extends Game {
     this.cargo = s.cargo || 0
     this.north = s.north || 0
     this.ossuary = s.ossuary || 0
+    this.market = s.market || 0
+    this.waterCart = marketCart(s.beat>7?1:this.market)
+    this.marketNotice=0
     this.ossuaryScout = false
     this.westLane = s.westLane || 0
     this.portcullis = !!s.portcullis
@@ -185,6 +191,11 @@ export class CampaignGame extends Game {
       this.blocked = (x,y) => old(x,y) || ossuaryBlocked(x, y-pathY(data.path,x),
         this.index < 2 ? 0 : this.index === 2 ? this.ossuary : OSSUARY_STOPS.length)
       this.crossbowCover = (e,x,y) => clipWestShot(e,x,y,(px,py)=>this.blocked(px,py))
+    }
+    if (s.chapter === 11 && !s.memory) {
+      const old=this.blocked
+      this.blocked=(x,y)=>old(x,y)||marketBlocked(x,y-pathY(data.path,x),
+        this.waterCart.x,this.index>7||(this.index===7&&this.market>=4))
     }
     this.relay = s.relay || 0
     this.braces = s.braces || 0
@@ -298,6 +309,16 @@ export class CampaignGame extends Game {
   get northStop() {
     return this.beat?.kind === 'north-pass' ? northPoint(this.north, x => pathY(this.data.path,x)) : null
   }
+  get marketCrossing() {
+    return this.beat?.kind === 'market-crossing'
+      ? crossingTarget(this.market,this.waterCart,x=>pathY(this.data.path,x)) : null
+  }
+  get marketClothDown() {
+    return this.index>7||(this.index===7&&this.market>=4)
+  }
+  marketOccluded(x,y) {
+    return marketBlocked(x,y-pathY(this.data.path,x),this.waterCart.x,this.marketClothDown)
+  }
   get ossuaryStop() {
     return this.beat?.kind === 'ossuary' ? ossuaryPoint(this.ossuary,x=>pathY(this.data.path,x)) : null
   }
@@ -308,6 +329,7 @@ export class CampaignGame extends Game {
     return this.ossuaryStop ? ossuaryLamp(this.ossuary,this.player,x=>pathY(this.data.path,x)) : null
   }
   get target() {
+    if (this.marketCrossing) return this.marketCrossing
     if (this.ossuaryStop) return this.ossuaryStop
     if (this.westPassTarget) return this.westPassTarget
     if (this.westChain) return chainTarget(this.westChain,x=>pathY(this.data.path,x))
@@ -346,6 +368,11 @@ export class CampaignGame extends Game {
     return this.beat?.boss ?? null
   }
   checkpoint() {
+    if(this.marketCrossing&&this.market){
+      if(this.market===1)return {x:WATER_CART.end,y:pathY(this.data.path,WATER_CART.end)+WATER_CART.handle}
+      const {x,y}=marketPoint(this.market-1,x=>pathY(this.data.path,x))
+      return {x,y}
+    }
     if (this.ossuaryStop && this.ossuary) {
       const {x,y}=ossuaryPoint(this.ossuary-1,x=>pathY(this.data.path,x))
       return {x,y}
@@ -389,6 +416,7 @@ export class CampaignGame extends Game {
       ...(this.cargo ? { cargo: this.cargo } : {}),
       ...(this.north ? { north: this.north } : {}),
       ...(this.ossuary ? { ossuary: this.ossuary } : {}),
+      ...(this.market ? { market: this.market } : {}),
       ...(this.westLane ? { westLane: this.westLane } : {}),
       ...(this.portcullis ? { portcullis: true } : {}),
       ...(this.relay ? { relay: this.relay } : {}),
@@ -400,6 +428,11 @@ export class CampaignGame extends Game {
   }
   prompt() {
     if (!this.beat || this.locked) return null
+    if (this.marketCrossing) {
+      if ((this.market===0&&!this.waterCart.engaged||this.market===3)&&distance(this.player,this.target)<23)
+        return {name:this.target.name}
+      return null
+    }
     if (this.ossuaryStop) return ['take','hang'].includes(this.ossuaryStop.action) &&
       distance(this.player,this.target)<24 ? {name:this.target.name} : null
     if (this.westPassTarget) return null
@@ -438,6 +471,7 @@ export class CampaignGame extends Game {
             : 'Chapter complete',
         null,
       ]
+    if (this.marketCrossing) return [p.name,p]
     if (this.ossuaryStop) return [p.name,p]
     if (this.westPassTarget) return [p.name,p]
     if (this.westChain) return [p.name,p]
@@ -468,6 +502,7 @@ export class CampaignGame extends Game {
   }
   _respawn(events) {
     super._respawn(events)
+    if(this.marketCrossing)this.waterCart=marketCart(this.market)
     Object.assign(this.player, this.checkpoint())
     this.held = 0
     this.squadStarted = false
@@ -511,6 +546,9 @@ export class CampaignGame extends Game {
     this.cargo = 0
     this.north = 0
     this.ossuary = 0
+    this.market = 0
+    this.waterCart=marketCart(this.index>7?1:0)
+    this.marketNotice=0
     this.ossuaryScout = false
     this.westLane = 0
     this.portcullis = false
@@ -547,6 +585,10 @@ export class CampaignGame extends Game {
     this.locked = true
     return this.beat.lines
   }
+  nextMarket(events) {
+    if(++this.market>=MARKET_STOPS.length)this.advance(events)
+    else events.push({type:'checkpoint'})
+  }
   nextOssuary(events) {
     this.squadStarted=false
     this.warning=null
@@ -557,6 +599,17 @@ export class CampaignGame extends Game {
     const events = []
     if (!this.prompt() || this.beat.kind === 'talk') return events
     const b = this.beat
+    if (this.marketCrossing) {
+      if(this.market===0){
+        this.waterCart.engaged=true
+        this.waterCart.grip=this.player.x-this.waterCart.x
+        events.push({type:'notice',text:'Keep Guard held and walk beside the cart. Its casks block the lantern.'})
+      }else if(this.market===3){
+        this.nextMarket(events)
+        events.push({type:'notice',text:'The cloth cuts off the far lantern.'})
+      }
+      return events
+    }
     if (this.ossuaryStop) {
       if (this.ossuaryStop.action === 'take')
         events.push({type:'notice',text:'Carry the lamp. Hang it before fighting.'})
@@ -725,7 +778,7 @@ export class CampaignGame extends Game {
     if (this.westChain?.engaged && !this.portcullis) controls = {
       ...controls, shift:false, space:false,
     }
-    const before = this.vaultSpan && { x: this.player.x, y: this.player.y }
+    const before = (this.vaultSpan||this.marketCrossing) && { x: this.player.x, y: this.player.y }
     const events = super.step(h, controls)
     if (events.some((e) => e.type === 'respawn')) return events
     if (this.sled?.hitched) {
@@ -804,7 +857,30 @@ export class CampaignGame extends Game {
         })
       }
     }
-    if (this.ossuaryStop) {
+    if (this.marketCrossing) {
+      const yAt=x=>pathY(this.data.path,x)
+      const result=this.market===0?pushWaterCart(this.waterCart,this.player,before,!!controls.guard,yAt):'idle'
+      if(result==='released')events.push({type:'notice',text:'Retake the cart handle and keep Guard held.'})
+      const seen=marketSeen(this.player,yAt,(x,y)=>this.marketOccluded(x,y))
+      if(seen) {
+        // A guard stops an exposed passerby at the lit edge. No health loss,
+        // combat or lost checkpoint; returning to cover always works.
+        this.moveBody(this.player,Math.min(0,seen.from-5-this.player.x),0,5)
+        if(this.market===0&&this.waterCart.x>WATER_CART.start+1){
+          // The inspector returns an exposed cart to its waiting position.
+          // The passerby retains their chapter checkpoint and health.
+          this.waterCart=marketCart(0)
+        }
+        if(this.elapsed>=this.marketNotice){
+          this.marketNotice=this.elapsed+1.6
+          events.push({type:'notice',text:'Lantern inspection. Stay behind the cart or cloth.'})
+        }
+      } else if(result==='parked'){
+        this.waterCart.x=WATER_CART.end
+        this.waterCart.engaged=false
+        this.nextMarket(events)
+      }else if(this.market!==0&&this.market!==3&&d<16)this.nextMarket(events)
+    } else if (this.ossuaryStop) {
       // The far sentry sights Kael before the second lamp is hung. The screen
       // stops the actual arrow; carrying the lamp leaves Guard and movement.
       if (this.ossuary >= 6 && this.ossuary <= 8 && !this.ossuaryScout &&

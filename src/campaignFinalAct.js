@@ -115,19 +115,19 @@ export const MARKET_CAMPAIGN = make(
   'clear',
   'market',
   [
-    n(-851, -82, 'Cloth market', 'sneak', 'Slip behind the cloth stalls'),
-    n(-612, 34, 'Cloth market', 'use', 'Lift the stall curtain'),
-    n(-357, 82, 'Oil stalls', 'sneak', 'Cross between the oil lamps'),
-    n(-133, -40, 'Oil stalls', 'use', 'Carry the covered oil lamp'),
+    n(-1831, -82, 'Cloth market', 'sneak', 'Slip behind the cloth stalls'),
+    n(-1592, 34, 'Cloth market', 'use', 'Lift the stall curtain'),
+    n(-1337, 82, 'Oil stalls', 'sneak', 'Cross between the oil lamps'),
+    n(-1113, -40, 'Oil stalls', 'use', 'Carry the covered oil lamp'),
     n(
-      95,
+      -885,
       -120,
       'Flower court',
       'sneak',
       'Wait for the lamplighter at the flower court',
     ),
     n(
-      329,
+      -651,
       -52,
       'Flower court',
       'collect',
@@ -136,11 +136,11 @@ export const MARKET_CAMPAIGN = make(
         item: 'market-coin',
       },
     ),
-    n(570, 75, 'Water court', 'deliver', 'Pay for a cup at the far screen', {
+    n(-410, 75, 'Water court', 'deliver', 'Pay for a cup at the far screen', {
       item: 'market-coin',
       text: 'The seller sets out the cup without turning around.',
     }),
-    n(812, 116, 'Water court', 'sneak', 'Cross beneath the awnings'),
+    n(812, 116, 'Water court', 'market-crossing', 'Cross the occupied water court'),
     n(
       1037,
       25,
