@@ -1085,6 +1085,18 @@ export function makeScene(canvas) {
         }
         actor(a, a === p || mirrored)
         if (mirrored) c.restore()
+        if (a === p && game.carriedLamp) {
+          // The light is visibly kept in Kael's free hand, in front of the
+          // existing actor sprite. The lamp is not an extra HUD icon.
+          const x=p.x+(p.fx<0?19:-19),y=p.y-29
+          box(x-2,y-14,4,5,'#b99b6a')
+          box(x-7,y-9,14,14,'#463a36')
+          box(x-6,y-8,12,2,'#bc9d6e')
+          box(x-4,y-5,8,8,'#efb96a')
+          box(x-2,y-3,4,5,'#ffe1a1')
+          box(x-1,y-6,2,10,'#7d684f')
+          box(x-7,y+4,14,2,'#ad9067')
+        }
         if (a === p && game.beat?.kind === 'ember') {
           const x = p.x + 11, y = p.y - 19
           oval(x, y + 4, 9, 4, '#22202a')

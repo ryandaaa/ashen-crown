@@ -1,3 +1,4 @@
+import { OSSUARY_SCREENS, OSSUARY_GRILLES, OSSUARY_STOPS, ossuaryPoint } from './ossuary.js'
 import { WEST_KEEP, WEST_PORTCULLIS, chainHandle, chainRatchet, makeWestChain, westEntry } from './westPass.js'
 import { NORTH_CUTS, NORTH_BARRIER } from './northPass.js'
 import { SHIP_LOADS, ROLL_AMPLITUDE } from './rollingCargo.js'
@@ -590,6 +591,88 @@ function paintWestPass(c, game, bounds, imgs) {
   if(state.latched){c.fillStyle='#c1ad83';c.fillRect(ratchet.x-7,ratchet.y-21,14,5)}
 }
 
+// Two displaced burial screens frame opposite openings. Slabs, bronze
+// plaques and the sparse lamp brackets identify the space without extra HUD.
+function paintOssuary(c,game,bounds,imgs) {
+  const yAt=x=>pathY(game.data.path,x)
+  const phase=game.index<2?0:game.index===2?game.ossuary:OSSUARY_STOPS.length
+  for(const wall of OSSUARY_SCREENS) {
+    if(wall.x<bounds.left-120||wall.x>bounds.right+120)continue
+    const {x,half,gap,opening}=wall
+    for(const [a,b] of [[-game.width-8,gap-opening],[gap+opening,game.width+8]]) {
+      const l=x-half,r=x+half
+      const p=(px,o,h=0)=>[px,yAt(px)+o-h]
+      poly(c,[p(l,a),p(r,a),p(r,b),p(l,b)],'#24242e')
+      poly(c,[p(l,a,19),p(l,b,19),p(l,b),p(l,a)],'#4d4a56')
+      poly(c,[p(r,a,19),p(r,b,19),p(r,b),p(r,a)],'#494651')
+      for(let off=a;off<b;off+=18) {
+        const end=Math.min(b,off+17),h=17+Math.floor(seed(x,off,6)*7)
+        const l=x-half,r=x+half
+        const p=(px,o,dy=0)=>[px,yAt(px)+o-dy]
+        poly(c,[p(l,off),p(r,off),p(r,end),p(l,end)],'#292731')
+        poly(c,[p(l,off,h),p(l,end,h),p(l,end),p(l,off)],'#514d59')
+        poly(c,[p(l,off,h),p(r,off,h),p(r,end,h),p(l,end,h)],'#85818a')
+        poly(c,[p(r,off,h),p(r,end,h),p(r,end),p(r,off)],'#45434f')
+        poly(c,[p(l+2,off+2,h),p(r-2,off+2,h),p(r-2,off+4,h),p(l+2,off+4,h)],'#b0a4a1')
+        c.fillStyle='#635e68';c.fillRect(l+5,yAt(l)+off-h+5,8,3)
+      }
+    }
+    // Stone wear in the middle of the opening traces the actual legal path.
+    for(let off=gap-opening+4;off<gap+opening-4;off+=12) {
+      const y=yAt(x)+off
+      poly(c,[[x-half-8,y],[x+half+8,y-3],[x+half+8,y+3],[x-half-8,y+6]],'#6b6870')
+    }
+  }
+  for(const gate of OSSUARY_GRILLES) {
+    const x=gate.x, y=yAt(x)
+    if(x<bounds.left-120||x>bounds.right+120)continue
+    const closed=phase<gate.opens
+    for(let off=-game.width;off<=game.width;off+=13) {
+      const yy=y+off
+      c.fillStyle='#272532';c.fillRect(x-10,yy,20,4)
+      if(closed){
+        poly(c,[[x-7,yy+2],[x+7,yy+4],[x+7,yy-27],[x-7,yy-29]],'#544e59')
+        poly(c,[[x-7,yy-29],[x+7,yy-27],[x+7,yy-23],[x-7,yy-25]],'#97908a')
+      }
+    }
+    // The unlocked iron leaf lies flush along the side recess.
+    if(!closed){
+      poly(c,[[x-7,y-99],[x+100,y-99],[x+100,y-108],[x-7,y-108]],'#77736f')
+      for(let j=0;j<100;j+=13){
+        c.fillStyle='#625d66';c.fillRect(x+j,y-135,4,30)
+      }
+    }
+  }
+  for(const [x,off] of [[-1195,-77],[-1105,-78],[-1035,78],[-765,77],[-635,70],[-535,-85]]) {
+    if(x<bounds.left-90||x>bounds.right+90)continue
+    const y=yAt(x)+off
+    const shape=[[x-27,y-8],[x+15,y-18],[x+35,y-9],[x+31,y+5],[x-15,y+15],[x-30,y+6]]
+    poly(c,shape,'#23252f')
+    poly(c,shape.map(([a,b])=>[a,b-11]),'#66626d')
+    poly(c,[[x-23,y-18],[x+13,y-26],[x+29,y-19],[x-13,y-9]],'#88808b')
+    poly(c,[[x-5,y-19],[x+6,y-22],[x+12,y-18],[x+1,y-15]],'#9b866b')
+  }
+  for(const i of [0,3,8,11]) {
+    const {x,y}=ossuaryPoint(i,yAt)
+    if(x<bounds.left-90||x>bounds.right+90)continue
+    dot(c,x,y+3,15,6,'#29252c')
+    c.fillStyle='#6e655e';c.fillRect(x-5,y-25,10,25)
+    c.fillStyle='#ac9b7e';c.fillRect(x-10,y-26,20,4)
+    c.fillStyle='#4b4248';c.fillRect(x-9,y-22,18,2)
+  }
+  const lamp=game.cryptLamp??(game.index>2?ossuaryPoint(11,yAt):null)
+  if(lamp){
+    const {x,y}=lamp
+    const pool=c.createRadialGradient(x,y-13,4,x,y-13,lamp.carried?126:220)
+    pool.addColorStop(0,'#e4b46b65');pool.addColorStop(1,'#efbd7200')
+    c.fillStyle=pool;c.fillRect(x-220,y-233,440,440)
+    if(!lamp.carried){
+      prop(c,imgs,'lamp',x,y-22,.48)
+      dot(c,x,y-37,4,3,'#ffe6a3')
+    }
+  }
+}
+
 function paintNorthPass(c, game, bounds, imgs) {
   const yAt = x => pathY(game.data.path,x)
   for (const cut of NORTH_CUTS) {
@@ -783,6 +866,7 @@ export function drawCampaignTerrain(c, game, bounds, imgs, time) {
   }
   while (groundCache.tiles.size > 4) groundCache.tiles.delete(groundCache.tiles.keys().next().value)
   if (game.chapter === 12 && !game.memory) paintWestPass(c,game,bounds,imgs)
+  if (game.chapter === 6 && !game.memory) paintOssuary(c,game,bounds,imgs)
   if (game.chapter === 9 && !game.memory) paintNorthPass(c,game,bounds,imgs)
   const target = game.sled && !game.sled.hitched ? game.sled : game.target
   if (game.sled) {
@@ -967,8 +1051,10 @@ export function drawCampaignTerrain(c, game, bounds, imgs, time) {
   if (game.memory || game.data.style === 'cathedral' || internalShip(game, game.player.x)) {
     const p = game.player,
       lit = game.data.style === 'cathedral' && game.flare > 0
-    const radius = lit ? 315 : game.memory ? 225 : 145
-    const g = c.createRadialGradient(p.x, p.y - 12, 24, p.x, p.y - 12, radius)
+    const lamp=game.cryptLamp
+    const center=lamp && !lamp.carried ? lamp : p
+    const radius = lit ? 315 : lamp ? lamp.carried ? 210 : 275 : game.memory ? 225 : 145
+    const g = c.createRadialGradient(center.x, center.y - 12, 24, center.x, center.y - 12, radius)
     g.addColorStop(0, '#12152200')
     g.addColorStop(1, game.memory ? '#12152276' : '#10131cc4')
     c.fillStyle = g

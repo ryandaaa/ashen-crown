@@ -1,6 +1,10 @@
-# Ashen Crown — serah terima 21 Desember 2026
+# Ashen Crown — serah terima 22 Desember 2026
 
 Buka [AGENTS.md](AGENTS.md), [DECISIONS.md](DECISIONS.md) dan [GAME_DESIGN.md](GAME_DESIGN.md) sebelum melanjutkan. Jika berpindah harness, cukup minta agen membaca AGENTS.md dari root proyek. Repo ada di GitHub (`ryandaaa/ashen-crown`, privat). Setiap pekerjaan di-commit setelah dicek dengan tes dan screenshot.
+
+## Jalur rilis (22 Desember 2026)
+
+- Bab VI: ruang ossuary diperpanjang dari nave dengan dua layar batu yang sungguh memutus jalur lurus; bukaannya bergantian di selatan lalu utara. Kael mengambil lampu, membawa cahaya (pedang, dash dan petir tidak aktif selama dibawa), menggantungnya pada braket untuk melawan regu tar/penjerat/prajurit dan regu galah/prajurit/batang besi/pemanah. Pemanah kedua menjaga jalan sebelum lampu digantung; layar batu memotong garis bidikan dan dampak panah, bukan sekadar gambar, sehingga Guard dan lintasan terlindung berguna. Dua kisi terbuka setelah masing-masing regu selesai, bukan karena menunggu timer. Lampu yang dibawa terlihat di tangan dan cahaya berpindah ke braket saat diletakkan; penanda, batu nisan dan bukaan persis di posisi logika. Dua belas tahap dengan save/reload/mati/backup; checkpoint choir dan pengungkapan Isidor yang lama tetap. 236 tes lulus termasuk pengujian dampak panah tertutup/terbuka, tidak menggandakan pemanah, dan lampu tersimpan. Rute robot VI 36,2 detik dari 28,3 (bukan durasi manusia), seluruh kampanye IV–XII tanpa kematian pada robot. Build mandiri, kontrol keyboard/mouse dari pengambilan lampu hingga tangga choir, pertarungan asli, pemulihan dua save, percobaan lintasan tertutup, dan emulasi joystick sentuh hingga menggantung lampu lulus. Screenshot desktop/sentuh memastikan lampu dan bukaan terlihat; cek polish nanti untuk overlap sesaat notifikasi panjang dengan objektif di layar HP landscape. Regresi browser umum offline, sembilan entri kampanye dan kredit, nested-path/backup, serta cermin choir dengan dial yang salah, reload dan latch terbuka semuanya lulus. HP fisik dan durasi manusia belum diukur. Berikutnya Bab XI (robot 28,3 detik), lalu X (31,4), tanpa filler.
 
 ## Jalur rilis (21 Desember 2026)
 

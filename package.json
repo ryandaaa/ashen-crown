@@ -12,6 +12,7 @@
     "test:vault-floor": "node scripts/check-vault-floor.mjs",
     "test:banner": "node scripts/check-banner.mjs",
     "test:rolling-cargo": "node scripts/check-rolling-cargo.mjs",
+    "test:ossuary": "node scripts/check-ossuary.mjs",
     "test:relay": "node scripts/check-relay.mjs",
     "test:awnings": "node scripts/check-awnings.mjs",
     "test:capstan": "node scripts/check-capstan.mjs",

@@ -35,7 +35,7 @@ export function runCampaign(seed = { chapter: 4, memory: 2, beat: 0 }) {
         else game.act()
         continue
       }
-      const e = game.enemies.reduce(
+      const e = game.carriedLamp ? null : game.enemies.reduce(
         (best, one) => (!best || dist(p, one) < dist(p, best) ? one : best),
         null,
       )
@@ -45,11 +45,11 @@ export function runCampaign(seed = { chapter: 4, memory: 2, beat: 0 }) {
         go = { x: e.x + (e.tarshield ? 22 : 0), y: e.y }
       }
       // Follow the authored centre line around corners, then move away from its edge to interact.
-      if (!e && !['north-pass','west-passage','portcullis'].includes(game.beat.kind) && Math.abs(p.x - go.x) > 95) {
+      if (!e && !['north-pass','west-passage','portcullis','ossuary'].includes(game.beat.kind) && Math.abs(p.x - go.x) > 95) {
         const x = p.x + Math.sign(go.x - p.x) * 56
         go = { x, y: pathY(game.data.path, x) }
       }
-      const guard = ['ember', 'vault-floor', 'rolling-cargo', 'portcullis'].includes(game.beat.kind) || game.data.unarmed || (ticks % 24 < 11 && !!e)
+      const guard = game.carriedLamp || ['ember', 'vault-floor', 'rolling-cargo', 'portcullis'].includes(game.beat.kind) || game.data.unarmed || (ticks % 24 < 11 && !!e)
       const dx = go.x - p.x,
         dy = go.y - p.y
       const input = {

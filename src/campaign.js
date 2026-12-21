@@ -3,6 +3,7 @@ import {
   readWestLane, chainRatchet, portcullisExit,
   makeWestChain, chainPrompt, chainTarget, stepWestChain,
 } from './westPass.js'
+import { OSSUARY_STOPS, ossuaryBlocked, ossuaryPoint, ossuaryLamp, lampCarried, readOssuary } from './ossuary.js'
 import { northBlocked, northPoint, readNorthPass } from './northPass.js'
 import { readLashes, makeRolls, nearestLoad, lashable, tickRoll } from './rollingCargo.js'
 import { BANNER_STOPS, bannerPoint, bannerStatus, stepBanner } from './fieldBanner.js'
@@ -74,6 +75,7 @@ export function readCampaignSave(raw) {
   const braces = data.beats[beat]?.kind === 'brace-gate' ? readBraceMask(raw.braces) : 0
   const westLane = data.beats[beat]?.kind === 'west-passage' ? readWestLane(raw.westLane) : 0
   const portcullis = data.beats[beat]?.kind === 'portcullis' && raw.portcullis === true
+  const ossuary = data.beats[beat]?.kind === 'ossuary' ? readOssuary(raw.ossuary) : 0
   const north = data.beats[beat]?.kind === 'north-pass' ? readNorthPass(raw.north) : 0
   const cargo =
     data.beats[beat]?.kind === 'haul' && Number.isInteger(raw.cargo)
@@ -87,6 +89,7 @@ export function readCampaignSave(raw) {
     ...(circuit ? { circuit } : {}),
     ...(cargo ? { cargo } : {}),
     ...(north ? { north } : {}),
+    ...(ossuary ? { ossuary } : {}),
     ...(westLane ? { westLane } : {}),
     ...(portcullis ? { portcullis } : {}),
     ...(relay ? { relay } : {}),
@@ -161,6 +164,8 @@ export class CampaignGame extends Game {
     this.circuitIndex = s.circuit || 0
     this.cargo = s.cargo || 0
     this.north = s.north || 0
+    this.ossuary = s.ossuary || 0
+    this.ossuaryScout = false
     this.westLane = s.westLane || 0
     this.portcullis = !!s.portcullis
     this.westChain = null
@@ -174,6 +179,12 @@ export class CampaignGame extends Game {
     if (s.chapter === 9 && !s.memory) {
       const old = this.blocked
       this.blocked = (x,y) => old(x,y) || northBlocked(x, y - pathY(data.path,x), this.index <= 1)
+    }
+    if (s.chapter === 6 && !s.memory) {
+      const old = this.blocked
+      this.blocked = (x,y) => old(x,y) || ossuaryBlocked(x, y-pathY(data.path,x),
+        this.index < 2 ? 0 : this.index === 2 ? this.ossuary : OSSUARY_STOPS.length)
+      this.crossbowCover = (e,x,y) => clipWestShot(e,x,y,(px,py)=>this.blocked(px,py))
     }
     this.relay = s.relay || 0
     this.braces = s.braces || 0
@@ -287,7 +298,17 @@ export class CampaignGame extends Game {
   get northStop() {
     return this.beat?.kind === 'north-pass' ? northPoint(this.north, x => pathY(this.data.path,x)) : null
   }
+  get ossuaryStop() {
+    return this.beat?.kind === 'ossuary' ? ossuaryPoint(this.ossuary,x=>pathY(this.data.path,x)) : null
+  }
+  get carriedLamp() {
+    return this.ossuaryStop && lampCarried(this.ossuary)
+  }
+  get cryptLamp() {
+    return this.ossuaryStop ? ossuaryLamp(this.ossuary,this.player,x=>pathY(this.data.path,x)) : null
+  }
   get target() {
+    if (this.ossuaryStop) return this.ossuaryStop
     if (this.westPassTarget) return this.westPassTarget
     if (this.westChain) return chainTarget(this.westChain,x=>pathY(this.data.path,x))
     if (this.northStop) return this.northStop
@@ -325,6 +346,10 @@ export class CampaignGame extends Game {
     return this.beat?.boss ?? null
   }
   checkpoint() {
+    if (this.ossuaryStop && this.ossuary) {
+      const {x,y}=ossuaryPoint(this.ossuary-1,x=>pathY(this.data.path,x))
+      return {x,y}
+    }
     if (this.beat?.kind === 'west-passage' && this.westLane) {
       const {x,y}=westEntry(this.westLane,x=>pathY(this.data.path,x))
       if (this.westLane >= 3) return {x:-282,y:pathY(this.data.path,-282)+(this.westLane===3?-96:96)}
@@ -363,6 +388,7 @@ export class CampaignGame extends Game {
       ...(this.circuitIndex ? { circuit: this.circuitIndex } : {}),
       ...(this.cargo ? { cargo: this.cargo } : {}),
       ...(this.north ? { north: this.north } : {}),
+      ...(this.ossuary ? { ossuary: this.ossuary } : {}),
       ...(this.westLane ? { westLane: this.westLane } : {}),
       ...(this.portcullis ? { portcullis: true } : {}),
       ...(this.relay ? { relay: this.relay } : {}),
@@ -374,6 +400,8 @@ export class CampaignGame extends Game {
   }
   prompt() {
     if (!this.beat || this.locked) return null
+    if (this.ossuaryStop) return ['take','hang'].includes(this.ossuaryStop.action) &&
+      distance(this.player,this.target)<24 ? {name:this.target.name} : null
     if (this.westPassTarget) return null
     if (this.westChain) return chainPrompt(this.westChain,this.player,x=>pathY(this.data.path,x))
     if (this.northStop) return this.northStop.latch && distance(this.player,this.target) < 32
@@ -410,6 +438,7 @@ export class CampaignGame extends Game {
             : 'Chapter complete',
         null,
       ]
+    if (this.ossuaryStop) return [p.name,p]
     if (this.westPassTarget) return [p.name,p]
     if (this.westChain) return [p.name,p]
     if (this.northStop) return [this.northStop.name, p]
@@ -442,6 +471,7 @@ export class CampaignGame extends Game {
     Object.assign(this.player, this.checkpoint())
     this.held = 0
     this.squadStarted = false
+    this.ossuaryScout = false
     this.warning = null
     this.mirrorDuel = null
     this.mirrorSweep = null
@@ -480,6 +510,8 @@ export class CampaignGame extends Game {
     this.circuitIndex = 0
     this.cargo = 0
     this.north = 0
+    this.ossuary = 0
+    this.ossuaryScout = false
     this.westLane = 0
     this.portcullis = false
     this.relay = 0
@@ -515,10 +547,23 @@ export class CampaignGame extends Game {
     this.locked = true
     return this.beat.lines
   }
+  nextOssuary(events) {
+    this.squadStarted=false
+    this.warning=null
+    if (++this.ossuary >= OSSUARY_STOPS.length) this.advance(events)
+    else events.push({type:'checkpoint'})
+  }
   act() {
     const events = []
     if (!this.prompt() || this.beat.kind === 'talk') return events
     const b = this.beat
+    if (this.ossuaryStop) {
+      if (this.ossuaryStop.action === 'take')
+        events.push({type:'notice',text:'Carry the lamp. Hang it before fighting.'})
+      else events.push({type:'notice',text:'The bracket takes the lamp. Your hands are free.'})
+      this.nextOssuary(events)
+      return events
+    }
     if (this.westChain) {
       this.westChain.engaged = true
       events.push({type:'notice',text:'Hold Guard and walk the chain back to the floor ratchet.'})
@@ -674,6 +719,9 @@ export class CampaignGame extends Game {
       shift: false,
       space: false,
     }
+    if (this.carriedLamp) controls = {
+      ...controls, attack:false, q:false, e:false, r:false, shift:false, space:false,
+    }
     if (this.westChain?.engaged && !this.portcullis) controls = {
       ...controls, shift:false, space:false,
     }
@@ -756,7 +804,37 @@ export class CampaignGame extends Game {
         })
       }
     }
-    if (this.westPassTarget) {
+    if (this.ossuaryStop) {
+      // The far sentry sights Kael before the second lamp is hung. The screen
+      // stops the actual arrow; carrying the lamp leaves Guard and movement.
+      if (this.ossuary >= 6 && this.ossuary <= 8 && !this.ossuaryScout &&
+          this.player.x > -1070) {
+        this.ossuaryScout=true
+        const bow=createCrossbowman(-510,pathY(this.data.path,-510)-53)
+        bow.wardBow=true
+        this.enemies.push(bow)
+        events.push({type:'campaignCombat'},{type:'notice',text:'A bow beyond the stone screen. Keep the lamp behind cover.'})
+      }
+      if (point.action==='walk' && d<16) this.nextOssuary(events)
+      if (point.action==='fight') {
+        if (!this.squadStarted && d<105) {
+          this.squadStarted=true
+          for (const [kind,x,offset] of point.squad) {
+            const y=pathY(this.data.path,x)+offset
+            if (kind==='crossbow') {
+              if (this.ossuaryScout) continue
+              this.ossuaryScout=true
+              const bow=createCrossbowman(x,y)
+              bow.wardBow=true
+              this.enemies.push(bow)
+            } else if (SPECIAL[kind]) this.enemies.push(SPECIAL[kind](x,y))
+            else this._spawnEnemy(x,y)
+          }
+          events.push({type:'campaignCombat'})
+        }
+        if (this.squadStarted && !this.enemies.length) this.nextOssuary(events)
+      }
+    } else if (this.westPassTarget) {
       if (!this.westLane && d < 22) {
         this.westLane = point.lane
         events.push({type:'checkpoint'})

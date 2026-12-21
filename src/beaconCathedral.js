@@ -78,12 +78,9 @@ export const CATHEDRAL_CAMPAIGN = define(
   'indoors',
   'cathedral',
   [
-    at(-724, 112, 'The outer nave', 'reach', 'Find the first stair beneath the nave'),
-    at(-506, 52, 'The outer nave', 'use', 'Lift the fallen lamp'),
-    at(-283, -69, 'The outer nave', 'hold', 'Keep the ossuary passage clear', {
-      seconds: 7,
-      squad: ['net', 'guard', 'tar'],
-    }),
+    at(-1760, 112, 'The outer nave', 'reach', 'Find the first stair beneath the nave'),
+    at(-1505, 52, 'The outer nave', 'use', 'Lift the fallen lamp'),
+    at(-283, -69, 'The ossuary', 'ossuary', 'Bring the lamp through the burial aisles'),
     at(-59, -111, 'The choir stair', 'reach', 'Follow the worn edge of the choir stair'),
     at(171, 18, 'The choir stair', 'relay', 'Carry the lamp beam to the door'),
     at(411, 109, 'Reliquary doors', 'collect', 'Take the loose brass plate', { item: 'plate' }),

@@ -46,10 +46,23 @@ test('each objective advances to a restorable checkpoint; starting before a trig
       game = at(chapter, 0)
     for (const [i, beat] of data.beats.entries()) {
       assert.equal(game.index, i)
-      assert.ok(game.objective()[0].includes(['west-passage','portcullis'].includes(beat.kind) ? game.target.name : beat.kind === 'north-pass' ? game.northStop.name : beat.kind === 'haul' ? 'Hitch the grain sled' : beat.kind === 'capstan' ? 'Take the capstan bar' : beat.kind === 'awnings' ? game.awningRow.name : beat.kind === 'vault-floor' ? game.vaultSpan.name : beat.kind === 'banner-escort' ? game.bannerStop().name : beat.kind === 'rolling-cargo' ? game.target.name : beat.kind === 'relay' || beat.kind === 'brace-gate' ? game.target.name : game.circuit?.[0].name ?? beat.name))
+      assert.ok(game.objective()[0].includes(['west-passage','portcullis','ossuary'].includes(beat.kind) ? game.target.name : beat.kind === 'north-pass' ? game.northStop.name : beat.kind === 'haul' ? 'Hitch the grain sled' : beat.kind === 'capstan' ? 'Take the capstan bar' : beat.kind === 'awnings' ? game.awningRow.name : beat.kind === 'vault-floor' ? game.vaultSpan.name : beat.kind === 'banner-escort' ? game.bannerStop().name : beat.kind === 'rolling-cargo' ? game.target.name : beat.kind === 'relay' || beat.kind === 'brace-gate' ? game.target.name : game.circuit?.[0].name ?? beat.name))
       assert.equal(game.blocked(game.target.x, game.target.y), false)
       Object.assign(game.player, game.target)
-      if (beat.kind === 'west-passage') {
+      if (beat.kind === 'ossuary') {
+        for (let j=0;j<20&&game.index===i;j++) {
+          Object.assign(game.player, {x:game.target.x,y:game.target.y})
+          if (game.prompt()) game.act()
+          else {
+            game.step(1/60)
+            if (game.squadStarted) {
+              assert.ok(game.enemies.length)
+              game.enemies.length=0
+              game.step(1/60)
+            }
+          }
+        }
+      } else if (beat.kind === 'west-passage') {
         for (let j=0;j<10&&game.index===i;j++) {
           Object.assign(game.player,{x:game.target.x,y:game.target.y})
           game.step(1/60)
