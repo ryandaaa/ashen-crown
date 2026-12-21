@@ -23,6 +23,9 @@ export function houseOverlays(game) {
     case 'defend':
       return ['narrative_house_gap', 'narrative_window_peek']
     case 'bridge':
+    case 'eastwatch-watch':
+    case 'eastwatch-cart':
+    case 'eastwatch-enter':
     case 'captain':
     case 'orders':
       return ['narrative_house_open', 'narrative_window_open']

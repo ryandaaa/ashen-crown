@@ -10,6 +10,7 @@ npm test
 npm run build
 npm run test:browser
 npm run test:ward
+npm run test:eastwatch
 npm run test:backwash
 npm run test:grain
 npm run test:capstan

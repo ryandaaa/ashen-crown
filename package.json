@@ -18,6 +18,7 @@
     "test:grain": "node scripts/check-grain.mjs",
     "test:backwash": "node scripts/check-backwash.mjs",
     "test:ward": "node scripts/check-ward.mjs",
+    "test:eastwatch": "node scripts/check-eastwatch.mjs",
     "test:varric": "node scripts/check-varric.mjs",
     "perf": "node scripts/perf.mjs",
     "test:campaign": "node scripts/check-campaign.mjs",

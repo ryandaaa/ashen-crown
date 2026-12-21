@@ -1,3 +1,4 @@
+import { EASTWATCH_STAGES, WATCH_POST, GATE, CART_START, cartApproach, cartBlocks, fenceBlocks, pushCart, isEastwatchStage } from './eastwatch.js'
 import { Game } from './engine.js'
 import { scout, storyAt } from './story.js'
 import { blocked, river, onBridge } from './world.js'
@@ -21,6 +22,9 @@ const checkpoints = {
   doors: [-400, 120],
   bell: [45, 82],
   bridge: [282, 67],
+  'eastwatch-watch': [728, -67],
+  'eastwatch-cart': [805, 137],
+  'eastwatch-enter': [965, 52],
   captain: [845, -20],
   orders: [967, 10],
 }
@@ -93,18 +97,21 @@ export class RoadGame extends Game {
     this.road = Object.hasOwn(checkpoints, stage) ? stage : 'mira'
     this.bakehouseRevisited = false
     this.swordLeft = false
-    this.blocked = (x, y) => blocked(x, y) || (!this.open && onBridge(x, y) && x >= 430)
+    this.blocked = (x, y) => blocked(x, y) || (!this.open && onBridge(x, y) && x >= 430) ||
+      fenceBlocks(this.road,x,y) || cartBlocks(this.cart,x,y)
     this.checkpoint()
   }
   get open() {
-    return ['bridge', 'captain', 'orders'].includes(this.road)
+    return ['bridge', ...EASTWATCH_STAGES, 'captain', 'orders'].includes(this.road)
   }
   get savedRoad() {
     return this.road === 'defend' ? 'bell' : this.road
   }
   checkpoint() {
     this.road = this.savedRoad
-    this.wave = this.road === 'orders' ? 3 : 0
+    this.wave = this.road === 'orders' ? 3 : isEastwatchStage(this.road) ? -1 : 0
+    this.watchStarted = false
+    this.cart = this.road === 'eastwatch-cart' ? { ...CART_START } : null
     const [x, y] = checkpoints[this.road]
     Object.assign(this.player, { x, y })
     this.charge = 0
@@ -135,6 +142,11 @@ export class RoadGame extends Game {
       this._spawnEnemy(1155, -64)
       this._spawnEnemy(1155, 64)
       events.push({ type: 'captain' })
+    } else if (n === 1 && this.road === 'bridge') {
+      this.road = 'eastwatch-watch'
+      this.wave = -1
+      this.watchStarted = false
+      events.push({type:'checkpoint'}, {type:'notice',text:'The watchyard bars the road. Clear the sentries first.'})
     } else if (n === 2) {
       // Keep the original ambush, then give the captain a separate checkpoint.
       this.road = 'captain'
@@ -210,6 +222,31 @@ export class RoadGame extends Game {
         this.charge = Math.min(chargeTime, this.charge + 2.25)
       this._defend(dt, events)
     }
+    if (this.road === 'eastwatch-watch') {
+      if (!this.watchStarted && dist(this.player,WATCH_POST)<146) {
+        this.watchStarted=true
+        for(const [x,y] of [[794,-82],[843,-31],[896,-75],[900,-147]])
+          this._spawnEnemy(x,y)
+        this.enemies.push(createCrossbowman(935,-112))
+        events.push({type:'eastwatchCombat'})
+      } else if (this.watchStarted && wasFighting && !this.enemies.length) {
+        this.road='eastwatch-cart'
+        this.cart={...CART_START}
+        events.push({type:'eastwatchClear'}, {type:'checkpoint'},
+          {type:'notice',text:'The watch is clear. Push the weighted cart onto the gate plate.'})
+      }
+    } else if (this.road === 'eastwatch-cart') {
+      if (pushCart(this.cart,this.player,input||{},dt,blocked)) {
+        this.cart=null
+        this.road='eastwatch-enter'
+        events.push({type:'checkpoint'}, {type:'notice',text:'The gate rises. The captain is inside.'})
+      }
+    } else if (this.road === 'eastwatch-enter' &&
+        this.player.x>GATE.x+18 && Math.abs(this.player.y-GATE.y)<GATE.gap-8) {
+      this.road='captain'
+      this.wave=0
+      events.push({type:'checkpoint'})
+    }
     if (this.wave === 3) this.road = 'orders'
     return events
   }
@@ -235,7 +272,7 @@ export function roadAction(g) {
     return { name: 'Listen at the well', lines: wellTalk }
   if (g.road === 'bell' && dist(g.player, bell) < 110)
     return { name: 'Ring the storm bell', action: 'ring' }
-  if (g.road === 'bridge' && atHouse) return { name: 'Answer the window', lines: shutterTalk }
+  if ((g.road === 'bridge' || isEastwatchStage(g.road)) && atHouse) return { name: 'Answer the window', lines: shutterTalk }
   if (g.road === 'orders' && g.finished && atHouse) {
     if (g.swordLeft) return null
     if (g.bakehouseRevisited) {
@@ -262,6 +299,14 @@ export function roadGoal(g) {
       return ['Find out who is behind the sixth door', bakehouse]
     case 'bell':
       return ['Ring the storm bell', bell]
+    case 'eastwatch-watch':
+      return g.enemies.length
+        ? ['Clear the Eastwatch sentries · '+g.enemies.length,g.enemies.reduce((a,b)=>dist(g.player,a)<dist(g.player,b)?a:b)]
+        : ['Reach the watchyard',WATCH_POST]
+    case 'eastwatch-cart':
+      return ['Push the weighted cart onto the plate',cartApproach(g.cart)]
+    case 'eastwatch-enter':
+      return ['Enter the opened watch gate',{x:GATE.x+37,y:GATE.y}]
     case 'defend': {
       const remaining = Math.ceil(chargeTime - g.charge)
       if (!remaining) return ['Clear the remaining guards · ' + g.enemies.length, g.enemies[0]]

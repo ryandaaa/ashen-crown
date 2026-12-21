@@ -1,3 +1,4 @@
+import { isEastwatchStage } from './eastwatch.js'
 import { roadAction, roadGoal } from './road.js'
 import { Game } from './engine.js'
 import { updateBoss } from './boss.js'
@@ -170,7 +171,7 @@ export function interaction(g) {
 export function objective(g) {
   if (g.ironhold) return ironholdObjective(g)
   const p = g.player
-  if (g.road === 'defend') return roadGoal(g)
+  if (g.road === 'defend' || isEastwatchStage(g.road)) return roadGoal(g)
   if (g.road && !g.open && !g.enemies.length) return roadGoal(g)
   if (g.enemies.length) {
     const closest = g.enemies.reduce((a, b) =>

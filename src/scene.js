@@ -1,3 +1,4 @@
+import { EASTWATCH_STAGES, GATE, WATCH_POST, CART_START, CART_PLATE, gateReleased, gateLineX } from './eastwatch.js'
 import { WASH, washEdge } from './backwash.js'
 import { drawCampaignTerrain, drawCampaignWalker, drawCampaignSpeaker, drawGrainSled } from './campaignScene.js'
 import { drawPortal } from './portal.js'
@@ -1148,6 +1149,55 @@ export function makeScene(canvas) {
       c.restore()
     }
     if (!travel) drawGuide(c, game, time, reduce, imgs.chevron)
+    if (!forest && game.road && ['bridge', ...EASTWATCH_STAGES, 'captain', 'orders'].includes(game.road) &&
+        right > 720 && left < 1120) {
+      const open = gateReleased(game.road)
+      // The watchyard has a physical post line and a weighted plate on the south lane.
+      const plate=CART_PLATE
+      oval(plate.x,plate.y,32,14,'#392c286a')
+      box(plate.x-23,plate.y-11,46,23,'#615047')
+      box(plate.x-19,plate.y-9,38,19,open?'#ae8b54':'#827365')
+      for(let i=0;i<5;i++) line(plate.x-18+i*8,plate.y-8,plate.x-14+i*8,plate.y+8,'#4e4036',2)
+      line(plate.x,plate.y+14,GATE.x-15,GATE.bottom-25,'#69513d',3)
+      const cart=game.cart ?? (open ? CART_PLATE : CART_START)
+      list.push({...cart,eastwatchCart:true})
+      // Mud-polished wheel ruts identify the approach rather than adding another control.
+      for(let i=0;i<8;i++) {
+        const x=CART_START.x-42+i*18
+        for(const side of [-1,1]) line(x,CART_START.y+side*13,x+13,CART_START.y+side*13,'#6d553c92',2)
+      }
+      for(let y=GATE.top;y<=GATE.bottom;y+=28) {
+        const middle=Math.abs(y-GATE.y)<GATE.gap
+        if(middle && open) continue
+        const height=middle?33:45
+        const x=gateLineX(y)
+        box(x-7,y-height,12,height+4,'#513b35')
+        box(x-5,y-height,4,height,'#a1845a')
+        if(middle) box(x-8,y-height+10,15,5,'#866e55')
+        const next=y+28
+        if(next<=GATE.bottom && (!open||Math.abs(next-GATE.y)>=GATE.gap)){
+          line(x,y-height+17,gateLineX(next),next-height+17,'#75583e',5)
+          line(x,y-12,gateLineX(next),next-12,'#513b35',4)
+          if(middle) line(x,y-height+4,gateLineX(next),next-12,'#9c7950',3)
+        }
+      }
+      for(const side of [-1,1]){
+        const y=GATE.y+side*(GATE.gap+6)
+        const x=gateLineX(y)
+        box(x-10,y-67,20,69,'#382b28')
+        box(x-6,y-68,6,67,'#b08e5b')
+        box(x-16,y-73,32,7,'#765440')
+      }
+      // A watch rack, red pennant and lantern distinguish the north encounter.
+      const w=WATCH_POST
+      box(w.x-22,w.y-45,5,45,'#56413c')
+      box(w.x+21,w.y-45,5,45,'#56413c')
+      line(w.x-20,w.y-39,w.x+23,w.y-39,'#8d6b4a',4)
+      box(w.x-12,w.y-38,27,17,'#713e45')
+      box(w.x-8,w.y-34,19,2,'#c98b68')
+      glow(w.x+34,w.y-29,35,warm,.31)
+      box(w.x+30,w.y-31,6,13,'#eeb971')
+    }
     if (!forest && game.road) {
       const active = game.road === 'defend'
       if (!game.open) {
@@ -1214,6 +1264,16 @@ export function makeScene(canvas) {
     if (game.wave === 3 && !game.finished) list.push({ ...orders, letter: true })
     list.sort((a, b) => a.y - b.y)
     for (const o of list) {
+      if (o.eastwatchCart) {
+        const {x,y}=o
+        oval(x,y,30,10,'#2b261f75')
+        const im=imgs.cart
+        if(im) {
+          const w=92,h=Math.round(im.height/im.width*w)
+          c.drawImage(im,x-w/2,y-h*.86,w,h)
+        }
+        continue
+      }
       if (o.coastSign) {
         const { x, y } = o
         oval(x, y, 22, 8, '#150c2766')

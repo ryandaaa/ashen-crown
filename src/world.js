@@ -259,6 +259,13 @@ export function landscape() {
     if (water(x, y) || street(x, y) < 13 || Math.hypot((x - 1000) * 0.6, y) < 184) continue
     add(choose(['bush', 'flowers', 'flowers', 'rock']), x, y, 0, 0.35 + rand() * 0.61, rand() < 0.5)
   }
+  // The south watchyard lane needs a clear view of the real cart and pressure plate.
+  // Remove only its foreground canopies after the seeded scenery has been generated.
+  for (let i=props.length-1;i>=0;i--) {
+    const p=props[i]
+    if (['oak','oak2','pine'].includes(p.name) && p.x>770 && p.x<1160 && p.y>125 && p.y<390)
+      props.splice(i,1)
+  }
   for (const p of props) {
     if (p.radius) obstacles.push(p)
     if (['oak', 'oak2'].includes(p.name)) foliage.push(p)

@@ -1146,6 +1146,11 @@ function step() {
   taps.clear()
   for (const e of events) {
     audio.play(e.type)
+    if (e.type === 'eastwatchCombat' || e.type === 'eastwatchClear') {
+      audio.battle(e.type === 'eastwatchCombat')
+      audio.play(e.type === 'eastwatchCombat' ? 'wave' : 'clear')
+      save()
+    }
     if (e.type === 'raid' || e.type === 'captain') {
       audio.battle(true)
       audio.play('wave')

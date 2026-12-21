@@ -4,6 +4,8 @@ Buka [AGENTS.md](AGENTS.md), [DECISIONS.md](DECISIONS.md) dan [GAME_DESIGN.md](G
 
 ## Jalur rilis (20 Desember 2026)
 
+- Bab I Eastwatch: ambush generik setelah jembatan diganti halaman penjaga dengan regu yang punya posisi tetap, lalu gerbang fisik terpisah. Pemain mendorong gerobak berbobot ke pelat untuk melonggarkan gerbang, melewati bukaan dan baru menghadapi kapten. Tiga checkpoint baru bisa diekspor; save lama dan pengungkapan surat tetap. `npm run test:eastwatch` menguji kontrol dan reload.
+
 - Bab IV: tiga muatan bergerak melintasi dek seiring oleng kapal. Kael dapat menahan muatan dengan Guard, atau mengikatnya ketika geraknya melambat; muatan yang tidak diam dapat mendorongnya. Posisi muatan yang sudah diikat disimpan, dan urutan perjalanan menuju ruang peta dan pengakuan Danek tetap. `npm run test:rolling-cargo` menguji lintasan dan reload.
 
 - Bab VIII: pertahanan panji tidak lagi berdasarkan 9 detik diam. Hadda membawa panji ke parit rendah dan perlindungan gerobak. Ia menurunkan panji dan berhenti kalau Kael menjauh atau lawan menghalangi jalur. Buka jalan, dampingi Hadda, lalu lanjut dari checkpoint parit bila reload. Pengakuan Hadda dan posisi beat lama tetap. `npm run test:banner` menguji pengawalan, reload dan penyelesaian encounter melalui kontrol sungguhan di Chromium offline. 201 tes otomatis lulus; durasi pemain manusia belum terverifikasi.
