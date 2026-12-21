@@ -3,7 +3,7 @@ import { outworkDrawItems,drawOutworkItem } from './outworks.js'
 import { drawFordRipples } from './woodFord.js'
 import { EASTWATCH_STAGES, GATE, WATCH_POST, CART_START, CART_PLATE, gateReleased, gateLineX } from './eastwatch.js'
 import { WASH, washEdge } from './backwash.js'
-import { drawCampaignTerrain, drawCampaignWalker, drawCampaignSpeaker, drawGrainSled } from './campaignScene.js'
+import { drawCampaignTerrain, drawCampaignWalker, drawCampaignSpeaker, drawGrainSled, drawFieldRider } from './campaignScene.js'
 import { drawPortal } from './portal.js'
 import { drawPassage } from './travel.js'
 import { makeGuide } from './guidance.js'
@@ -1058,6 +1058,7 @@ export function makeScene(canvas) {
       activeLights = []
       drawCampaignTerrain(c, game, { left, top, right, bottom }, imgs, reduce ? 0 : t)
       const crew = game.escort ? [game.escort] : []
+      if (game.chapter === 8 && !game.memory) crew.push(...game.fieldRiders)
       if (game.sled) {
         crew.push(game.sled)
         if (game.sled.hitched) {
@@ -1066,6 +1067,10 @@ export function makeScene(canvas) {
         }
       }
       for (const a of [p, ...game.enemies, ...crew].sort((a, b) => a.y - b.y)) {
+        if (a.fieldRider) {
+          drawFieldRider(c,a,reduce?0:t)
+          continue
+        }
         if (a === game.sled) {
           drawGrainSled(c, a)
           continue

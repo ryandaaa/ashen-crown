@@ -1,3 +1,5 @@
+import { FORD_STOPS, FORD_NEAR, FORD_HADDA_END, fordPoint, fordBlocked, fordChannel, fordDrift, stepFordCarrier, readFord } from './bannerFord.js'
+import { FIELD_ENTRY, FIELD_MIN, FIELD_STOPS, OPENING_CHARGES, CAPTAIN_CHARGES, fieldPoint, fieldBlocked, readField, chargeFrame, chargeContact } from './fieldCharge.js'
 import { SIGNAL_STOPS, signalPoint, signalCheckpoint, readSignal, makeSignalLever, signalGrip, stepSignalLever } from './signalOptic.js'
 import { DRAFT_OPEN, DRAFT_STOPS, draftPoint, draftBlocked, readDraft, draftDisplacement } from './draftPass.js'
 import { RIVER_POINTS, ICE_BREAK, readRiver, riverPoint, riverCheckpoint, riverBlocked, iceStress } from './frozenRiver.js'
@@ -83,6 +85,8 @@ export function readCampaignSave(raw) {
   const market = data.beats[beat]?.kind === 'market-crossing' ? readMarketCrossing(raw.market) : 0
   const ossuary = data.beats[beat]?.kind === 'ossuary' ? readOssuary(raw.ossuary) : 0
   const optic=data.beats[beat]?.kind==='signal-optic'?readSignal(raw.optic,raw.circuit):0
+  const ford=data.beats[beat]?.kind==='banner-ford'?readFord(raw.ford):0
+  const field=data.beats[beat]?.kind==='field-line'?readField(raw.field):0
   const draft = data.beats[beat]?.kind==='draft-pass' ? readDraft(raw.draft) : 0
   const river = data.beats[beat]?.kind === 'frozen-river' ? readRiver(raw.river) : 0
   const riverBroken = raw.chapter === 9 && !memory && beat >= 10 && raw.riverBroken === true
@@ -102,6 +106,8 @@ export function readCampaignSave(raw) {
     ...(cargo ? { cargo } : {}),
     ...(north ? { north } : {}),
     ...(cistern ? { cistern } : {}),
+    ...(field ? { field } : {}),
+    ...(ford ? { ford } : {}),
     ...(draft ? { draft } : {}),
     ...(optic ? { optic } : {}),
     ...(river ? { river: riverBroken&&river===2?1:river } : {}),
@@ -157,7 +163,7 @@ export class CampaignGame extends Game {
     const s = readCampaignSave(raw)
     if (!s) throw new RangeError('Invalid Ashen Crown campaign checkpoint')
     const data = s.memory ? INTERLUDES[s.memory] : CAMPAIGN[s.chapter]
-    const minX = data.path[0][0] - 192,
+    const minX = s.chapter===8&&!s.memory?FIELD_MIN:data.path[0][0]-192,
       maxX = data.path.at(-1)[0] + 168
     const wide = corridorWidth(data.style)
     super(
@@ -186,6 +192,10 @@ export class CampaignGame extends Game {
     this.cistern = s.cistern || 0
     this.river = s.river || 0
     this.draft=s.draft||0
+    this.field=s.field||0
+    this.ford=s.ford||0
+    this.chargeHits=new Map()
+    this.chargeCues=new Map()
     this.optic=s.optic||0
     this.signalLever=makeSignalLever()
     this.draftNotice=0
@@ -211,6 +221,11 @@ export class CampaignGame extends Game {
     if (s.chapter === 10 && !s.memory) {
       const old=this.blocked
       this.blocked=(x,y)=>old(x,y)||cisternBlocked(x,y-pathY(data.path,x),this.index<8?0:this.index===8?this.cistern:CISTERN_STOPS.length)
+    }
+    if(s.chapter===8&&!s.memory){
+      const old=this.blocked
+      this.blocked=(x,y)=>old(x,y)||fieldBlocked(x,y-pathY(data.path,x))||fordBlocked(x,y-pathY(data.path,x))
+      this.crossbowCover=(e,x,y)=>clipWestShot(e,x,y,(px,py)=>this.blocked(px,py))
     }
     if (s.chapter === 5 && !s.memory) {
       const old=this.blocked
@@ -341,6 +356,23 @@ export class CampaignGame extends Game {
     return this.beat?.kind === 'west-passage'
       ? westLaneTarget(this.westLane,this.player,x=>pathY(this.data.path,x)) : null
   }
+  get fordStop(){
+    return this.beat?.kind==='banner-ford'?fordPoint(FORD_STOPS[this.ford],x=>pathY(this.data.path,x)):null
+  }
+  get fieldStop(){
+    return this.beat?.kind==='field-line'?fieldPoint(FIELD_STOPS[this.field],x=>pathY(this.data.path,x)):null
+  }
+  get chargeLanes(){
+    if(this.chapter!==8||this.memory)return []
+    if(this.fieldStop)return OPENING_CHARGES
+    if(this.index===12&&this.squadStarted)return CAPTAIN_CHARGES
+    return []
+  }
+  get fieldRiders(){
+    return this.chargeLanes.map(lane=>chargeFrame(lane,this.elapsed)).filter(f=>f?.kind==='rider').map(f=>({
+      ...f, y:pathY(this.data.path,f.x)+f.lane.offset, fieldRider:true,
+    }))
+  }
   get opticStop(){
     return this.beat?.kind==='signal-optic'?signalPoint(this.optic,this.signalLever,x=>pathY(this.data.path,x)):null
   }
@@ -376,6 +408,8 @@ export class CampaignGame extends Game {
     return this.ossuaryStop ? ossuaryLamp(this.ossuary,this.player,x=>pathY(this.data.path,x)) : null
   }
   get target() {
+    if (this.fordStop) return this.fordStop
+    if (this.fieldStop) return this.fieldStop
     if (this.opticStop) return this.opticStop
     if (this.draftStop) return this.draftStop
     if (this.riverStop) return this.riverStop
@@ -419,6 +453,14 @@ export class CampaignGame extends Game {
     return this.beat?.boss ?? null
   }
   checkpoint() {
+    if(this.fordStop&&this.ford){
+      const {x,y}=fordPoint(FORD_STOPS[this.ford-1],x=>pathY(this.data.path,x))
+      return {x,y}
+    }
+    if(this.fieldStop){
+      const p=fieldPoint(this.field?FIELD_STOPS[this.field-1]:FIELD_ENTRY,x=>pathY(this.data.path,x))
+      return {x:p.x,y:p.y}
+    }
     if(this.opticStop&&this.optic){
       const {x,y}=signalCheckpoint(this.optic,x=>pathY(this.data.path,x))
       return {x,y}
@@ -480,6 +522,8 @@ export class CampaignGame extends Game {
       ...(this.cargo ? { cargo: this.cargo } : {}),
       ...(this.north ? { north: this.north } : {}),
       ...(this.cistern ? { cistern: this.cistern } : {}),
+      ...(this.field ? { field:this.field } : {}),
+      ...(this.ford ? { ford:this.ford } : {}),
       ...(this.draft ? { draft: this.draft } : {}),
       ...(this.optic ? { optic:this.optic } : {}),
       ...(this.river ? { river: this.river } : {}),
@@ -498,6 +542,8 @@ export class CampaignGame extends Game {
   }
   prompt() {
     if (!this.beat || this.locked) return null
+    if(this.fordStop)return this.fordStop.action==='use'&&distance(this.player,this.target)<25?{name:this.target.name}:null
+    if(this.fieldStop)return null
     if(this.opticStop)return this.optic<5&&!this.signalLever.engaged&&distance(this.player,this.target)<24?{name:this.target.name}:null
     if(this.draftStop)return this.draftStop.action==='latch'&&distance(this.player,this.target)<24?{name:this.target.name}:null
     if(this.riverStop)return null
@@ -545,6 +591,11 @@ export class CampaignGame extends Game {
             : 'Chapter complete',
         null,
       ]
+    if (this.fordStop) {
+      if(p.action==='escort'&&this.escort&&Math.hypot(this.escort.x-this.player.x,this.escort.y-this.player.y)>142)return ['Stay close to Hadda',this.escort]
+      return [p.name,p]
+    }
+    if (this.fieldStop) return [p.name,p]
     if (this.opticStop) return [p.name,p]
     if (this.draftStop) return [p.name,p]
     if (this.riverStop) return [this.river===1&&this.riverBroken?'The ice broke. Follow the stone causeway':p.name,p]
@@ -629,6 +680,10 @@ export class CampaignGame extends Game {
     this.cistern = 0
     this.river=0
     this.draft=0
+    this.field=0
+    this.ford=0
+    this.chargeHits.clear()
+    this.chargeCues.clear()
     this.optic=0
     this.signalLever=makeSignalLever()
     this.draftNotice=0
@@ -675,6 +730,41 @@ export class CampaignGame extends Game {
     this.locked = true
     return this.beat.lines
   }
+  nextFord(events){
+    this.squadStarted=false
+    if(++this.ford>=FORD_STOPS.length)this.advance(events)
+    else events.push({type:'checkpoint'})
+  }
+  fordEscort(){
+    const yAt=x=>pathY(this.data.path,x)
+    const spot=this.ford>=7?fordPoint(FORD_HADDA_END,yAt):this.ford>=3?
+      fordPoint(FORD_NEAR,yAt):this.checkpoint()
+    return {x:spot.x,y:spot.y,fx:1,fy:0,role:'Hadda',hp:100,moving:false,bannerLow:false}
+  }
+  nextField(events){
+    this.squadStarted=false
+    if(++this.field>=FIELD_STOPS.length)this.advance(events)
+    else events.push({type:'checkpoint'})
+  }
+  stepFieldCharges(h,events){
+    const yAt=x=>pathY(this.data.path,x)
+    for(const lane of this.chargeLanes){
+      const f=chargeFrame(lane,this.elapsed)
+      if(!f)continue
+      const p=this.player
+      if(f.kind==='warning'&&p.x>lane.to-45&&p.x<lane.from+44&&
+         Math.abs(p.y-yAt(p.x)-lane.offset)<59&&this.chargeCues.get(lane.id)!==f.cycle){
+        this.chargeCues.set(lane.id,f.cycle)
+        events.push({type:'notice',text:'Hooves in the marked rut. Step aside or Guard.'})
+      }
+      if(this.chargeHits.get(lane.id)===f.cycle||!chargeContact(f,chargeFrame(lane,this.elapsed-h),p,yAt))continue
+      this.chargeHits.set(lane.id,f.cycle)
+      this._hurtPlayer(p.guard?4:14,events)
+      const direction=p.y>=yAt(p.x)+lane.offset?1:-1
+      this.moveBody(p,p.guard?-7:-19,direction*(p.guard?7:23),5)
+      if(p.hp<=0){this._respawn(events);break}
+    }
+  }
   nextOptic(events){
     if(++this.optic>=SIGNAL_STOPS.length)this.advance(events)
     else events.push({type:'checkpoint'})
@@ -712,6 +802,11 @@ export class CampaignGame extends Game {
     const events = []
     if (!this.prompt() || this.beat.kind === 'talk') return events
     const b = this.beat
+    if(this.fordStop){
+      this.nextFord(events)
+      events.push({type:'notice',text:this.ford===4?'Keep Guard held through the deeper water. Hadda will hold the near end.':'The guide rope holds. Hadda can cross now.'})
+      return events
+    }
     if(this.opticStop){
       if(this.optic===3){
         signalGrip(this.signalLever,this.player)
@@ -916,6 +1011,10 @@ export class CampaignGame extends Game {
     const before = (this.vaultSpan||this.marketCrossing||this.riverStop||this.opticStop) && { x: this.player.x, y: this.player.y }
     const events = super.step(h, controls)
     if (events.some((e) => e.type === 'respawn')) return events
+    if(this.chargeLanes.length){
+      this.stepFieldCharges(h,events)
+      if(events.some(e=>e.type==='respawn'))return events
+    }
     if(this.draftStop){
       const push=(actor,scale=1)=>{
         const dy=draftDisplacement(actor.x,actor.y-pathY(this.data.path,actor.x),this.draft,this.elapsed,h,!!actor.guard,!!actor.dash)*scale
@@ -1005,7 +1104,60 @@ export class CampaignGame extends Game {
         })
       }
     }
-    if(this.opticStop){
+    if(this.fordStop){
+      const yAt=x=>pathY(this.data.path,x)
+      const carrier=this.escort??=this.fordEscort()
+      const dy=fordDrift(this.player,this.ford,yAt,this.elapsed,h)
+      if(dy)this.moveBody(this.player,0,dy,5)
+      const carry=(goal,maxGap=142)=>{
+        const arrived=stepFordCarrier(carrier,this.player,goal,h,(...args)=>this.moveBody(...args),maxGap)
+        const drift=fordDrift(carrier,this.ford,yAt,this.elapsed,h)
+        if(drift&&!arrived)this.moveBody(carrier,0,drift*.58,8)
+        if(!arrived&&fordChannel(carrier.x))carrier.bannerLow=true
+        return arrived
+      }
+      if(point.action==='escort'){
+        if(carry(point)&&distance(this.player,point)<45)this.nextFord(events)
+      }else if(point.action==='walk'){
+        if(distance(this.player,point)<17)this.nextFord(events)
+      }else if(point.action==='shelter'){
+        if(!this.squadStarted&&this.player.x>2045){
+          this.squadStarted=true
+          for(const [kind,x,o] of [['guard',2129,14],['hook',2172,-69],['net',2220,-9]]){
+            const y=yAt(x)+o
+            if(SPECIAL[kind])this.enemies.push(SPECIAL[kind](x,y))
+            else this._spawnEnemy(x,y)
+          }
+          events.push({type:'campaignCombat'})
+        }
+        if(this.enemies.some(e=>distance(e,carrier)<66)){
+          carrier.moving=false
+          carrier.bannerLow=true
+        }else if(carry(fordPoint(FORD_HADDA_END,yAt),270)&&this.squadStarted&&!this.enemies.length){
+          this.nextFord(events)
+        }
+      }else{
+        carrier.moving=false
+        carrier.bannerLow=false
+      }
+    } else if(this.fieldStop){
+      if(point.squad){
+        if(!this.squadStarted&&d<101){
+          this.squadStarted=true
+          for(const [kind,x,offset] of point.squad){
+            const y=pathY(this.data.path,x)+offset
+            if(kind==='crossbow'){
+              const bow=createCrossbowman(x,y)
+              bow.wardBow=true
+              this.enemies.push(bow)
+            }else if(SPECIAL[kind])this.enemies.push(SPECIAL[kind](x,y))
+            else this._spawnEnemy(x,y)
+          }
+          events.push({type:'campaignCombat'})
+        }
+        if(this.squadStarted&&!this.enemies.length)this.nextField(events)
+      }else if(d<17)this.nextField(events)
+    } else if(this.opticStop){
       if(this.optic===3&&this.signalLever.engaged){
         const result=stepSignalLever(this.signalLever,this.player,before,x=>pathY(this.data.path,x),!!controls.guard)
         if(result==='released')events.push({type:'notice',text:'The lever slipped. Retake it and keep Guard held.'})
@@ -1278,6 +1430,9 @@ export class CampaignGame extends Game {
         this.advance(events)
     }
     const threat =
+      b.kind !== 'banner-ford' &&
+      b.kind !== 'field-line' &&
+      !(this.chapter === 8 && !this.memory && this.index === 12) &&
       b.kind !== 'draft-pass' &&
       !(b.kind === 'brace-gate' && this.braces === WEST_BRACED) &&
       !this.memory &&

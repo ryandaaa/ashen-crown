@@ -1,3 +1,5 @@
+import { FORD_CHANNELS,FORD_NEAR,FORD_FAR,fordPoint } from './bannerFord.js'
+import { FIELD_BANKS, OPENING_CHARGES, CAPTAIN_CHARGES, CHARGE_WARNING, chargeFrame } from './fieldCharge.js'
 import { SIGNAL_STOPS, SIGNAL_HANDLE, signalBeam } from './signalOptic.js'
 import { DRAFT_START, DRAFT_END, DRAFT_GATE, DRAFT_OPEN, DRAFT_STOPS, draftWalls, draftSheltered, draftStrength } from './draftPass.js'
 import { RIVER_LEFT, RIVER_RIGHT, ICE_OFFSET, ICE_HALF, STONE_HALF, ICE_BREAK, stoneOffset } from './frozenRiver.js'
@@ -1235,6 +1237,186 @@ function paintVaultSpan(c, imgs, span, center, swung, crossed, width) {
   prop(c, imgs, 'lamp', x - 45, y - 26, 0.42)
 }
 
+function paintBannerFord(c,game,bounds,time) {
+  if(bounds.right<1600||bounds.left>2140)return
+  const yAt=x=>pathY(game.data.path,x)
+  const q=(x,o,h=0)=>[x,yAt(x)+o-h]
+  const margin=game.width+15,first=FORD_CHANNELS[0],second=FORD_CHANNELS[1]
+  // Upstream the two cuts join around the gravel bar, outside walkable
+  // space. Their on-screen collision edges stay exact within the field.
+  const north=Math.min(-margin-85,bounds.top-yAt(first.left)-25,bounds.top-yAt(second.right)-25)
+  poly(c,[q(first.left-18,north),q(second.right+20,north),q(second.right,-margin),
+    q(second.left,-margin),q(1847,-margin-24),q(first.right,-margin),q(first.left,-margin)],'#435964')
+  for(const b of FORD_CHANNELS){
+    const l=b.left,r=b.right,w=game.width+15
+    if(r<bounds.left-80||l>bounds.right+80)continue
+    // Flow continues past the bounds of the usable field. The light strip
+    // and submerged stones agree with the actual walking aperture.
+    const top=Math.min(-w-35,bounds.top-yAt(l)-15,bounds.top-yAt(r)-15)
+    const bot=Math.max(w+35,bounds.bottom-yAt(l)+15,bounds.bottom-yAt(r)+15)
+    poly(c,[q(l-15,top),q(l,-w),q(l,w),q(l-20,bot),q(r+20,bot),q(r,w),q(r,-w),q(r+14,top)],'#435964')
+    const a=b.offset-b.half,z=b.offset+b.half
+    poly(c,[q(l,a),q(r,a),q(r,z),q(l,z)],'#658084')
+    for(let x=l;x<r;x+=16){
+      const end=Math.min(r,x+16),o=b.offset+(seed(x,a,11)-.5)*18
+      poly(c,[q(x,o-13),q(end,o-16),q(end,o+10),q(x+1,o+15)],'#84938d')
+      poly(c,[q(x+2,o-9),q(end-2,o-13),q(end-1,o-9),q(x+3,o-4)],'#a5a79a')
+      poly(c,[q(x+5,o+9),q(end,o+4),q(end,o+9),q(x+5,o+14)],'#6e8281')
+      const crest=b.offset+(seed(x,b.offset,12)-.5)*39
+      poly(c,[q(x+2,crest),q(end,crest-4),q(end-2,crest-2),q(x+4,crest+2)],'#bdc5b39c')
+    }
+    for(let i=0;i<19;i++){
+      const px=l+7+seed(i,l,4)*(r-l-15)
+      const start=Math.max(top, -w-44)
+      const span=Math.min(bot,w+44)-start
+      const o=start+(seed(i,l,6)*span+(time||0)*(36+seed(i,l,7)*20))%span
+      if(o>=a-4&&o<=z+2&&i%3===0)continue
+      poly(c,[q(px,o),q(px+3,o+8),q(px+4,o+18),q(px+1,o+12)],'#a7b4b267')
+    }
+    for(let o=-w;o<w;o+=15){
+      const depth=4+seed(o,l,2)*9
+      poly(c,[q(l,o),q(l-depth,o+2),q(l-4,o+8),q(l,o+11)],'#776866')
+      poly(c,[q(r,o),q(r+depth,o+2),q(r+5,o+8),q(r,o+12)],'#80706d')
+    }
+  }
+  const phase=game.index<11?0:game.index===11?game.ford:8
+  const a=fordPoint(FORD_NEAR,yAt),b=fordPoint(FORD_FAR,yAt)
+  for(const p of [a,b]){
+    dot(c,p.x,p.y+3,15,6,'#303039')
+    c.fillStyle='#766350';c.fillRect(p.x-5,p.y-36,10,36)
+    c.fillStyle='#b09374';c.fillRect(p.x-8,p.y-36,16,5)
+    c.fillStyle='#4e4549';c.fillRect(p.x-7,p.y-15,14,4)
+    poly(c,[[p.x-6,p.y-22],[p.x+5,p.y-18],[p.x+5,p.y-15],[p.x-6,p.y-19]],'#bd9c72')
+    poly(c,[[p.x-5,p.y-11],[p.x-13,p.y+4],[p.x-8,p.y+7],[p.x+1,p.y-9]],'#5f514a')
+  }
+  if(phase<4){
+    for(let i=0;i<3;i++)dot(c,a.x+9,a.y+3-i,13-i*3,4-i*.6,'#ab9877','#61574e')
+  }else{
+    const p=phase>=6?b:game.player
+    const mx=(a.x+p.x)*.5,my=(a.y+p.y)*.5+8
+    c.beginPath();c.moveTo(a.x,a.y-14);c.lineTo(mx,my-9);c.lineTo(p.x,p.y-(phase>=6?14:22))
+    c.strokeStyle='#37333a';c.lineWidth=5;c.stroke()
+    c.strokeStyle='#c5ac81';c.lineWidth=2;c.stroke()
+  }
+}
+
+function paintChargeField(c,game,bounds,imgs) {
+  const yAt=x=>pathY(game.data.path,x)
+  const q=(x,o,h=0)=>[x,yAt(x)+o-h]
+  for(const b of FIELD_BANKS){
+    if(b.right<bounds.left-80||b.left>bounds.right+80)continue
+    // Wheel ruts end where the two solid earth banks begin.
+    for(let x=b.left-38;x<b.right+29;x+=18){
+      const o=b.offset+(b.offset>0?34:-37)
+      const end=x+14+seed(x,o,8)*7
+      poly(c,[q(x,o-9),q(end,o-11),q(end,o-5),q(x,o-3)],'#42353b')
+      poly(c,[q(x+2,o+8),q(end-2,o+5),q(end,o+11),q(x,o+13)],'#493b3d')
+    }
+    for(let x=b.left;x<b.right;x+=18){
+      const end=Math.min(b.right,x+18),a=b.offset-b.half,d=b.offset+b.half
+      const h=8+Math.round(seed(x,b.offset,19)*9),seam=x+5+seed(x,b.offset,3)*6
+      poly(c,[q(x,a),q(end,a),q(end,d),q(x,d)],'#443437')
+      poly(c,[q(x,a,h),q(end,a,h-2),q(end,d,h),q(x,d,h)],'#7b6659')
+      poly(c,[q(x,d,h),q(end,d,h),q(end,d),q(x,d)],'#534044')
+      poly(c,[q(x+3,a+2,h),q(end-2,a+3,h),q(end-3,a+5,h),q(x+2,a+5,h)],'#a2826c')
+      poly(c,[q(seam,a+6,h),q(seam+3,a+5,h),q(seam+4,d-3,h),q(seam+1,d-3,h)],'#63504b')
+    }
+    for(const x of [b.left+13,b.right-11]){
+      const y=yAt(x)+b.offset,dir=b.offset>0?1:-1
+      poly(c,[[x-3,y+dir*7],[x+2,y+dir*9],[x+7,y-23],[x+2,y-26]],'#71604d')
+      poly(c,[[x+2,y-25],[x+15,y-23],[x+11,y-14],[x+3,y-16]],'#866357')
+    }
+  }
+  const lanes=[...OPENING_CHARGES,...CAPTAIN_CHARGES]
+  const active=new Set(game.chargeLanes)
+  for(const lane of lanes){
+    if(lane.from<bounds.left-60||lane.to>bounds.right+60)continue
+    const state=active.has(lane)?chargeFrame(lane,game.elapsed):null
+    const warning=state?.kind==='warning',off=lane.offset,half=lane.half
+    const from=Math.max(lane.to,Math.floor((bounds.left-35)/29)*29),to=Math.min(lane.from,bounds.right+35)
+    for(let x=from;x<to;x+=29){
+      const end=Math.min(to,x+24)
+      // Footprints are not the warning; the salmon stroke shows the exact
+      // occupied width only before the rider enters it.
+      for(const side of [-1,1]){
+        const y=off+side*(8+Math.round(seed(x,off,10)*5))
+        poly(c,[q(x,y),q(x+6,y-3),q(x+11,y+1),q(x+3,y+4)],'#473b41')
+      }
+      if(warning){
+        poly(c,[q(x,off-half),q(end,off-half),q(end,off+half),q(x,off+half)],'#c8765c45')
+        const warm=state.clock>CHARGE_WARNING*.65?'#e6a280b9':'#b777648f'
+        poly(c,[q(x,off-half),q(end,off-half),q(end,off-half+2),q(x,off-half+2)],warm)
+        poly(c,[q(x,off+half-2),q(end,off+half-2),q(end,off+half),q(x,off+half)],warm)
+      }
+    }
+  }
+}
+export function drawFieldRider(c, rider, time) {
+  const x=Math.round(rider.x),y=Math.round(rider.y)
+  const stride=time?Math.floor(rider.clock*16)%4:1
+  const p=(points,fill)=>poly(c,points.map(([a,b])=>[x+a,y+b]),fill)
+  dot(c,x+1,y+3,38,8,'#2b252f80')
+  for(let i=0;i<5;i++){
+    const dx=39+i*7,dust=6+seed(x/16,i,11)*7
+    p([[dx,dust-5],[dx+8,dust-4],[dx+5,dust+1],[dx-1,dust]],i<2?'#98746594':'#8b6e6768')
+  }
+  c.drawImage(fieldRiderSprite(stride),x-60,y-90,124,98)
+}
+const riderSprites=new Map()
+function fieldRiderSprite(stride){
+  if(riderSprites.has(stride))return riderSprites.get(stride)
+  const sprite=document.createElement('canvas')
+  sprite.width=62;sprite.height=49
+  const c=sprite.getContext('2d')
+  c.setTransform(.5,0,0,.5,30,45)
+  const bob=[0,-2,-3,-1][stride]
+  const p=(points,fill)=>poly(c,points,fill)
+  // Staggered joints, dark far legs, then the chestnut body and rider.
+  const gait=[[-17,13,11,-14],[-22,-7,17,7],[5,-21,6,25],[17,4,-17,-5]][stride]
+  for(const [i,base] of [-21,-12,17,27].entries()){
+    const toe=base+gait[i],knee=base+gait[i]*.49,top=-29+bob,end=i%2?-2:1
+    p([[base-4,top],[base+4,top-1],[knee+4,-13],[toe+4,end],
+      [toe-4,end+1],[knee-3,-10]],i%2?'#493039':'#352a34')
+    p([[toe-4,end-2],[toe+4,end-2],[toe+6,end+1],[toe-4,end+3]],'#291e29')
+  }
+  p([[-27,-43+bob],[-12,-49+bob],[20,-45+bob],[36,-38+bob],[38,-25+bob],
+    [26,-19+bob],[-18,-21+bob],[-29,-29+bob]],'#412b33')
+  p([[-25,-40+bob],[-11,-46+bob],[19,-43+bob],[32,-36+bob],[34,-27+bob],
+    [22,-23+bob],[-16,-25+bob],[-27,-32+bob]],'#8a594c')
+  p([[-18,-41+bob],[-3,-44+bob],[17,-41+bob],[25,-36+bob],[3,-34+bob],[-17,-35+bob]],'#ad745e')
+  p([[31,-39+bob],[44,-33+bob],[55,-29+bob],[50,-24+bob],[36,-24+bob],[32,-30+bob]],'#4b3439')
+  // Head points into the lane, not in the direction of dust.
+  p([[-25,-27+bob],[-32,-44+bob],[-39,-51+bob],[-48,-48+bob],[-53,-41+bob],[-49,-35+bob],
+    [-39,-35+bob],[-29,-24+bob]],'#57383a')
+  p([[-33,-38+bob],[-39,-49+bob],[-46,-47+bob],[-49,-42+bob],[-47,-37+bob],[-39,-37+bob]],'#ac795e')
+  p([[-38,-48+bob],[-40,-57+bob],[-35,-53+bob],[-33,-47+bob]],'#503441')
+  p([[-47,-43+bob],[-44,-44+bob],[-42,-42+bob],[-46,-41+bob]],'#e1b290')
+  p([[-45,-39+bob],[-30,-36+bob],[-27,-33+bob],[-45,-36+bob]],'#c19b73')
+  p([[-6,-44+bob],[12,-45+bob],[19,-27+bob],[3,-24+bob],[-9,-31+bob]],'#643c48')
+  p([[-6,-43+bob],[11,-44+bob],[17,-40+bob],[-6,-39+bob]],'#c68570')
+  // Bent helmet and cloak match the chapter's red-brown field palette.
+  p([[-10,-65+bob],[-2,-72+bob],[10,-68+bob],[16,-52+bob],[6,-40+bob],
+    [-7,-44+bob],[-15,-54+bob]],'#393341')
+  p([[-11,-59+bob],[-3,-67+bob],[9,-65+bob],[13,-54+bob],[5,-48+bob],[-8,-49+bob]],'#746872')
+  p([[-4,-71+bob],[2,-80+bob],[13,-78+bob],[19,-72+bob],[14,-66+bob],[1,-66+bob]],'#554a55')
+  p([[0,-72+bob],[5,-77+bob],[13,-75+bob],[15,-71+bob],[5,-69+bob]],'#b3a18e')
+  p([[-9,-61+bob],[-30,-49+bob],[-32,-45+bob],[-26,-44+bob],[-4,-55+bob]],'#776068')
+  p([[10,-64+bob],[27,-58+bob],[37,-51+bob],[22,-47+bob],[14,-52+bob]],'#98585d')
+  p([[16,-58+bob],[30,-54+bob],[35,-50+bob],[22,-51+bob]],'#b87771')
+  // Small pixel highlights on tack, joints and a chipped visor.
+  p([[-22,-39+bob],[-17,-42+bob],[-12,-42+bob],[-13,-39+bob]],'#d09672')
+  p([[12,-39+bob],[24,-37+bob],[28,-33+bob],[15,-34+bob]],'#a96b52')
+  p([[8,-33+bob],[12,-33+bob],[14,-30+bob],[10,-29+bob]],'#e5a16c')
+  p([[-46,-44+bob],[-43,-44+bob],[-43,-42+bob],[-46,-42+bob]],'#312630')
+  p([[-51,-40+bob],[-48,-39+bob],[-49,-36+bob],[-52,-38+bob]],'#d39a79')
+  p([[1,-71+bob],[13,-70+bob],[13,-68+bob],[4,-68+bob]],'#d1c3b2')
+  p([[-2,-64+bob],[7,-64+bob],[11,-59+bob],[8,-58+bob],[0,-59+bob]],'#91838c')
+  p([[14,-60+bob],[26,-57+bob],[24,-54+bob],[14,-55+bob]],'#c17b71')
+  for(const x of [-8,0,8])p([[x,-41+bob],[x+3,-41+bob],[x+3,-38+bob],[x,-38+bob]],'#c49c7d')
+  riderSprites.set(stride,sprite)
+  return sprite
+}
+
 function paintBannerStop(c, imgs, point, index, reached) {
   const { x, y } = point
   const side = index ? 1 : -1
@@ -1367,6 +1549,10 @@ export function drawCampaignTerrain(c, game, bounds, imgs, time) {
       return {...load,id,center,y:center+(id===1?55:-55),tied:true,velocity:0}
     })
     paintRollingCargo(c,imgs,loads)
+  }
+  if (game.chapter === 8 && !game.memory) {
+    paintChargeField(c,game,bounds,imgs)
+    paintBannerFord(c,game,bounds,time)
   }
   if (game.chapter === 8 && !game.memory && game.index >= 4) {
     for (const [i, mark] of BANNER_STOPS.entries()) {

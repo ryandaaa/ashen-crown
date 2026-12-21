@@ -73,10 +73,7 @@ export const FIELD_CAMPAIGN = make(
   'clear',
   'field',
   [
-    n(-846, 67, 'Left of the line', 'hold', 'Hold the left of the line', {
-      seconds: 8,
-      squad: ['hook', 'guard', 'guard', 'tar'],
-    }),
+    n(-846, 67, 'Left of the line', 'field-line', 'Cross the wheel tracks below the cavalry'),
     n(-619, 79, 'Left of the line', 'clash', 'Reach Hadda’s standard', {
       squad: ['tar', 'net', 'guard'],
     }),
@@ -111,12 +108,12 @@ export const FIELD_CAMPAIGN = make(
     }),
     n(1290, 28, 'The ford', 'reach', 'Cross through the shallow ford'),
     n(1520, 142, 'The ford', 'use', 'Carry the standard above the water'),
-    n(1765, 118, 'The ford', 'escort', 'Get Hadda across the flooded bank', { role: 'Hadda' }),
-    n(2008, -26, 'Last cavalry charge', 'clash', 'Break the last charge', {
+    n(2305, 118, 'The flooded bank', 'banner-ford', 'Bring Hadda and the banner across the flooded bank'),
+    n(2548, -26, 'Last cavalry charge', 'clash', 'Break the last charge', {
       squad: ['tar', 'guard', 'guard'],
       boss: 'Crown Field Captain',
     }),
-    n(2239, -103, 'Last cavalry charge', 'reach', 'Leave the field through the northern gap'),
+    n(2779, -103, 'Last cavalry charge', 'reach', 'Leave the field through the northern gap'),
   ],
   [0, 1, 2, 3, 4, 12, 13, 14],
   { stormBeat: 3 },
