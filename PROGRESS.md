@@ -4,6 +4,8 @@ Buka [AGENTS.md](AGENTS.md), [DECISIONS.md](DECISIONS.md) dan [GAME_DESIGN.md](G
 
 ## Jalur rilis (20 Desember 2026)
 
+- Bab VIII: pertahanan panji tidak lagi berdasarkan 9 detik diam. Hadda membawa panji ke parit rendah dan perlindungan gerobak. Ia menurunkan panji dan berhenti kalau Kael menjauh atau lawan menghalangi jalur. Buka jalan, dampingi Hadda, lalu lanjut dari checkpoint parit bila reload. Pengakuan Hadda dan posisi beat lama tetap. `npm run test:banner` menguji pengawalan, reload dan penyelesaian encounter melalui kontrol sungguhan di Chromium offline. 201 tes otomatis lulus; durasi pemain manusia belum terverifikasi.
+
 - Bab VII: dua saluran emas memutus lantai vault. Seberangi tulang sempit dengan Guard atau ayun trestle lebar dari tuas di sisi lain. Posisi lintasan tersimpan untuk reload; beat penyangga lama tetap bisa dilanjutkan. Pembacaan ledger dan pengakuan Corvin tidak berubah.
 
 - Bab V: bara yang dibawa dari pondok bisa padam di pelana terbuka. Guard melindunginya; jalur di balik tembok lebih panjang tapi terlindung. Kalau padam, nyalakan lagi di tungku di tengah rute tanpa mengulang encounter. Penyalaan suar dan dialog Sabin tidak dipindah. `npm run test:embers` menguji mekanik dan checkpoint di Chromium offline.

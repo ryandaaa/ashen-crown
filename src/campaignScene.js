@@ -1,3 +1,4 @@
+import { BANNER_STOPS, bannerPoint } from './fieldBanner.js'
 import { VAULT_FLOOR, VAULT_LIP, spanGeometry } from './vaultFloor.js'
 import { WIND_REACH, LEE_BRAZIER, LOWER_BEACON } from './beaconEmber.js'
 import { WEST_WINCH, WEST_BRACED, WEST_BRACES } from './gateBraces.js'
@@ -488,6 +489,26 @@ function paintVaultSpan(c, imgs, span, center, swung, crossed, width) {
   prop(c, imgs, 'lamp', x - 45, y - 26, 0.42)
 }
 
+function paintBannerStop(c, imgs, point, index, reached) {
+  const { x, y } = point
+  const side = index ? 1 : -1
+  // A rain-slick bank and a broken wagon make each rest visibly different.
+  for (let k = 0; k < 4; k++) {
+    const px = x - 53 + k * 29
+    const py = y + side * (30 + (k % 3) * 4)
+    poly(c, [[px-13,py-3],[px+15,py-10],[px+23,py+5],[px-9,py+11]], '#39333b')
+    poly(c, [[px-13,py-3],[px+15,py-10],[px+10,py-14],[px-16,py-7]], '#70646a')
+  }
+  if (index) prop(c, imgs, 'cart', x + 47, y + 64, 0.62)
+  else prop(c, imgs, 'rock', x - 47, y - 49, 0.59)
+  const pole = { x: x - 29, y: y + side * 27 }
+  c.fillStyle = '#8a7260'
+  c.fillRect(pole.x, pole.y-37, 3, 36)
+  poly(c, [[pole.x+3,pole.y-36],[pole.x+24,pole.y-33],[pole.x+18,pole.y-25],[pole.x+3,pole.y-27]],
+    reached ? '#b97168' : '#73505b')
+  dot(c, pole.x, pole.y, 9, 4, '#302a36')
+}
+
 export function drawCampaignTerrain(c, game, bounds, imgs, time) {
   const { left, top, right, bottom } = bounds
   const salt = game.chapter + (game.memory ? 19 : 0)
@@ -546,6 +567,13 @@ export function drawCampaignTerrain(c, game, bounds, imgs, time) {
         if (!i) poly(c, [[x-60,y+22],[x+56,y+7],[x+56,y+15],[x-60,y+28]], '#958778')
       }
       prop(c, imgs, 'lamp', lampX, lampY, 0.46)
+    }
+  }
+  if (game.chapter === 8 && !game.memory && game.index >= 4) {
+    for (const [i, mark] of BANNER_STOPS.entries()) {
+      if (mark.x < left - 100 || mark.x > right + 100) continue
+      paintBannerStop(c, imgs, bannerPoint(mark, pathY(game.data.path, mark.x)), i,
+        game.index > 5 || game.rally > i)
     }
   }
   if (game.chapter === 7 && !game.memory && game.index >= 6) {
@@ -770,6 +798,19 @@ export function drawCampaignWalker(c, game, imgs, time) {
     const rect = (x, y, w, h, color) => {
       c.fillStyle = color
       c.fillRect(x, y, w, h)
+    }
+    if (role === 'Hadda') {
+      c.save()
+      c.translate(12, -18)
+      c.rotate(p.bannerLow ? -0.91 : -0.12)
+      rect(-2, -72, 4, 75, '#b3a083')
+      rect(-2, -75, 4, 4, '#dab47a')
+      const sway = walking ? (step % 2 ? 3 : 0) : 0
+      poly(c, [[2,-71],[24,-68+sway],[43,-61+sway],[31,-48],[39,-41],[2,-46]], '#713b47')
+      poly(c, [[2,-71],[24,-68+sway],[43,-61+sway],[34,-61],[2,-67]], '#c47a76')
+      rect(9, -61, 13, 3, '#cc906f')
+      rect(14, -65, 3, 12, '#cc906f')
+      c.restore()
     }
     rect(-13, -6, 25, 5, '#131620')
     rect(-12, -15, 8, 14 + (step % 2), ink)

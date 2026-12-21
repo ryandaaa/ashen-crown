@@ -10,6 +10,7 @@
     "test:gate-braces": "node scripts/check-gate-braces.mjs",
     "test:embers": "node scripts/check-embers.mjs",
     "test:vault-floor": "node scripts/check-vault-floor.mjs",
+    "test:banner": "node scripts/check-banner.mjs",
     "test:relay": "node scripts/check-relay.mjs",
     "test:awnings": "node scripts/check-awnings.mjs",
     "test:capstan": "node scripts/check-capstan.mjs",

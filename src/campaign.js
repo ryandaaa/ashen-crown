@@ -1,3 +1,4 @@
+import { BANNER_STOPS, bannerPoint, bannerStatus, stepBanner } from './fieldBanner.js'
 import { VAULT_FLOOR, VAULT_LIP, crossSpan, spanGeometry } from './vaultFloor.js'
 import { LOWER_BEACON, emberPrompt, emberTarget, heatAfterCrossing } from './beaconEmber.js'
 import { WEST_WINCH, WEST_BRACED, bracePrompt, nearestBrace, readBraceMask } from './gateBraces.js'
@@ -58,6 +59,7 @@ export function readCampaignSave(raw) {
       ? raw.relay
       : raw.circuit === 2 ? 5 : raw.circuit === 1 ? 2 : 0
     : 0
+  const rally = data.beats[beat]?.kind === 'banner-escort' && raw.rally === 1 ? 1 : 0
   const vault = data.beats[beat]?.kind === 'vault-floor' && Number.isInteger(raw.vault)
     ? clamp(raw.vault, 0, 3) : 0
   const braces = data.beats[beat]?.kind === 'brace-gate' ? readBraceMask(raw.braces) : 0
@@ -75,6 +77,7 @@ export function readCampaignSave(raw) {
     ...(relay ? { relay } : {}),
     ...(braces ? { braces } : {}),
     ...(vault ? { vault } : {}),
+    ...(rally ? { rally } : {}),
   }
 }
 
@@ -144,6 +147,7 @@ export class CampaignGame extends Game {
     this.relay = s.relay || 0
     this.braces = s.braces || 0
     this.vault = s.vault || 0
+    this.rally = s.rally || 0
     this.vaultNotice = 0
     this.heat = 1
     this.sled = null
@@ -224,7 +228,20 @@ export class CampaignGame extends Game {
     const span = this.vaultSpan
     return span && spanGeometry(span, pathY(this.data.path, span.x), !!(this.vault & 1))
   }
+  bannerStop(index = this.rally) {
+    const mark = BANNER_STOPS[index]
+    return bannerPoint(mark, pathY(this.data.path, mark.x))
+  }
+  get bannerState() {
+    return this.escort && this.beat?.kind === 'banner-escort'
+      ? bannerStatus(this.escort, this.player, this.enemies, this.bannerStop())
+      : null
+  }
   get target() {
+    if (this.beat?.kind === 'banner-escort') {
+      if (['separated', 'blocked'].includes(this.bannerState)) return this.escort
+      return this.bannerStop()
+    }
     if (this.vaultSpan) {
       const span = this.vaultSpan, deck = this.vaultGeometry
       const aligned = Math.abs(this.player.y - deck.y) < 7
@@ -254,6 +271,8 @@ export class CampaignGame extends Game {
     return this.beat?.boss ?? null
   }
   checkpoint() {
+    if (this.beat?.kind === 'banner-escort' && this.rally === 1)
+      return this.bannerStop(0)
     if (this.beat?.kind === 'vault-floor' && this.vault >= 2) {
       const last = VAULT_FLOOR[0]
       return pointAt(this.data.path, last.x + VAULT_LIP + 38)
@@ -282,6 +301,7 @@ export class CampaignGame extends Game {
       ...(this.relay ? { relay: this.relay } : {}),
       ...(this.braces ? { braces: this.braces } : {}),
       ...(this.vault ? { vault: this.vault } : {}),
+      ...(this.rally ? { rally: this.rally } : {}),
     }
   }
   prompt() {
@@ -320,6 +340,13 @@ export class CampaignGame extends Game {
     if (this.sled) return this.sled.hitched
       ? [GRAIN_STOPS[this.cargo].name, p]
       : ['Hitch the grain sled', this.sled]
+    if (b.kind === 'banner-escort') {
+      if (this.bannerState === 'blocked') return ['Clear the banner’s path', p]
+      if (this.bannerState === 'separated') return ['Stay beside Hadda', p]
+      if (this.rally === 1 && this.bannerState === 'arrived' && this.enemies.length)
+        return ['Clear the wagon shelter', p]
+      return [this.bannerStop().name, p]
+    }
     if (this.vaultSpan) return [this.vaultSpan.name, p]
     if (b.kind === 'ember') return [p.name, p]
     if (b.kind === 'brace-gate') return [p.name ?? 'Clear the inner winch', p]
@@ -376,6 +403,7 @@ export class CampaignGame extends Game {
     this.relay = 0
     this.braces = 0
     this.vault = 0
+    this.rally = 0
     this.vaultNotice = 0
     this.heat = 1
     this.resetAwnings()
@@ -621,6 +649,24 @@ export class CampaignGame extends Game {
         this.moveBody(companion, (dx / len) * 155 * h, (dy / len) * 155 * h, 8)
       }
       if (d < 52 && distance(companion, point) < 77) this.advance(events)
+    } else if (b.kind === 'banner-escort') {
+      if (!this.escort)
+        this.escort = { ...this.checkpoint(), role: 'Hadda', moving: false,
+          fx: 1, fy: 0, attack: 0, hp: 100, bannerLow: false }
+      const stop = this.bannerStop()
+      if (this.rally === 1 && !this.squadStarted)
+        this.spawnSquad(b, this.bannerStop(1), events)
+      const status = stepBanner(this.escort, this.player, this.enemies, stop, h,
+        (actor, dx, dy, radius) => this.moveBody(actor, dx, dy, radius))
+      if (status === 'arrived' && distance(this.player, stop) < 66) {
+        if (this.rally === 0) {
+          this.rally = 1
+          events.push({ type: 'checkpoint' }, { type: 'notice', text: 'Hadda has the furrow. Keep the banner with you.' })
+        } else if (this.squadStarted && !this.enemies.length) {
+          events.push({ type: 'notice', text: 'The standard is through the broken line.' })
+          this.advance(events)
+        }
+      }
     } else if (b.kind === 'conductor') {
       if (!this.squadStarted && d < 146) {
         this.spawnSquad(b, point, events)

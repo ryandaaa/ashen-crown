@@ -96,8 +96,7 @@ export const FIELD_CAMPAIGN = make(
     n(109, 49, 'The western furrow', 'escort', 'Lead Hadda along the covered furrow', {
       role: 'Hadda',
     }),
-    n(351, 116, 'The western furrow', 'hold', 'Open a lane for the standard', {
-      seconds: 9,
+    n(351, 116, 'The western furrow', 'banner-escort', 'Open a lane for the standard', {
       squad: ['rod', 'hook', 'tar', 'guard'],
     }),
     n(585, 88, 'Broken wagon line', 'collect', 'Take the flag that fell by the cart', {
