@@ -132,11 +132,7 @@ export const SETPIECES = {
     pin(5, 60, 'Release the far chain', 'The loose end lands inside the wall.'),
     pin(83, -42, 'Turn the winch from inside', 'The old gate moves one tooth at a time.'),
   ],
-  '12:3': [
-    pin(-61, -53, 'Raise the first portcullis pawl', 'The weight moves to the far spindle.'),
-    pin(-5, 58, 'Fit the loose bar through the bracket', 'The bracket rolls one tooth forward.'),
-    pin(68, -39, 'Raise the inside portcullis', 'The line can retreat behind you now.'),
-  ],
+
 }
 
 export const MOVE_STYLES = {

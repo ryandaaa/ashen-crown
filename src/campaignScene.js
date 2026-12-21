@@ -1,3 +1,4 @@
+import { WEST_KEEP, WEST_PORTCULLIS, chainHandle, chainRatchet, makeWestChain, westEntry } from './westPass.js'
 import { NORTH_CUTS, NORTH_BARRIER } from './northPass.js'
 import { SHIP_LOADS, ROLL_AMPLITUDE } from './rollingCargo.js'
 import { BANNER_STOPS, bannerPoint } from './fieldBanner.js'
@@ -88,7 +89,7 @@ const PALETTES = {
 const TAU = Math.PI * 2
 const TILE_W = 768
 const internalShip = (game, x) =>
-  game.data.layout === 2 && ((x >= 46 && x < 993) || (x >= 2525 && x < 2920))
+  game.data.style === 'ship' && game.data.layout === 2 && ((x >= 46 && x < 993) || (x >= 2525 && x < 2920))
 const fract = (x) => x - Math.floor(x)
 const seed = (x, y, n) => fract(Math.sin(x * 14.276 + y * 73.13 + n * 12.412) * 18732.8)
 const dot = (c, x, y, rx, ry, fill, stroke = null) => {
@@ -243,9 +244,10 @@ function paintGround(c, game, bounds, imgs) {
     // Keep the inner winch readable: the usual tower roof covers both the gate and the feet of its defenders.
     const innerWinch = game.data.style === 'gate' && !game.memory && i === 1
     const millGate = game.chapter === 9 && !game.memory && i === 1
-    const large = millGate ? 'rock' : innerWinch ? 'barrel' : ship && i === 0 ? 'ironhold_boat' : ship ? props[i % 3] : props[i % props.length]
+    const guardPass = game.chapter === 12 && !game.memory && [2,3].includes(i)
+    const large = guardPass ? 'barrel' : millGate ? 'rock' : innerWinch ? 'barrel' : ship && i === 0 ? 'ironhold_boat' : ship ? props[i % 3] : props[i % props.length]
     const leeWall = game.data.style === 'beacon' && !game.memory && i === 2
-    const minor = millGate ? 'lamp' : leeWall ? 'rock' : ship ? props[(i + 1) % 2] : props[(i + 2) % props.length]
+    const minor = guardPass ? 'rock' : millGate ? 'lamp' : leeWall ? 'rock' : ship ? props[(i + 1) % 2] : props[(i + 2) % props.length]
     const scale = large === 'ironhold_boat' ? 0.5 : 0.55 + seed(i, i, salt) * 0.22
     dot(c, x + 19, fy, 43, 10, '#12131b62')
     prop(c, imgs, large, x - 13, fy, scale)
@@ -467,6 +469,127 @@ function paintEmberPass(c, game, imgs, time) {
 
 // The cuts are painted from their collision definitions. Snow caps leave the
 // foot of the stones visible; dark water marks the only usable plank crossing.
+// Ruined rooms sit between the two guard lanes. The footprint used by the
+// collision boundary is also the footprint of the fallen masonry.
+function paintWestPass(c, game, bounds, imgs) {
+  const yAt=x=>pathY(game.data.path,x)
+  const {left,right}=bounds
+  const k=WEST_KEEP
+  if(right>k.left-80 && left<k.right+80){
+    const points=(a,b,off0,off1,lift=0)=>[[a,yAt(a)+off0-lift],[b,yAt(b)+off0-lift],
+      [b,yAt(b)+off1-lift],[a,yAt(a)+off1-lift]]
+    poly(c,points(k.left,k.right,-k.half,k.half),'#252a34')
+    for(let x=k.left;x<k.right;x+=27){
+      const end=Math.min(k.right,x+25),h=12+Math.round(seed(x,7,12)*13)
+      poly(c,points(x,end,-k.half,-k.half+13,h),'#928b82')
+      poly(c,[[x,yAt(x)-k.half-h],[end,yAt(end)-k.half-h],
+        [end,yAt(end)-k.half],[x,yAt(x)-k.half]],'#55545c')
+      for(let row=5;row<h;row+=6){
+        poly(c,[[x+1,yAt(x)-k.half-row],[end-1,yAt(end)-k.half-row],
+          [end-1,yAt(end)-k.half-row+1],[x+1,yAt(x)-k.half-row+1]],'#b1a99a')
+        const seam=x+4+(row%3)*6
+        c.fillStyle='#393b44';c.fillRect(seam,yAt(seam)-k.half-row,2,5)
+      }
+      poly(c,points(x,end,k.half-15,k.half,6),'#79736f')
+      poly(c,[[x,yAt(x)+k.half-6],[end,yAt(end)+k.half-6],
+        [end,yAt(end)+k.half],[x,yAt(x)+k.half]],'#4b4952')
+      // Exposed foundation, missing floorboards and individual loose rubble.
+      if(seed(x,4,9)>.4)poly(c,points(x+3,end-3,-24,10),'#54515a')
+      for(let n=0;n<3;n++){
+        const px=x+Math.round(seed(x,n,6)*22),py=yAt(px)-27+Math.round(seed(x,n,3)*52)
+        poly(c,[[px-4,py-2],[px+5,py-4],[px+9,py+3],[px-1,py+6]],'#77716d')
+      }
+    }
+    for(const x of [k.left+5,k.right-9]){
+      const y=yAt(x)
+      for(let off=-k.half;off<k.half;off+=13)
+        poly(c,[[x-5,y+off-13],[x+8,y+off-9],[x+8,y+off+9],[x-5,y+off+5]],'#6e6b70')
+    }
+    for(const n of [1,2]){
+      const p=westEntry(n,yAt)
+      prop(c,imgs,'lamp',p.x-20,p.y+(n===1?-24:30),.44)
+      // A lintel and broken banner clearly identify the open lower route.
+      if(n===2)prop(c,imgs,'standard',p.x+24,p.y+37,.43)
+    }
+    prop(c,imgs,'barrel',-255,yAt(-255)+17,.48)
+    prop(c,imgs,'crate',-300,yAt(-300)-18,.42)
+  }
+  if(right<85 || left>554)return
+  const state=game.westChain??makeWestChain(game.index>3)
+  const gx=WEST_PORTCULLIS,gy=yAt(gx),rise=state.pull*52
+  // Stone jambs, iron bars and counterweight above the passage.
+  for(const offset of [-game.width+3,game.width-3]){
+    const y=gy+offset
+    dot(c,gx,y,29,9,'#22212b80')
+    c.fillStyle='#4c4b53';c.fillRect(gx-19,y-69,38,69)
+    for(let row=0;row<5;row++){
+      c.fillStyle=row%2?'#726d6c':'#666368'
+      c.fillRect(gx-17,y-66+row*13,34,11)
+      c.fillStyle='#a09a92';c.fillRect(gx-17,y-66+row*13,34,2)
+    }
+    c.fillStyle='#a6a09b';c.fillRect(gx-22,y-72,44,5)
+  }
+  // In this near side view separated iron teeth retract into the overhead
+  // beam. The illuminated floor strip changes from a closed threshold to
+  // readable exposed stone as the chain is drawn.
+  const span=game.width-11
+  poly(c,[[gx-14,gy-span],[gx+14,gy-span+5],[gx+14,gy+span+5],[gx-14,gy+span]],
+    state.latched?'#4f4a4b':'#332e38')
+  for(let off=-span;off<span;off+=18){
+    const yy=gy+off
+    c.fillStyle=state.latched?'#706964':'#5b514e';c.fillRect(gx-13,yy,26,2)
+  }
+  if(!state.latched){
+    for(const shift of [0,1]){
+      const x=gx+(shift?5:-7)
+      for(let off=-span+shift*9;off<span;off+=20){
+        const y=gy+off, h=Math.max(5,43-rise*.72)
+        const bottom=y-rise, top=bottom-h
+        poly(c,[[x-4,top],[x+3,top+2],[x+3,bottom-3],[x,bottom+4],[x-4,bottom-3]],'#30313a')
+        c.fillStyle='#b8b6b4';c.fillRect(x-3,top+2,2,Math.max(2,h-5))
+      }
+    }
+  }
+  // The raised lower rail is stored in the header; no blocking teeth remain.
+  const railX=gx+14
+  const railY=gy-span-22-rise*.35
+  if(state.latched){
+    // The clear floor must read as a passage, not another wall. Show the
+    // retracted iron at the far jamb and keep its floor socket visible.
+    for(let i=0;i<5;i++){
+      const x=gx-12+i*5, y=gy-span-48
+      c.fillStyle='#353540';c.fillRect(x,y,3,25)
+      c.fillStyle='#a6a39b';c.fillRect(x,y+1,1,20)
+    }
+    c.fillStyle='#857a6d';c.fillRect(gx-16,gy-span-48,30,4)
+  }else{
+    poly(c,[[railX-5,railY],[railX+5,railY+3],[railX+5,railY+span*2+3],[railX-5,railY+span*2]],'#746d68')
+    poly(c,[[gx-10,gy-span-16-rise],[gx-6,gy-span-15-rise],
+      [gx-6,gy+span-16-rise],[gx-10,gy+span-17-rise]],'#927b60')
+  }
+  const handle=chainHandle(state,yAt),ratchet=chainRatchet(yAt)
+  for(const mark of [ratchet,{x:gx-36,y:gy+108}]){
+    const lx=mark.x-10,ly=mark.y+19
+    const pool=c.createRadialGradient(lx,ly-24,5,lx,ly-24,86)
+    pool.addColorStop(0,'#edc58a55');pool.addColorStop(1,'#edc58a00')
+    c.fillStyle=pool;c.fillRect(lx-86,ly-110,172,172)
+    prop(c,imgs,'lamp',lx,ly,.43)
+  }
+  // The chain follows the real pulled handle, so grille height and horizontal
+  // travel can be read without a second meter.
+  c.beginPath();c.moveTo(gx-12,gy+82-rise-12)
+  c.lineTo(handle.x,handle.y-6);c.strokeStyle='#353440';c.lineWidth=5;c.stroke()
+  c.setLineDash([4,4]);c.strokeStyle='#c4b496';c.lineWidth=2;c.stroke();c.setLineDash([])
+  dot(c,ratchet.x,ratchet.y,19,6,'#23232b')
+  c.fillStyle='#665d55';c.fillRect(ratchet.x-15,ratchet.y-15,30,15)
+  for(let n=0;n<5;n++) {
+    const x=ratchet.x-13+n*6
+    poly(c,[[x,ratchet.y-15],[x+4,ratchet.y-20],[x+5,ratchet.y-15]],'#c5a67d')
+  }
+  dot(c,handle.x,handle.y-4,10,5,'#302c32','#c3a579')
+  if(state.latched){c.fillStyle='#c1ad83';c.fillRect(ratchet.x-7,ratchet.y-21,14,5)}
+}
+
 function paintNorthPass(c, game, bounds, imgs) {
   const yAt = x => pathY(game.data.path,x)
   for (const cut of NORTH_CUTS) {
@@ -659,6 +782,7 @@ export function drawCampaignTerrain(c, game, bounds, imgs, time) {
     c.drawImage(tile, x, y)
   }
   while (groundCache.tiles.size > 4) groundCache.tiles.delete(groundCache.tiles.keys().next().value)
+  if (game.chapter === 12 && !game.memory) paintWestPass(c,game,bounds,imgs)
   if (game.chapter === 9 && !game.memory) paintNorthPass(c,game,bounds,imgs)
   const target = game.sled && !game.sled.hitched ? game.sled : game.target
   if (game.sled) {

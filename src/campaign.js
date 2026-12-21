@@ -1,3 +1,8 @@
+import {
+  westEntry, westLaneTarget, westGeometryBlocked, clipWestShot,
+  readWestLane, chainRatchet, portcullisExit,
+  makeWestChain, chainPrompt, chainTarget, stepWestChain,
+} from './westPass.js'
 import { northBlocked, northPoint, readNorthPass } from './northPass.js'
 import { readLashes, makeRolls, nearestLoad, lashable, tickRoll } from './rollingCargo.js'
 import { BANNER_STOPS, bannerPoint, bannerStatus, stepBanner } from './fieldBanner.js'
@@ -10,6 +15,7 @@ import { capstanTarget, tickCapstan } from './capstan.js'
 import { GRAIN_STOPS, makeGrainSled, grainPrompt, tickGrainSled, withinGrainStop } from './grainSled.js'
 import { Game } from './engine.js'
 import {
+  createCrossbowman,
   createHookman,
   createNetter,
   createRodbearer,
@@ -66,6 +72,8 @@ export function readCampaignSave(raw) {
   const vault = data.beats[beat]?.kind === 'vault-floor' && Number.isInteger(raw.vault)
     ? clamp(raw.vault, 0, 3) : 0
   const braces = data.beats[beat]?.kind === 'brace-gate' ? readBraceMask(raw.braces) : 0
+  const westLane = data.beats[beat]?.kind === 'west-passage' ? readWestLane(raw.westLane) : 0
+  const portcullis = data.beats[beat]?.kind === 'portcullis' && raw.portcullis === true
   const north = data.beats[beat]?.kind === 'north-pass' ? readNorthPass(raw.north) : 0
   const cargo =
     data.beats[beat]?.kind === 'haul' && Number.isInteger(raw.cargo)
@@ -79,6 +87,8 @@ export function readCampaignSave(raw) {
     ...(circuit ? { circuit } : {}),
     ...(cargo ? { cargo } : {}),
     ...(north ? { north } : {}),
+    ...(westLane ? { westLane } : {}),
+    ...(portcullis ? { portcullis } : {}),
     ...(relay ? { relay } : {}),
     ...(braces ? { braces } : {}),
     ...(vault ? { vault } : {}),
@@ -151,6 +161,16 @@ export class CampaignGame extends Game {
     this.circuitIndex = s.circuit || 0
     this.cargo = s.cargo || 0
     this.north = s.north || 0
+    this.westLane = s.westLane || 0
+    this.portcullis = !!s.portcullis
+    this.westChain = null
+    if (s.chapter === 12 && !s.memory) {
+      const old = this.blocked
+      this.blocked = (x, y) => old(x,y) || westGeometryBlocked(x, y-pathY(data.path,x),
+        this.index < 3 || (this.index === 3 && !this.portcullis))
+      this.crossbowCover = (e, x, y) => clipWestShot(e,x,y,
+        (px,py) => this.blocked(px,py))
+    }
     if (s.chapter === 9 && !s.memory) {
       const old = this.blocked
       this.blocked = (x,y) => old(x,y) || northBlocked(x, y - pathY(data.path,x), this.index <= 1)
@@ -189,6 +209,7 @@ export class CampaignGame extends Game {
     this.player.fy = 0
     Object.assign(this.player, this.checkpoint())
     this.resetAwnings()
+    this.resetWestChain()
     this.resetSled()
     this.resetCapstan()
     this.resetRolls()
@@ -255,10 +276,20 @@ export class CampaignGame extends Game {
     this.rollingCargo = this.beat?.kind === 'rolling-cargo'
       ? makeRolls(this.lash, x => pathY(this.data.path,x)) : null
   }
+  resetWestChain() {
+    this.westChain = this.beat?.kind === 'portcullis'
+      ? makeWestChain(this.portcullis) : null
+  }
+  get westPassTarget() {
+    return this.beat?.kind === 'west-passage'
+      ? westLaneTarget(this.westLane,this.player,x=>pathY(this.data.path,x)) : null
+  }
   get northStop() {
     return this.beat?.kind === 'north-pass' ? northPoint(this.north, x => pathY(this.data.path,x)) : null
   }
   get target() {
+    if (this.westPassTarget) return this.westPassTarget
+    if (this.westChain) return chainTarget(this.westChain,x=>pathY(this.data.path,x))
     if (this.northStop) return this.northStop
     if (this.rollingCargo) return nearestLoad(this.rollingCargo, this.player)
     if (this.beat?.kind === 'banner-escort') {
@@ -294,6 +325,12 @@ export class CampaignGame extends Game {
     return this.beat?.boss ?? null
   }
   checkpoint() {
+    if (this.beat?.kind === 'west-passage' && this.westLane) {
+      const {x,y}=westEntry(this.westLane,x=>pathY(this.data.path,x))
+      if (this.westLane >= 3) return {x:-282,y:pathY(this.data.path,-282)+(this.westLane===3?-96:96)}
+      return {x,y}
+    }
+    if (this.beat?.kind === 'portcullis' && this.portcullis) return chainRatchet(x=>pathY(this.data.path,x))
     if (this.northStop && this.north) {
       const { x, y } = northPoint(this.north - 1, x => pathY(this.data.path, x))
       return { x, y }
@@ -326,6 +363,8 @@ export class CampaignGame extends Game {
       ...(this.circuitIndex ? { circuit: this.circuitIndex } : {}),
       ...(this.cargo ? { cargo: this.cargo } : {}),
       ...(this.north ? { north: this.north } : {}),
+      ...(this.westLane ? { westLane: this.westLane } : {}),
+      ...(this.portcullis ? { portcullis: true } : {}),
       ...(this.relay ? { relay: this.relay } : {}),
       ...(this.braces ? { braces: this.braces } : {}),
       ...(this.vault ? { vault: this.vault } : {}),
@@ -335,6 +374,8 @@ export class CampaignGame extends Game {
   }
   prompt() {
     if (!this.beat || this.locked) return null
+    if (this.westPassTarget) return null
+    if (this.westChain) return chainPrompt(this.westChain,this.player,x=>pathY(this.data.path,x))
     if (this.northStop) return this.northStop.latch && distance(this.player,this.target) < 32
       ? { name: this.northStop.name } : null
     if (this.sled) return grainPrompt(this.player, this.sled, this.target, this.cargo === GRAIN_STOPS.length - 1)
@@ -369,6 +410,8 @@ export class CampaignGame extends Game {
             : 'Chapter complete',
         null,
       ]
+    if (this.westPassTarget) return [p.name,p]
+    if (this.westChain) return [p.name,p]
     if (this.northStop) return [this.northStop.name, p]
     if (this.sled) return this.sled.hitched
       ? [GRAIN_STOPS[this.cargo].name, p]
@@ -407,6 +450,7 @@ export class CampaignGame extends Game {
     if (this.tide) this.tide.metals = []
     this.heat = 1
     this.resetAwnings()
+    this.resetWestChain()
     this.resetSled()
     this.resetCapstan()
     this.resetRolls()
@@ -436,6 +480,8 @@ export class CampaignGame extends Game {
     this.circuitIndex = 0
     this.cargo = 0
     this.north = 0
+    this.westLane = 0
+    this.portcullis = false
     this.relay = 0
     this.braces = 0
     this.vault = 0
@@ -445,6 +491,7 @@ export class CampaignGame extends Game {
     this.vaultNotice = 0
     this.heat = 1
     this.resetAwnings()
+    this.resetWestChain()
     this.resetSled()
     this.resetCapstan()
     this.resetRolls()
@@ -472,6 +519,11 @@ export class CampaignGame extends Game {
     const events = []
     if (!this.prompt() || this.beat.kind === 'talk') return events
     const b = this.beat
+    if (this.westChain) {
+      this.westChain.engaged = true
+      events.push({type:'notice',text:'Hold Guard and walk the chain back to the floor ratchet.'})
+      return events
+    }
     if (this.northStop?.latch) {
       events.push({ type: 'notice', text: 'The bar lifts. The mill road is open.' })
       this.advance(events)
@@ -622,6 +674,9 @@ export class CampaignGame extends Game {
       shift: false,
       space: false,
     }
+    if (this.westChain?.engaged && !this.portcullis) controls = {
+      ...controls, shift:false, space:false,
+    }
     const before = this.vaultSpan && { x: this.player.x, y: this.player.y }
     const events = super.step(h, controls)
     if (events.some((e) => e.type === 'respawn')) return events
@@ -701,7 +756,45 @@ export class CampaignGame extends Game {
         })
       }
     }
-    if (this.northStop) {
+    if (this.westPassTarget) {
+      if (!this.westLane && d < 22) {
+        this.westLane = point.lane
+        events.push({type:'checkpoint'})
+      } else if (this.westLane === 1 || this.westLane === 2) {
+        if (!this.squadStarted && d < 144) {
+          this.squadStarted = true
+          const sign=this.westLane===1?-1:1
+          const squad=this.westLane===1
+            ? [['guard',-352],['guard',-292],['crossbow',-168]]
+            : [['tar',-346],['net',-285],['hook',-220],['guard',-166]]
+          for (const [kind,x] of squad) {
+            const y=pathY(this.data.path,x)+sign*96
+            if(kind==='crossbow') {
+              const bow=createCrossbowman(x,y)
+              bow.wardBow=true
+              this.enemies.push(bow)
+            } else if(SPECIAL[kind]) this.enemies.push(SPECIAL[kind](x,y))
+            else this._spawnEnemy(x,y)
+          }
+          events.push({type:'campaignCombat'})
+        }
+        if(this.squadStarted && !this.enemies.length) {
+          this.westLane+=2
+          this.squadStarted=false
+          this.warning=null
+          events.push({type:'checkpoint'})
+        }
+      } else if (this.westLane>=3 && d<22) this.advance(events)
+    } else if (this.westChain) {
+      const result=stepWestChain(this.westChain,this.player,x=>pathY(this.data.path,x),!!controls.guard)
+      if(result==='released') events.push({type:'notice',text:'The chain slipped. Take it again and keep Guard held.'})
+      if(result==='latched') {
+        this.portcullis=true
+        events.push({type:'checkpoint'},{type:'notice',text:'The ratchet holds the portcullis above the passage.'})
+      }
+      if(this.portcullis && distance(this.player,portcullisExit(x=>pathY(this.data.path,x)))<24)
+        this.advance(events)
+    } else if (this.northStop) {
       // The two groups are stationed on opposite sides of the washout.
       // No new enemies appear just because the player waits or retreats.
       if (point.squad && !this.squadStarted && d < 112) {

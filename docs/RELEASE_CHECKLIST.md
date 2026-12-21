@@ -25,6 +25,7 @@ npm run test:vault-floor
 npm run test:banner
 npm run test:rolling-cargo
 npm run test:gate-braces
+npm run test:west-pass
 npm run test:pilgrim-trail
 npm run test:wood-ford
 ASHEN_FORD_ROUTE=bridge npm run test:wood-ford
@@ -35,7 +36,7 @@ npm run test:route
 npm run pack:release -- --label rc1
 ```
 
-For constrained machines use a working Chromium path with `CHROMIUM_PATH`. For focused scene sampling run `PERF_SCENES=campaign-ship,campaign-market npm run perf`. The release browser test serves the production assets beneath a nested HTTP path, checks touch menu, save export, cancellation, import and persistence. The route runner drives the simulation from the first post-Ironhold memories through the ending, not a human session.
+For constrained machines use a working Chromium path with `CHROMIUM_PATH`; for slow startup increase the general browser test timeout with `ASHEN_BROWSER_TIMEOUT=120000`. For focused scene sampling run `PERF_SCENES=campaign-ship,campaign-market npm run perf`. The release browser test serves the production assets beneath a nested HTTP path, checks touch menu, save export, cancellation, import and persistence. The route runner drives the simulation from the first post-Ironhold memories through the ending, not a human session.
 
 ## Before dropping the RC label
 

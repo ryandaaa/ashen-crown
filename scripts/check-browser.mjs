@@ -5,6 +5,7 @@ import { chromium } from 'playwright'
 const path =
   process.env.CHROMIUM_PATH || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined)
 const browser = await chromium.launch({ executablePath: path })
+const timeout = (normal) => Math.max(normal, Number(process.env.ASHEN_BROWSER_TIMEOUT) || 0)
 try {
   let page = await browser.newPage({ viewport: { width: 1280, height: 800 }, offline: true })
   const errors = []
@@ -19,7 +20,8 @@ try {
     await old.close()
     const next = await browser.newPage({ ...options, offline: true })
     next.on('pageerror', (error) => errors.push(error.message))
-    next.setDefaultTimeout(10000)
+    next.setDefaultTimeout(timeout(10000))
+    assert.ok(data, 'game must have produced a checkpoint before reload')
     if (data !== null)
       await next.addInitScript((value) => {
         if (window.name === 'seeded') return
@@ -29,12 +31,18 @@ try {
     await next.goto(url)
     return next
   }
-  page.setDefaultTimeout(8000)
+  page.setDefaultTimeout(timeout(8000))
   await page.goto(new URL('../dist/Ashen-Crown.html', import.meta.url).href)
   await page.waitForSelector('#hud')
+  // Step short intervals so a slow browser cannot overshoot Mira's small interaction radius.
+  await page.clock.install()
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 5000))
   await page.keyboard.down('a')
-  await page.waitForSelector('#interact')
+  for (let i = 0; i < 160 && !(await page.locator('#interact').isVisible()); i++)
+    await page.clock.runFor(34)
   await page.keyboard.up('a')
+  assert.ok(await page.locator('#interact').isVisible(), 'Mira prompt reached using real controls')
+  await page.clock.resume()
   await page.waitForSelector('#interact', { state: 'visible' })
   await page.keyboard.press('f')
   // The dialogue opens on the next game frame, so wait for it instead of reading at once.
@@ -80,7 +88,7 @@ try {
     isMobile: true,
   })
   saved.on('pageerror', (error) => errors.push(error.message))
-  saved.setDefaultTimeout(10000)
+  saved.setDefaultTimeout(timeout(10000))
   await saved.addInitScript(() => {
     if (window.name !== 'seeded') {
       window.name = 'seeded'
@@ -127,7 +135,7 @@ try {
   const open = async (save) => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, offline: true })
     page.on('pageerror', (error) => errors.push(error.message))
-    page.setDefaultTimeout(10000)
+    page.setDefaultTimeout(timeout(10000))
     await seed(save)(page)
     await page.goto(new URL('../dist/Ashen-Crown.html', import.meta.url).href)
     await page.waitForSelector('#hud')
@@ -517,7 +525,7 @@ try {
   try {
     const audioPage = await browser.newPage({ viewport: { width: 1280, height: 800 }, offline: true })
     audioPage.on('pageerror', (error) => errors.push(error.message))
-    audioPage.setDefaultTimeout(10000)
+    audioPage.setDefaultTimeout(timeout(10000))
     await audioPage.goto(new URL('../dist/Ashen-Crown.html', import.meta.url).href)
     await audioPage.waitForSelector('#hud')
     // User gesture triggers audio.start() -> HTMLAudioElement playback over file://.

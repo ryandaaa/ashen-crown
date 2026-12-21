@@ -194,18 +194,18 @@ export const WEST_GATE_CAMPAIGN = make(
       squad: ['tar', 'rod', 'guard', 'hook'],
     }),
     n(
-      -347,
+      -55,
       -22,
       'Guard passage',
-      'reach',
-      'Open the covered route across the guard passage',
+      'west-passage',
+      'Choose the route around the guardhouse',
     ),
-    n(-103, -119, 'Guard passage', 'use', 'Raise the inside portcullis'),
-    n(151, -50, 'Guard passage', 'clash', 'Keep the broken portcullis clear', {
+    n(450, -119, 'Guard passage', 'portcullis', 'Raise the inside portcullis'),
+    n(704, -50, 'Guard passage', 'clash', 'Keep the broken portcullis clear', {
       squad: ['guard', 'tar', 'rod'],
     }),
     n(
-      408,
+      961,
       70,
       'Old parade steps',
       'collect',
@@ -215,18 +215,18 @@ export const WEST_GATE_CAMPAIGN = make(
       },
     ),
     n(
-      655,
+      1208,
       119,
       'Old parade steps',
       'reach',
       'Descend into the old muster yard',
     ),
-    n(890, 33, 'Muster yard', 'clash', 'Reach the man in your coat', {
+    n(1443, 33, 'Muster yard', 'clash', 'Reach the man in your coat', {
       squad: ['guard', 'tar', 'net'],
       boss: 'Aled Fenn',
     }),
     n(
-      1137,
+      1690,
       -107,
       'Muster yard',
       'talk',
@@ -237,26 +237,26 @@ export const WEST_GATE_CAMPAIGN = make(
         'I wanted someone to answer for the west gate. He gave me your coat instead.',
       ),
     ),
-    n(1385, -105, 'Muster yard', 'deliver', 'Leave Aled’s sword beside him', {
+    n(1938, -105, 'Muster yard', 'deliver', 'Leave Aled’s sword beside him', {
       item: 'aled-sword',
       text: 'The blade that never went home lies beside him.',
     }),
     n(
-      1637,
+      2190,
       32,
       'The chapel landing',
       'reach',
       'Go past the empty chapel landing',
     ),
     n(
-      1865,
+      2418,
       118,
       'The royal stair',
       'use',
       'Release the stair latch from inside',
     ),
-    n(2116, 105, 'The royal stair', 'reach', 'Climb to the king’s door'),
-    n(2380, -21, 'The king’s door', 'talk', 'Knock three times', {
+    n(2669, 105, 'The royal stair', 'reach', 'Climb to the king’s door'),
+    n(2933, -21, 'The king’s door', 'talk', 'Knock three times', {
       lines: [
         [
           'King Edrean',

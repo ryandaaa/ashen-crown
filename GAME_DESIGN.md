@@ -42,6 +42,10 @@ Boss The Lockkeeper bertarung dalam tiga fase: kolam kering, kolam yang ia banji
 
 Jalan suplai utara yang ditutup menjelaskan kelaparan lewat ruang yang dilalui pemain. Kael mengambil tepung, mengikuti bukaan utara tembok penahan angin, membebaskan halaman tepung dari penjaga perisai dan pembawa batang besi, lalu mencari jembatan papan di sisi selatan alur beku. Tembok dan alur benar-benar menghalangi gerak, termasuk dash; jalur aman sesuai bentuk yang terlihat. Regu penjerat dan penjaga galah menguasai pagar suplai. Setelah menang, Kael mendekati dan mengangkat palang kayu untuk membuka jalan menuju penggilingan. Tujuh tahap pendekatan tersimpan dan save lama setelah penggilingan tetap kompatibel. Rute sled, perjanjian dan percakapan Mathis tetap mengikuti [rencana kampanye](docs/CAMPAIGN_4_12.md).
 
+### The West Gate (Bab 12)
+
+Setelah dua penyangga gerbang barat terpasang, rumah penjaga yang runtuh membagi jalan secara fisik. Kael memilih galeri utara (pemanah yang mengunci tembakannya dan dua pengawal; panah terhenti oleh dinding) atau jalur selatan (perisai, jaring dan galah). Kedua jalur menuju ruang portcullis yang sama, tanpa mengubah cerita. Pilihan dan kemenangan disimpan di checkpoint. Kael memegang rantai kisi bagian dalam, menahan Guard dan berjalan mundur hingga rantai terpasang di ratchet lantai; kisi terangkat sesuai jarak tarikan, bukan waktu tunggu. Keluar dari jalur tarikan atau berjalan menjauh tanpa Guard melepaskan rantai. Ratchet menahan kisi setelah tarikan selesai dan status terbuka tetap pada save. Setelah melewatinya, kemajuan ke duel Aled dan pintu raja mengikuti rencana serta dialog yang sudah disetujui.
+
 ## Aturan yang sudah dipilih pemilik
 
 - Duel dengan Varric selalu terjadi di kedua jalur.
