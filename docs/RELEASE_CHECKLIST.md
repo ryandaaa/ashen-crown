@@ -17,6 +17,7 @@ npm run test:warehouse-sluice
 npm run test:backwash
 npm run test:grain
 npm run test:north-pass
+npm run test:frozen-river
 npm run test:cistern
 npm run test:capstan
 npm run test:market-crossing

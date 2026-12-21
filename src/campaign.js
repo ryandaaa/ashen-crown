@@ -1,3 +1,4 @@
+import { RIVER_POINTS, ICE_BREAK, readRiver, riverPoint, riverCheckpoint, riverBlocked, iceStress } from './frozenRiver.js'
 import { CISTERN_STOPS, cisternPoint, cisternBlocked, readCistern, ropeCut } from './cistern.js'
 import {
   westEntry, westLaneTarget, westGeometryBlocked, clipWestShot,
@@ -79,6 +80,9 @@ export function readCampaignSave(raw) {
   const portcullis = data.beats[beat]?.kind === 'portcullis' && raw.portcullis === true
   const market = data.beats[beat]?.kind === 'market-crossing' ? readMarketCrossing(raw.market) : 0
   const ossuary = data.beats[beat]?.kind === 'ossuary' ? readOssuary(raw.ossuary) : 0
+  const river = data.beats[beat]?.kind === 'frozen-river' ? readRiver(raw.river) : 0
+  const riverBroken = raw.chapter === 9 && !memory && beat >= 10 && raw.riverBroken === true
+  const riverBowDown = data.beats[beat]?.kind === 'frozen-river' && raw.riverBowDown === true
   const cistern = data.beats[beat]?.kind === 'cistern' ? readCistern(raw.cistern) : 0
   const north = data.beats[beat]?.kind === 'north-pass' ? readNorthPass(raw.north) : 0
   const cargo =
@@ -94,6 +98,9 @@ export function readCampaignSave(raw) {
     ...(cargo ? { cargo } : {}),
     ...(north ? { north } : {}),
     ...(cistern ? { cistern } : {}),
+    ...(river ? { river: riverBroken&&river===2?1:river } : {}),
+    ...(riverBroken ? { riverBroken } : {}),
+    ...(riverBowDown ? { riverBowDown } : {}),
     ...(ossuary ? { ossuary } : {}),
     ...(market ? { market } : {}),
     ...(westLane ? { westLane } : {}),
@@ -171,6 +178,11 @@ export class CampaignGame extends Game {
     this.cargo = s.cargo || 0
     this.north = s.north || 0
     this.cistern = s.cistern || 0
+    this.river = s.river || 0
+    this.riverBroken=!!s.riverBroken
+    this.riverBowDown=!!s.riverBowDown
+    this.riverScout=false
+    this.riverStress=0
     this.ossuary = s.ossuary || 0
     this.market = s.market || 0
     this.waterCart = marketCart(s.beat>7?1:this.market)
@@ -192,7 +204,7 @@ export class CampaignGame extends Game {
     }
     if (s.chapter === 9 && !s.memory) {
       const old = this.blocked
-      this.blocked = (x,y) => old(x,y) || northBlocked(x, y - pathY(data.path,x), this.index <= 1)
+      this.blocked = (x,y) => old(x,y) || northBlocked(x, y - pathY(data.path,x), this.index <= 1) || riverBlocked(x,y-pathY(data.path,x),this.riverBroken)
     }
     if (s.chapter === 6 && !s.memory) {
       const old = this.blocked
@@ -314,6 +326,9 @@ export class CampaignGame extends Game {
     return this.beat?.kind === 'west-passage'
       ? westLaneTarget(this.westLane,this.player,x=>pathY(this.data.path,x)) : null
   }
+  get riverStop() {
+    return this.beat?.kind==='frozen-river'?riverPoint(this.river,this.player,this.riverBroken,x=>pathY(this.data.path,x)):null
+  }
   get cisternStop() {
     return this.beat?.kind === 'cistern' ? cisternPoint(this.cistern,x=>pathY(this.data.path,x)) : null
   }
@@ -340,6 +355,7 @@ export class CampaignGame extends Game {
     return this.ossuaryStop ? ossuaryLamp(this.ossuary,this.player,x=>pathY(this.data.path,x)) : null
   }
   get target() {
+    if (this.riverStop) return this.riverStop
     if (this.cisternStop) return this.cisternStop
     if (this.marketCrossing) return this.marketCrossing
     if (this.ossuaryStop) return this.ossuaryStop
@@ -380,6 +396,7 @@ export class CampaignGame extends Game {
     return this.beat?.boss ?? null
   }
   checkpoint() {
+    if(this.riverStop&&this.river)return riverCheckpoint(this.river,this.riverBroken,x=>pathY(this.data.path,x))
     if(this.cisternStop&&this.cistern){
       const {x,y}=cisternPoint(this.cistern-1,x=>pathY(this.data.path,x))
       return {x,y}
@@ -432,6 +449,9 @@ export class CampaignGame extends Game {
       ...(this.cargo ? { cargo: this.cargo } : {}),
       ...(this.north ? { north: this.north } : {}),
       ...(this.cistern ? { cistern: this.cistern } : {}),
+      ...(this.river ? { river: this.river } : {}),
+      ...(this.riverBroken ? { riverBroken:true } : {}),
+      ...(this.riverBowDown ? { riverBowDown:true } : {}),
       ...(this.ossuary ? { ossuary: this.ossuary } : {}),
       ...(this.market ? { market: this.market } : {}),
       ...(this.westLane ? { westLane: this.westLane } : {}),
@@ -445,6 +465,7 @@ export class CampaignGame extends Game {
   }
   prompt() {
     if (!this.beat || this.locked) return null
+    if(this.riverStop)return null
     if(this.cisternStop)return this.cisternStop.action==='turn'&&distance(this.player,this.target)<24?{name:this.target.name}:null
     if (this.marketCrossing) {
       if ((this.market===0&&!this.waterCart.engaged||this.market===3)&&distance(this.player,this.target)<23)
@@ -489,6 +510,7 @@ export class CampaignGame extends Game {
             : 'Chapter complete',
         null,
       ]
+    if (this.riverStop) return [this.river===1&&this.riverBroken?'The ice broke. Follow the stone causeway':p.name,p]
     if (this.cisternStop) return [p.name,p]
     if (this.marketCrossing) return [p.name,p]
     if (this.ossuaryStop) return [p.name,p]
@@ -526,6 +548,8 @@ export class CampaignGame extends Game {
     this.held = 0
     this.squadStarted = false
     this.ossuaryScout = false
+    this.riverScout=false
+    this.riverStress=0
     this.warning = null
     this.mirrorDuel = null
     this.mirrorSweep = null
@@ -565,6 +589,10 @@ export class CampaignGame extends Game {
     this.cargo = 0
     this.north = 0
     this.cistern = 0
+    this.river=0
+    this.riverScout=false
+    this.riverBowDown=false
+    this.riverStress=0
     this.ossuary = 0
     this.market = 0
     this.waterCart=marketCart(this.index>7?1:0)
@@ -604,6 +632,13 @@ export class CampaignGame extends Game {
     if (!this.prompt() || this.beat.kind !== 'talk') return null
     this.locked = true
     return this.beat.lines
+  }
+  nextRiver(events,phase=this.river+1) {
+    this.river=phase
+    this.squadStarted=false
+    this.warning=null
+    if(this.river>=RIVER_POINTS.length)this.advance(events)
+    else events.push({type:'checkpoint'})
   }
   nextCistern(events) {
     this.squadStarted=false
@@ -809,7 +844,7 @@ export class CampaignGame extends Game {
     if (this.westChain?.engaged && !this.portcullis) controls = {
       ...controls, shift:false, space:false,
     }
-    const before = (this.vaultSpan||this.marketCrossing) && { x: this.player.x, y: this.player.y }
+    const before = (this.vaultSpan||this.marketCrossing||this.riverStop) && { x: this.player.x, y: this.player.y }
     const events = super.step(h, controls)
     if (events.some((e) => e.type === 'respawn')) return events
     if (this.sled?.hitched) {
@@ -888,7 +923,56 @@ export class CampaignGame extends Game {
         })
       }
     }
-    if(this.cisternStop){
+    if(this.riverStop){
+      const yAt=x=>pathY(this.data.path,x)
+      // The same sentry shoots at the crossing and then joins the far-bank
+      // encounter if still alive. A reflected arrow can clear him early.
+      if(this.river>=1&&this.river<=8&&this.player.x>2330&&!this.riverScout&&!this.riverBowDown){
+        const bow=createCrossbowman(2738,yAt(2738)-54)
+        bow.wardBow=true
+        this.riverScout=bow
+        this.enemies.push(bow)
+        events.push({type:'campaignCombat'},{type:'notice',text:'A bow on the far bank. Guard across the ice or take the stones.'})
+      }
+      if(this.riverScout&&!this.enemies.includes(this.riverScout)&&!this.riverBowDown){
+        this.riverBowDown=true
+        events.push({type:'checkpoint'})
+      }
+      if(this.river>=1&&this.river<=7&&!this.riverBroken){
+        const previous=this.riverStress
+        this.riverStress=iceStress(previous,before,this.player,yAt,!!controls.guard,!!this.player.dash,!!this.player.sprinting)
+        if(previous<ICE_BREAK*.42&&this.riverStress>=ICE_BREAK*.42)
+          events.push({type:'notice',text:'The ice cracks. Hold Guard to spread your weight.'})
+        if(this.riverStress>=ICE_BREAK){
+          this.riverBroken=true
+          this.riverStress=0
+          this.nextRiver(events,1)
+          // The edge breaks under Kael. He scrambles back to the near bank,
+          // never loses the treaty and can use the stable causeway instead.
+          Object.assign(this.player,riverCheckpoint(1,true,yAt),{dash:0,invuln:1.1})
+          this.player.mana=Math.max(0,this.player.mana-12)
+          events.push({type:'notice',text:'The ice gave way. The stone causeway is still solid.'})
+          return events
+        }
+      }
+      if(point.action==='fight'){
+        if(!this.squadStarted&&d<111){
+          this.squadStarted=true
+          const squad=this.river===0?[['hook',2172,-42],['guard',2220,30],['tar',2258,-17]]:
+            [['net',2825,42],['guard',2872,-35],['hook',2910,34]]
+          for(const [kind,x,offset] of squad){
+            const y=yAt(x)+offset
+            if(SPECIAL[kind])this.enemies.push(SPECIAL[kind](x,y))
+            else this._spawnEnemy(x,y)
+          }
+          events.push({type:'campaignCombat'})
+        }
+        if(this.squadStarted&&!this.enemies.length)this.nextRiver(events)
+      }else if(this.river===1&&d<20){
+        this.nextRiver(events,this.riverBroken||point.offset>0?3:2)
+      }else if(this.river===2&&d<18)this.nextRiver(events,8)
+      else if(this.river!==1&&this.river!==2&&d<15)this.nextRiver(events)
+    } else if(this.cisternStop){
       if(point.action==='fight'){
         if(!this.squadStarted&&d<106){
           this.squadStarted=true

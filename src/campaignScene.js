@@ -1,3 +1,4 @@
+import { RIVER_LEFT, RIVER_RIGHT, ICE_OFFSET, ICE_HALF, STONE_HALF, ICE_BREAK, stoneOffset } from './frozenRiver.js'
 import { CISTERN_GATES, CISTERN_STOPS } from './cistern.js'
 import { WATER_CART, FISH_STALL, DYE_CLOTH, MARKET_LAMPS, marketLight, clipMarketRay } from './marketCrossing.js'
 import { OSSUARY_SCREENS, OSSUARY_GRILLES, OSSUARY_STOPS, ossuaryPoint } from './ossuary.js'
@@ -866,6 +867,91 @@ function paintCistern(c,game,bounds,imgs,time) {
   }
 }
 
+function paintFrozenRiver(c,game,bounds,imgs,time) {
+  if(RIVER_RIGHT<bounds.left-110||RIVER_LEFT>bounds.right+110)return
+  const yAt=x=>pathY(game.data.path,x)
+  const q=(x,o,h=0)=>[x,yAt(x)+o-h]
+  const l=RIVER_LEFT,r=RIVER_RIGHT,w=game.width+14
+  // Dark open water is the collision boundary; the frost and stone routes
+  // occupy the very same coordinates as the movement checks.
+  // Above and below the road the river continues into the landscape. Bank
+  // irregularity is kept beyond the actual collision corridor.
+  const farTop=Math.min(-w-70,bounds.top-yAt(l)-35,bounds.top-yAt(r)-35)
+  const farBottom=Math.max(w+70,bounds.bottom-yAt(l)+35,bounds.bottom-yAt(r)+35)
+  const nearShore=[q(l-28,farTop),q(l-17,-w-49),q(l,-w),q(l,w),q(l-12,w+46),q(l-39,farBottom)]
+  const farShore=[q(r+26,farTop),q(r+14,-w-49),q(r,-w),q(r,w),q(r+11,w+46),q(r+33,farBottom)]
+  poly(c,[...nearShore,...farShore.slice().reverse()],'#2e4654')
+  for(const [edge,sign] of [[l,-1],[r,1]]){
+    for(let o=-w-51;o<w+50;o+=17){
+      const dx=Math.abs(o)>w?sign*Math.min(13,(Math.abs(o)-w)*.3):0
+      const px=edge+dx,depth=4+Math.round(seed(edge,o,18)*7)
+      poly(c,[q(px,o),q(px+sign*(9+depth),o+4),q(px+sign*7,o+13),q(px,o+15)],'#536f7a')
+      poly(c,[q(px,o),q(px+sign*(9+depth),o+4),q(px+sign*7,o+7)],'#bbc9cb')
+    }
+  }
+  for(let o=Math.floor(farTop/13)*13;o<farBottom;o+=13){
+    const x=l+Math.round(seed(o,24,8)*62)
+    const span=25+Math.round(seed(o,19,3)*53)
+    const wave=(time?Math.sin(time*1.3+o*.17)*4:0)
+    poly(c,[q(x,o+wave),q(Math.min(r,x+span),o-3+wave),q(Math.min(r,x+span+11),o-1+wave),q(x+5,o+2+wave)],'#527382')
+    if(Math.abs(o)<w){
+      poly(c,[q(l,o),q(l+8+seed(o,2,7)*8,o+2),q(l+5,o+7),q(l,o+8)],'#96aab3')
+      poly(c,[q(r-5,o),q(r,o-2),q(r,o+9),q(r-12,o+8)],'#96aab3')
+    }
+  }
+  if(!game.riverBroken){
+    const lo=ICE_OFFSET-ICE_HALF,hi=ICE_OFFSET+ICE_HALF
+    poly(c,[q(l,lo),q(r,lo),q(r,hi),q(l,hi)],'#9ebac7')
+    for(let x=l;x<r;x+=18){
+      const end=Math.min(r,x+18),inset=3+seed(x,3,11)*7
+      poly(c,[q(x,lo),q(end,lo),q(end,lo+inset),q(x,lo+inset+3)],'#d0dce0')
+      poly(c,[q(x,hi-inset),q(end,hi-inset-2),q(end,hi),q(x,hi)],'#698c9e')
+      // Submerged cloudy bands, not crisp repeated stripes.
+      const cloud=ICE_OFFSET+(seed(x,21,6)-.5)*18
+      poly(c,[q(x,cloud),q(end,cloud-4),q(end,cloud-1),q(x,cloud+4)],'#bbd0d4')
+      if(seed(x,5,19)>.45)poly(c,[q(x+2,lo+14),q(end-1,lo+9),q(end-3,lo+14),q(x+5,lo+18)],'#aac4ce')
+    }
+    const stress=game.riverStress/ICE_BREAK
+    for(let i=0;i<Math.floor(stress*7);i++){
+      const x=l+18+i*25
+      c.beginPath();const a=q(x,lo+3);c.moveTo(...a)
+      for(let j=1;j<=4;j++)c.lineTo(...q(x+(seed(i,j,22)-.5)*20,lo+3+j*13))
+      c.strokeStyle='#466878';c.lineWidth=2;c.stroke()
+      c.beginPath();c.moveTo(...q(x,ICE_OFFSET));c.lineTo(...q(x+13,ICE_OFFSET+8));c.lineTo(...q(x+22,ICE_OFFSET+5));c.stroke()
+    }
+  }else{
+    // The shattered shelf leaves only small floating scraps; they are not
+    // walkable platforms, and the clear solid causeway points around them.
+    for(let i=0;i<8;i++){
+      const x=l+7+i*25,o=ICE_OFFSET+(seed(i,2,9)-.5)*37
+      poly(c,[q(x,o-5),q(x+13,o-8),q(x+19,o+2),q(x+4,o+8)],'#7294a4')
+      poly(c,[q(x,o-5),q(x+13,o-8),q(x+17,o-5),q(x+2,o-2)],'#b6cbd0')
+    }
+  }
+  for(let x=l;x<r;x+=15){
+    const e=Math.min(r,x+15),a=stoneOffset(x),b=stoneOffset(e),h=5+Math.floor(seed(x,4,3)*4)
+    const hi=STONE_HALF,lo=-STONE_HALF
+    poly(c,[q(x,a+lo),q(e,b+lo),q(e,b+hi),q(x,a+hi)],'#374b55')
+    const top=['#788c95','#84999e','#728b92','#8aa0a3'][Math.floor(seed(x,34,7)*4)]
+    poly(c,[q(x,a+lo,h),q(e,b+lo,h),q(e,b+hi,h),q(x,a+hi,h)],top)
+    poly(c,[q(x,a+lo,h),q(x,a+hi,h),q(x,a+hi),q(x,a+lo)],'#435b65')
+    poly(c,[q(x,a+hi,h),q(e,b+hi,h),q(e,b+hi),q(x,a+hi)],'#536c77')
+    const seam=(seed(x,4,8)-.5)*12
+    poly(c,[q(x+2,a+lo+3,h),q(e-2,b+lo+3,h),q(e-2,b+lo+8,h),q(x+2,a+lo+8,h)],'#c5d4d3')
+    poly(c,[q(x+1,a+seam,h),q(e-1,b+seam+2,h),q(e-1,b+seam+4,h),q(x+1,a+seam+2,h)],'#4d6972')
+    poly(c,[q(e-2,b+lo+2,h),q(e,b+lo+2,h),q(e,b+hi-2,h),q(e-2,b+hi-2,h)],'#4e6771')
+  }
+  // Boundary-marker stones show the safe entrances and read as a crossing,
+  // not a new HUD. The upper shelf is left deliberately exposed.
+  for(const x of [l-16,r+17]){
+    const y=yAt(x)+stoneOffset(x)
+    dot(c,x,y+26,14,6,'#344956')
+    poly(c,[[x-9,y+23],[x+11,y+23],[x+9,y-6],[x-8,y-10]],'#778d96')
+    poly(c,[[x-8,y-10],[x+9,y-6],[x+15,y-11],[x-3,y-15]],'#cedbdc')
+    c.fillStyle='#a1957f';c.fillRect(x-5,y+6,11,2)
+  }
+}
+
 function paintNorthPass(c, game, bounds, imgs) {
   const yAt = x => pathY(game.data.path,x)
   for (const cut of NORTH_CUTS) {
@@ -1062,7 +1148,10 @@ export function drawCampaignTerrain(c, game, bounds, imgs, time) {
   if (game.chapter === 11 && !game.memory) paintMarketCrossing(c,game,bounds,imgs)
   if (game.chapter === 6 && !game.memory) paintOssuary(c,game,bounds,imgs)
   if (game.chapter === 10 && !game.memory) paintCistern(c,game,bounds,imgs,time)
-  if (game.chapter === 9 && !game.memory) paintNorthPass(c,game,bounds,imgs)
+  if (game.chapter === 9 && !game.memory) {
+    paintNorthPass(c,game,bounds,imgs)
+    paintFrozenRiver(c,game,bounds,imgs,time)
+  }
   const target = game.sled && !game.sled.hitched ? game.sled : game.target
   if (game.sled) {
     for (let i = 0; i < GRAIN_STOPS.length; i++) {
