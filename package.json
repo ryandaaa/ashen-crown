@@ -29,7 +29,8 @@
     "test:release": "node scripts/check-release.mjs",
     "test:customs": "node scripts/check-customs.mjs && node scripts/check-customs-touch.mjs",
     "test:outworks": "node scripts/check-outworks.mjs && node scripts/check-outworks-touch.mjs",
-    "test:pilgrim-trail": "node scripts/check-pilgrim-trail.mjs && node scripts/check-pilgrim-touch.mjs"
+    "test:pilgrim-trail": "node scripts/check-pilgrim-trail.mjs && node scripts/check-pilgrim-touch.mjs",
+    "test:north-pass": "node scripts/check-north-pass.mjs"
   },
   "type": "module",
   "dependencies": {

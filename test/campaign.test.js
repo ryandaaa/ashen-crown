@@ -46,10 +46,23 @@ test('each objective advances to a restorable checkpoint; starting before a trig
       game = at(chapter, 0)
     for (const [i, beat] of data.beats.entries()) {
       assert.equal(game.index, i)
-      assert.ok(game.objective()[0].includes(beat.kind === 'haul' ? 'Hitch the grain sled' : beat.kind === 'capstan' ? 'Take the capstan bar' : beat.kind === 'awnings' ? game.awningRow.name : beat.kind === 'vault-floor' ? game.vaultSpan.name : beat.kind === 'banner-escort' ? game.bannerStop().name : beat.kind === 'rolling-cargo' ? game.target.name : beat.kind === 'relay' || beat.kind === 'brace-gate' ? game.target.name : game.circuit?.[0].name ?? beat.name))
+      assert.ok(game.objective()[0].includes(beat.kind === 'north-pass' ? game.northStop.name : beat.kind === 'haul' ? 'Hitch the grain sled' : beat.kind === 'capstan' ? 'Take the capstan bar' : beat.kind === 'awnings' ? game.awningRow.name : beat.kind === 'vault-floor' ? game.vaultSpan.name : beat.kind === 'banner-escort' ? game.bannerStop().name : beat.kind === 'rolling-cargo' ? game.target.name : beat.kind === 'relay' || beat.kind === 'brace-gate' ? game.target.name : game.circuit?.[0].name ?? beat.name))
       assert.equal(game.blocked(game.target.x, game.target.y), false)
       Object.assign(game.player, game.target)
-      if (beat.kind === 'haul') {
+      if (beat.kind === 'north-pass') {
+        while (game.index === i) {
+          Object.assign(game.player, {x:game.target.x,y:game.target.y})
+          if (game.target.latch) game.act()
+          else {
+            game.step(1/60)
+            if (game.squadStarted) {
+              assert.ok(game.enemies.length)
+              game.enemies.length=0
+              game.step(1/60)
+            }
+          }
+        }
+      } else if (beat.kind === 'haul') {
         Object.assign(game.player, game.sled)
         assert.equal(game.prompt().name, 'Hitch the grain sled')
         game.act()

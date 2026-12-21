@@ -1,3 +1,4 @@
+import { northBlocked, northPoint, readNorthPass } from './northPass.js'
 import { readLashes, makeRolls, nearestLoad, lashable, tickRoll } from './rollingCargo.js'
 import { BANNER_STOPS, bannerPoint, bannerStatus, stepBanner } from './fieldBanner.js'
 import { VAULT_FLOOR, VAULT_LIP, crossSpan, spanGeometry } from './vaultFloor.js'
@@ -65,6 +66,7 @@ export function readCampaignSave(raw) {
   const vault = data.beats[beat]?.kind === 'vault-floor' && Number.isInteger(raw.vault)
     ? clamp(raw.vault, 0, 3) : 0
   const braces = data.beats[beat]?.kind === 'brace-gate' ? readBraceMask(raw.braces) : 0
+  const north = data.beats[beat]?.kind === 'north-pass' ? readNorthPass(raw.north) : 0
   const cargo =
     data.beats[beat]?.kind === 'haul' && Number.isInteger(raw.cargo)
       ? clamp(raw.cargo, 0, GRAIN_STOPS.length - 1)
@@ -76,6 +78,7 @@ export function readCampaignSave(raw) {
     ...(layout ? { layout } : {}),
     ...(circuit ? { circuit } : {}),
     ...(cargo ? { cargo } : {}),
+    ...(north ? { north } : {}),
     ...(relay ? { relay } : {}),
     ...(braces ? { braces } : {}),
     ...(vault ? { vault } : {}),
@@ -147,6 +150,11 @@ export class CampaignGame extends Game {
     this.index = s.beat
     this.circuitIndex = s.circuit || 0
     this.cargo = s.cargo || 0
+    this.north = s.north || 0
+    if (s.chapter === 9 && !s.memory) {
+      const old = this.blocked
+      this.blocked = (x,y) => old(x,y) || northBlocked(x, y - pathY(data.path,x), this.index <= 1)
+    }
     this.relay = s.relay || 0
     this.braces = s.braces || 0
     this.vault = s.vault || 0
@@ -247,7 +255,11 @@ export class CampaignGame extends Game {
     this.rollingCargo = this.beat?.kind === 'rolling-cargo'
       ? makeRolls(this.lash, x => pathY(this.data.path,x)) : null
   }
+  get northStop() {
+    return this.beat?.kind === 'north-pass' ? northPoint(this.north, x => pathY(this.data.path,x)) : null
+  }
   get target() {
+    if (this.northStop) return this.northStop
     if (this.rollingCargo) return nearestLoad(this.rollingCargo, this.player)
     if (this.beat?.kind === 'banner-escort') {
       if (['separated', 'blocked'].includes(this.bannerState)) return this.escort
@@ -282,6 +294,10 @@ export class CampaignGame extends Game {
     return this.beat?.boss ?? null
   }
   checkpoint() {
+    if (this.northStop && this.north) {
+      const { x, y } = northPoint(this.north - 1, x => pathY(this.data.path, x))
+      return { x, y }
+    }
     if (this.beat?.kind === 'banner-escort' && this.rally === 1)
       return this.bannerStop(0)
     if (this.beat?.kind === 'vault-floor' && this.vault >= 2) {
@@ -309,6 +325,7 @@ export class CampaignGame extends Game {
       ...(this.data.layout ? { layout: this.data.layout } : {}),
       ...(this.circuitIndex ? { circuit: this.circuitIndex } : {}),
       ...(this.cargo ? { cargo: this.cargo } : {}),
+      ...(this.north ? { north: this.north } : {}),
       ...(this.relay ? { relay: this.relay } : {}),
       ...(this.braces ? { braces: this.braces } : {}),
       ...(this.vault ? { vault: this.vault } : {}),
@@ -318,6 +335,8 @@ export class CampaignGame extends Game {
   }
   prompt() {
     if (!this.beat || this.locked) return null
+    if (this.northStop) return this.northStop.latch && distance(this.player,this.target) < 32
+      ? { name: this.northStop.name } : null
     if (this.sled) return grainPrompt(this.player, this.sled, this.target, this.cargo === GRAIN_STOPS.length - 1)
     if (this.rollingCargo) return lashable(this.rollingCargo, this.player)
     if (this.vaultSpan) return !(this.vault & 1) &&
@@ -350,6 +369,7 @@ export class CampaignGame extends Game {
             : 'Chapter complete',
         null,
       ]
+    if (this.northStop) return [this.northStop.name, p]
     if (this.sled) return this.sled.hitched
       ? [GRAIN_STOPS[this.cargo].name, p]
       : ['Hitch the grain sled', this.sled]
@@ -415,6 +435,7 @@ export class CampaignGame extends Game {
     }
     this.circuitIndex = 0
     this.cargo = 0
+    this.north = 0
     this.relay = 0
     this.braces = 0
     this.vault = 0
@@ -451,6 +472,11 @@ export class CampaignGame extends Game {
     const events = []
     if (!this.prompt() || this.beat.kind === 'talk') return events
     const b = this.beat
+    if (this.northStop?.latch) {
+      events.push({ type: 'notice', text: 'The bar lifts. The mill road is open.' })
+      this.advance(events)
+      return events
+    }
     if (this.rollingCargo) {
       const load = lashable(this.rollingCargo, this.player)
       if (!load) return events
@@ -675,7 +701,27 @@ export class CampaignGame extends Game {
         })
       }
     }
-    if (['reach', 'sneak'].includes(b.kind) && d < 35) this.advance(events)
+    if (this.northStop) {
+      // The two groups are stationed on opposite sides of the washout.
+      // No new enemies appear just because the player waits or retreats.
+      if (point.squad && !this.squadStarted && d < 112) {
+        this.squadStarted = true
+        point.squad.forEach((kind,i) => {
+          const x = point.x + (i % 2 ? 40 : 8) + Math.floor(i / 2) * 12
+          const y = pathY(this.data.path,x) + (i % 2 ? -39 : 39)
+          if (SPECIAL[kind]) this.enemies.push(SPECIAL[kind](x,y))
+          else this._spawnEnemy(x,y)
+        })
+        events.push({ type: 'campaignCombat' })
+      }
+      const cleared = point.squad ? this.squadStarted && !this.enemies.length : !point.latch && d < 17
+      if (cleared) {
+        this.squadStarted = false
+        this.north++
+        this.warning = null
+        events.push({ type: 'checkpoint' })
+      }
+    } else if (['reach', 'sneak'].includes(b.kind) && d < 35) this.advance(events)
     else if (b.kind === 'escort') {
       if (!this.escort) {
         const from = this.checkpoint()

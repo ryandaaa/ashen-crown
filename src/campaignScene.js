@@ -1,3 +1,4 @@
+import { NORTH_CUTS, NORTH_BARRIER } from './northPass.js'
 import { SHIP_LOADS, ROLL_AMPLITUDE } from './rollingCargo.js'
 import { BANNER_STOPS, bannerPoint } from './fieldBanner.js'
 import { VAULT_FLOOR, VAULT_LIP, spanGeometry } from './vaultFloor.js'
@@ -241,9 +242,10 @@ function paintGround(c, game, bounds, imgs) {
     if (ship && !game.memory && i === 12) continue // leave the moving loads readable
     // Keep the inner winch readable: the usual tower roof covers both the gate and the feet of its defenders.
     const innerWinch = game.data.style === 'gate' && !game.memory && i === 1
-    const large = innerWinch ? 'barrel' : ship && i === 0 ? 'ironhold_boat' : ship ? props[i % 3] : props[i % props.length]
+    const millGate = game.chapter === 9 && !game.memory && i === 1
+    const large = millGate ? 'rock' : innerWinch ? 'barrel' : ship && i === 0 ? 'ironhold_boat' : ship ? props[i % 3] : props[i % props.length]
     const leeWall = game.data.style === 'beacon' && !game.memory && i === 2
-    const minor = leeWall ? 'rock' : ship ? props[(i + 1) % 2] : props[(i + 2) % props.length]
+    const minor = millGate ? 'lamp' : leeWall ? 'rock' : ship ? props[(i + 1) % 2] : props[(i + 2) % props.length]
     const scale = large === 'ironhold_boat' ? 0.5 : 0.55 + seed(i, i, salt) * 0.22
     dot(c, x + 19, fy, 43, 10, '#12131b62')
     prop(c, imgs, large, x - 13, fy, scale)
@@ -463,6 +465,87 @@ function paintEmberPass(c, game, imgs, time) {
   dot(c, LEE_BRAZIER.x, LEE_BRAZIER.y - 24, 6, 3, '#eda85f')
 }
 
+// The cuts are painted from their collision definitions. Snow caps leave the
+// foot of the stones visible; dark water marks the only usable plank crossing.
+function paintNorthPass(c, game, bounds, imgs) {
+  const yAt = x => pathY(game.data.path,x)
+  for (const cut of NORTH_CUTS) {
+    const {x,half,gap,opening,kind} = cut
+    if (x < bounds.left - 150 || x > bounds.right + 150) continue
+    const rect = (x1,x2,a,b,fill) => poly(c, [
+      [x1,yAt(x1)+a],[x2,yAt(x2)+a],[x2,yAt(x2)+b],[x1,yAt(x1)+b]
+    ],fill)
+    for (const [a,b] of [[-game.width-8,gap-opening],[gap+opening,game.width+8]]) {
+      if (kind === 'wall') {
+        rect(x-half,x+half,a,b,'#34434d')
+        for (let off=a; off<b; off+=14) {
+          const end = Math.min(b,off+13), yy=yAt(x)
+          const seam=x-5+Math.round(seed(x,off,9)*10)
+          const rise=7+Math.round(seed(x,off,4)*4)
+          for (const [l,r] of [[x-half,seam-1],[seam+1,x+half]]) {
+            const t=yy+off, bot=yy+end
+            poly(c,[[l,t-rise],[r,t-rise+3],[r,bot],[l,bot-2]], '#43535f')
+            poly(c,[[l,t-rise],[r,t-rise+3],[r,bot-rise+3],[l,bot-rise]], '#84969d')
+            poly(c,[[l+1,t-rise],[r-1,t-rise+3],[r-2,t-rise+6],[l+2,t-rise+3]], '#c9d5da')
+          }
+        }
+      } else {
+        rect(x-half,x+half,a,b,'#202f3a')
+        for (let off=a;off<b;off+=10) {
+          const end=Math.min(b,off+10)
+          const l=3+Math.round(seed(x,off,2)*6),r=3+Math.round(seed(x,off,3)*6)
+          rect(x-half,x-half+l,off,end,'#627e8b')
+          rect(x+half-r,x+half,off,end,'#a6bdc5')
+          if(seed(x,off,8)>.44) {
+            const px=x-14+Math.round(seed(x,off,5)*22)
+            rect(px,px+4+Math.round(seed(x,off,1)*10),off+2,Math.min(off+4,end),'#425d6d')
+          }
+        }
+      }
+    }
+    if (kind === 'gully') {
+      rect(x-half-8,x+half+8,gap-opening,gap+opening,'#423c35')
+      for (let off=gap-opening+2;off<gap+opening;off+=8)
+        rect(x-half-7,x+half+7,off,Math.min(off+6,gap+opening),'#b2a58f')
+      for (const off of [gap-opening+1,gap+opening-3])
+        rect(x-half-9,x+half+9,off,off+3,'#6b5746')
+    } else {
+      for (const off of [gap-opening-5,gap+opening+5])
+        dot(c,x,yAt(x)+off,13,5,'#324048')
+    }
+  }
+  const x=NORTH_BARRIER, y=yAt(x)
+  if (x > bounds.left-120 && x < bounds.right+120) {
+    for(const end of [-1,1]) {
+      const yy=y+end*(game.width-6)
+      c.fillStyle='#4a4038'; c.fillRect(x-8,yy-39,16,39)
+      c.fillStyle='#bfccd1'; c.fillRect(x-9,yy-40,18,4)
+    }
+    if (game.index <= 1) {
+      // Set close timber pickets with joints and a single heavy retaining bar.
+      for(let off=-game.width;off<=game.width;off+=14) {
+        const h=24+Math.round(seed(x,off,7)*9), yy=y+off
+        poly(c,[[x-10,yy],[x+10,yy+4],[x+10,yy-h+4],[x-10,yy-h]],'#463d33')
+        poly(c,[[x-10,yy-h],[x+10,yy-h+4],[x+6,yy-h-1],[x-7,yy-h-5]],'#b2bdbd')
+        c.fillStyle='#7f705c'; c.fillRect(x-7,yy-h+4,4,h-6)
+        c.fillStyle='#89745a'; c.fillRect(x+3,yy-h+8,2,h-10)
+      }
+      poly(c,[[x-14,y-89],[x-7,y-88],[x-7,y+91],[x-14,y+90]],'#a68b66')
+      // The liftable timber bar crosses the closed gate; its bronze handle
+      // is on the approach side, not behind the collision boundary.
+      c.fillStyle='#a58d67'; c.fillRect(x-24,y-28,7,37)
+      c.fillStyle='#d5b87f'; c.fillRect(x-29,y-28,17,5)
+      c.fillStyle='#443a30'; c.fillRect(x-27,y+4,16,6)
+    }
+  }
+  for (const [x,offset] of [[-1020,-77],[-979,70],[-690,-75]]) {
+    const y=yAt(x)+offset
+    dot(c,x,y,23,6,'#2b394b88')
+    prop(c,imgs,'crate',x,y,0.50)
+    if (x===-1020) prop(c,imgs,'lamp',x+25,y+10,0.46)
+  }
+}
+
 let groundCache
 function paintVaultSpan(c, imgs, span, center, swung, crossed, width) {
   const deck = spanGeometry(span, center, swung)
@@ -576,6 +659,7 @@ export function drawCampaignTerrain(c, game, bounds, imgs, time) {
     c.drawImage(tile, x, y)
   }
   while (groundCache.tiles.size > 4) groundCache.tiles.delete(groundCache.tiles.keys().next().value)
+  if (game.chapter === 9 && !game.memory) paintNorthPass(c,game,bounds,imgs)
   const target = game.sled && !game.sled.hitched ? game.sled : game.target
   if (game.sled) {
     for (let i = 0; i < GRAIN_STOPS.length; i++) {

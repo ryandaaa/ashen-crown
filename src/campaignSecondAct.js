@@ -128,8 +128,8 @@ export const NORTH_CAMPAIGN = make(
   'snow',
   'snow',
   [
-    n(-853, -53, 'The north windbreak', 'collect', 'Lift a sack of flour', { item: 'flour' }),
-    n(-608, 47, 'The north windbreak', 'reach', 'Cross the windbreak behind the stone wall'),
+    n(-1440, -53, 'The north windbreak', 'collect', 'Lift a sack of flour', { item: 'flour' }),
+    n(-608, 47, 'The north windbreak', 'north-pass', 'Cross the abandoned supply road'),
     n(-348, 151, 'The empty mill', 'deliver', 'Bring flour to the landing', {
       item: 'flour',
       text: 'A fresh tally is cut into an empty sack.',

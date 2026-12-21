@@ -38,6 +38,10 @@ Kael memutus tiga rantai pintu air dalam urutan bebas. Air pelabuhan naik setiap
 
 Boss The Lockkeeper bertarung dalam tiga fase: kolam kering, kolam yang ia banjiri sendiri dengan platform gantung, lalu arus dari pintu yang setengah terbuka. Setelah ia kalah, alarm Ironhold berbunyi dan Kael lari kembali lewat pelabuhan yang banjir. Gelombang balik yang bergerak ke barat menandai alur sebelum buih tiba. Kael bisa menahan posisi dengan Guard, dash menembus buih, atau mengitari alur. Jika terkena, ia terdorong ke barat dan kehilangan sedikit mana; penjaga di air ikut tersapu, sedangkan penembak di loteng tidak. Bab ditutup dengan adegan perahu bersama Ilse dan kartu judul `Chapter IV · The One Ship`.
 
+### The Hollow Kingdom (Bab 9)
+
+Jalan suplai utara yang ditutup menjelaskan kelaparan lewat ruang yang dilalui pemain. Kael mengambil tepung, mengikuti bukaan utara tembok penahan angin, membebaskan halaman tepung dari penjaga perisai dan pembawa batang besi, lalu mencari jembatan papan di sisi selatan alur beku. Tembok dan alur benar-benar menghalangi gerak, termasuk dash; jalur aman sesuai bentuk yang terlihat. Regu penjerat dan penjaga galah menguasai pagar suplai. Setelah menang, Kael mendekati dan mengangkat palang kayu untuk membuka jalan menuju penggilingan. Tujuh tahap pendekatan tersimpan dan save lama setelah penggilingan tetap kompatibel. Rute sled, perjanjian dan percakapan Mathis tetap mengikuti [rencana kampanye](docs/CAMPAIGN_4_12.md).
+
 ## Aturan yang sudah dipilih pemilik
 
 - Duel dengan Varric selalu terjadi di kedua jalur.
