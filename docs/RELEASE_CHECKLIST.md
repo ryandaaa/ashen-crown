@@ -27,6 +27,7 @@ npm run test:relay
 npm run test:draft-pass
 npm run test:signal-optic
 npm run test:embers
+npm run test:stair-balance
 npm run test:vault-floor
 npm run test:field-charge
 npm run test:banner-ford

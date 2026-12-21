@@ -19,15 +19,12 @@ export const COUNTING_CAMPAIGN = make(
   'clear',
   'vault',
   [
-    n(-840, -105, 'Upper counting floor', 'collect', 'Take the pay ledger', { item: 'ledger' }),
-    n(-600, -57, 'Upper counting floor', 'clash', 'Get past the upper vault', {
+    n(-1030, -105, 'Upper counting floor', 'collect', 'Take the pay ledger', { item: 'ledger' }),
+    n(-782, -57, 'Upper counting floor', 'clash', 'Get past the upper vault', {
       squad: ['tar', 'rod', 'guard'],
     }),
-    n(-381, 66, 'Broken stair', 'use', 'Drop the broken stair rail'),
-    n(-154, 121, 'Broken stair', 'hold', 'Keep the lift landing clear', {
-      seconds: 8,
-      squad: ['hook', 'guard', 'net'],
-    }),
+    n(-539, 46, 'Broken stair', 'use', 'Drop the broken stair rail'),
+    n(-100, 80, 'Assay landing', 'stair-balance', 'Balance the stair gate'),
     n(84, 18, 'Coin chutes', 'reach', 'Go down the coin chute’s side stairs'),
     n(303, -96, 'Coin chutes', 'collect', 'Take the spare lift pin', { item: 'pin' }),
     n(517, -39, 'Coin chutes', 'deliver', 'Release the jammed counterweight', {

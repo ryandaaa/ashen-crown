@@ -1,3 +1,4 @@
+import { STAIR_FIGHT, STAIR_PAN, STAIR_LOAD, STAIR_EXIT, STAIR_GATE, stairPoint, stairBlocked, stairWeight, readStairBalance, stairInteraction, useStairBalance } from './stairBalance.js'
 import { FORD_STOPS, FORD_NEAR, FORD_HADDA_END, fordPoint, fordBlocked, fordChannel, fordDrift, stepFordCarrier, readFord } from './bannerFord.js'
 import { FIELD_ENTRY, FIELD_MIN, FIELD_STOPS, OPENING_CHARGES, CAPTAIN_CHARGES, fieldPoint, fieldBlocked, readField, chargeFrame, chargeContact } from './fieldCharge.js'
 import { SIGNAL_STOPS, signalPoint, signalCheckpoint, readSignal, makeSignalLever, signalGrip, stepSignalLever } from './signalOptic.js'
@@ -91,6 +92,7 @@ export function readCampaignSave(raw) {
   const river = data.beats[beat]?.kind === 'frozen-river' ? readRiver(raw.river) : 0
   const riverBroken = raw.chapter === 9 && !memory && beat >= 10 && raw.riverBroken === true
   const riverBowDown = data.beats[beat]?.kind === 'frozen-river' && raw.riverBowDown === true
+  const stair = data.beats[beat]?.kind === 'stair-balance' ? readStairBalance(raw.stair) : null
   const cistern = data.beats[beat]?.kind === 'cistern' ? readCistern(raw.cistern) : 0
   const north = data.beats[beat]?.kind === 'north-pass' ? readNorthPass(raw.north) : 0
   const cargo =
@@ -105,6 +107,7 @@ export function readCampaignSave(raw) {
     ...(circuit ? { circuit } : {}),
     ...(cargo ? { cargo } : {}),
     ...(north ? { north } : {}),
+    ...(stair?.phase ? { stair } : {}),
     ...(cistern ? { cistern } : {}),
     ...(field ? { field } : {}),
     ...(ford ? { ford } : {}),
@@ -190,6 +193,7 @@ export class CampaignGame extends Game {
     this.cargo = s.cargo || 0
     this.north = s.north || 0
     this.cistern = s.cistern || 0
+    this.stair = readStairBalance(s.stair)
     this.river = s.river || 0
     this.draft=s.draft||0
     this.field=s.field||0
@@ -221,6 +225,10 @@ export class CampaignGame extends Game {
     if (s.chapter === 10 && !s.memory) {
       const old=this.blocked
       this.blocked=(x,y)=>old(x,y)||cisternBlocked(x,y-pathY(data.path,x),this.index<8?0:this.index===8?this.cistern:CISTERN_STOPS.length)
+    }
+    if(s.chapter===7&&!s.memory){
+      const old=this.blocked
+      this.blocked=(x,y)=>old(x,y)||stairBlocked(x,y-pathY(data.path,x),this.stairOpen)
     }
     if(s.chapter===8&&!s.memory){
       const old=this.blocked
@@ -382,6 +390,19 @@ export class CampaignGame extends Game {
   get riverStop() {
     return this.beat?.kind==='frozen-river'?riverPoint(this.river,this.player,this.riverBroken,x=>pathY(this.data.path,x)):null
   }
+  get stairOpen() { return this.index > 3 || this.index === 3 && this.stair.phase === 2 }
+  get stairStop() {
+    if(this.beat?.kind !== 'stair-balance')return null
+    const yAt=x=>pathY(this.data.path,x)
+    if(this.stair.phase===0)return {...stairPoint(STAIR_FIGHT,yAt),name:'Clear the assay landing'}
+    if(this.stair.phase===2){
+      const gate=stairPoint(STAIR_GATE,yAt)
+      const point=this.player.x<gate.x-24&&Math.abs(this.player.y-gate.y)>24
+        ? {x:gate.x-29,y:gate.y} : stairPoint(STAIR_EXIT,yAt)
+      return {...point,name:'Pass under the raised stair gate'}
+    }
+    return {...stairPoint(STAIR_PAN,yAt),name:'Balance the gate scale · '+stairWeight(this.stair.mask)+' / '+STAIR_LOAD}
+  }
   get cisternStop() {
     return this.beat?.kind === 'cistern' ? cisternPoint(this.cistern,x=>pathY(this.data.path,x)) : null
   }
@@ -413,6 +434,7 @@ export class CampaignGame extends Game {
     if (this.opticStop) return this.opticStop
     if (this.draftStop) return this.draftStop
     if (this.riverStop) return this.riverStop
+    if (this.stairStop) return this.stairStop
     if (this.cisternStop) return this.cisternStop
     if (this.marketCrossing) return this.marketCrossing
     if (this.ossuaryStop) return this.ossuaryStop
@@ -470,6 +492,10 @@ export class CampaignGame extends Game {
       return {x,y}
     }
     if(this.riverStop&&this.river)return riverCheckpoint(this.river,this.riverBroken,x=>pathY(this.data.path,x))
+    if(this.beat?.kind==='stair-balance'&&this.stair.phase){
+      const p=stairPoint(STAIR_PAN,x=>pathY(this.data.path,x))
+      return {x:p.x-35,y:p.y}
+    }
     if(this.cisternStop&&this.cistern){
       const {x,y}=cisternPoint(this.cistern-1,x=>pathY(this.data.path,x))
       return {x,y}
@@ -521,6 +547,7 @@ export class CampaignGame extends Game {
       ...(this.circuitIndex ? { circuit: this.circuitIndex } : {}),
       ...(this.cargo ? { cargo: this.cargo } : {}),
       ...(this.north ? { north: this.north } : {}),
+      ...(this.stair.phase ? { stair:{...this.stair} } : {}),
       ...(this.cistern ? { cistern: this.cistern } : {}),
       ...(this.field ? { field:this.field } : {}),
       ...(this.ford ? { ford:this.ford } : {}),
@@ -547,6 +574,7 @@ export class CampaignGame extends Game {
     if(this.opticStop)return this.optic<5&&!this.signalLever.engaged&&distance(this.player,this.target)<24?{name:this.target.name}:null
     if(this.draftStop)return this.draftStop.action==='latch'&&distance(this.player,this.target)<24?{name:this.target.name}:null
     if(this.riverStop)return null
+    if(this.stairStop)return stairInteraction(this.stair,this.player,x=>pathY(this.data.path,x))
     if(this.cisternStop)return this.cisternStop.action==='turn'&&distance(this.player,this.target)<24?{name:this.target.name}:null
     if (this.marketCrossing) {
       if ((this.market===0&&!this.waterCart.engaged||this.market===3)&&distance(this.player,this.target)<23)
@@ -599,6 +627,7 @@ export class CampaignGame extends Game {
     if (this.opticStop) return [p.name,p]
     if (this.draftStop) return [p.name,p]
     if (this.riverStop) return [this.river===1&&this.riverBroken?'The ice broke. Follow the stone causeway':p.name,p]
+    if (this.stairStop) return [p.name,p]
     if (this.cisternStop) return [p.name,p]
     if (this.marketCrossing) return [p.name,p]
     if (this.ossuaryStop) return [p.name,p]
@@ -678,6 +707,7 @@ export class CampaignGame extends Game {
     this.cargo = 0
     this.north = 0
     this.cistern = 0
+    this.stair = readStairBalance(null)
     this.river=0
     this.draft=0
     this.field=0
@@ -821,6 +851,15 @@ export class CampaignGame extends Game {
     if(this.draftStop){
       this.nextDraft(events)
       events.push({type:'notice',text:this.draft===DRAFT_OPEN?'The pinned hood breaks the wind. The east descent is open.':'The lower hinge is free. Seat the upper pin.'})
+      return events
+    }
+    if(this.stairStop){
+      const action=stairInteraction(this.stair,this.player,x=>pathY(this.data.path,x))
+      useStairBalance(this.stair,action)
+      const sum=stairWeight(this.stair.mask)
+      if(this.stairOpen) events.push({type:'notice',text:'The beam levels. The stair gate catches overhead.'})
+      else if(action.kind==='place')events.push({type:'notice',text:sum>STAIR_LOAD?'Too heavy. Lift a weight off the pan.':'The gate still wants more weight.'})
+      events.push({type:'checkpoint'})
       return events
     }
     if(this.cisternStop){
@@ -1001,6 +1040,7 @@ export class CampaignGame extends Game {
       shift: false,
       space: false,
     }
+    if(this.stair.carry>=0) controls={...controls,shift:false,space:false}
     if (this.carriedLamp) controls = {
       ...controls, attack:false, q:false, e:false, r:false, shift:false, space:false,
     }
@@ -1234,6 +1274,23 @@ export class CampaignGame extends Game {
         this.nextRiver(events,this.riverBroken||point.offset>0?3:2)
       }else if(this.river===2&&d<18)this.nextRiver(events,8)
       else if(this.river!==1&&this.river!==2&&d<15)this.nextRiver(events)
+    } else if(this.stairStop){
+      if(this.stair.phase===0){
+        if(!this.squadStarted&&d<115){
+          this.squadStarted=true
+          for(const [kind,x,offset] of [['hook',-431,-39],['guard',-336,54],['net',-309,-62]]){
+            const y=pathY(this.data.path,x)+offset
+            if(SPECIAL[kind])this.enemies.push(SPECIAL[kind](x,y))
+            else this._spawnEnemy(x,y)
+          }
+          events.push({type:'campaignCombat'})
+        }
+        if(this.squadStarted&&!this.enemies.length){
+          this.stair.phase=1
+          this.squadStarted=false
+          events.push({type:'checkpoint'},{type:'notice',text:'The gate needs five marks. Read the weights in their sockets.'})
+        }
+      }else if(this.stair.phase===2&&this.player.x>STAIR_GATE.x+STAIR_GATE.half+8)this.advance(events)
     } else if(this.cisternStop){
       if(point.action==='fight'){
         if(!this.squadStarted&&d<106){

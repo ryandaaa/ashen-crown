@@ -1,7 +1,8 @@
+import { STAIR_WEIGHTS, stairPoint } from '../src/stairBalance.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { CAMPAIGN, INTERLUDES } from '../src/campaignData.js'
-import { CampaignGame, nextCampaignSegment, readCampaignSave } from '../src/campaign.js'
+import { CampaignGame, nextCampaignSegment, readCampaignSave, pathY } from '../src/campaign.js'
 import { mirrorPhase, withinSweep, stepWestGateDuel } from '../src/westGateDuel.js'
 const at = (chapter, beat, memory = null) =>
   new CampaignGame({
@@ -46,7 +47,7 @@ test('each objective advances to a restorable checkpoint; starting before a trig
       game = at(chapter, 0)
     for (const [i, beat] of data.beats.entries()) {
       assert.equal(game.index, i)
-      assert.ok(game.objective()[0].includes(['west-passage','portcullis','ossuary','market-crossing','cistern','frozen-river','draft-pass','signal-optic','field-line','banner-ford'].includes(beat.kind) ? game.target.name : beat.kind === 'north-pass' ? game.northStop.name : beat.kind === 'haul' ? 'Hitch the grain sled' : beat.kind === 'capstan' ? 'Take the capstan bar' : beat.kind === 'awnings' ? game.awningRow.name : beat.kind === 'vault-floor' ? game.vaultSpan.name : beat.kind === 'banner-escort' ? game.bannerStop().name : beat.kind === 'rolling-cargo' ? game.target.name : beat.kind === 'relay' || beat.kind === 'brace-gate' ? game.target.name : game.circuit?.[0].name ?? beat.name))
+      assert.ok(game.objective()[0].includes(['west-passage','portcullis','ossuary','market-crossing','cistern','frozen-river','draft-pass','signal-optic','field-line','banner-ford','stair-balance'].includes(beat.kind) ? game.target.name : beat.kind === 'north-pass' ? game.northStop.name : beat.kind === 'haul' ? 'Hitch the grain sled' : beat.kind === 'capstan' ? 'Take the capstan bar' : beat.kind === 'awnings' ? game.awningRow.name : beat.kind === 'vault-floor' ? game.vaultSpan.name : beat.kind === 'banner-escort' ? game.bannerStop().name : beat.kind === 'rolling-cargo' ? game.target.name : beat.kind === 'relay' || beat.kind === 'brace-gate' ? game.target.name : game.circuit?.[0].name ?? beat.name))
       assert.equal(game.blocked(game.target.x, game.target.y), false)
       Object.assign(game.player, game.target)
       if(beat.kind==='market-crossing'){
@@ -106,6 +107,17 @@ test('each objective advances to a restorable checkpoint; starting before a trig
             assert.ok(game.enemies.length)
             game.enemies.length=0
             game.step(1/60)
+          }
+        }
+      } else if(beat.kind==='stair-balance'){
+        for(let j=0;j<16&&game.index===i;j++){
+          const pick=game.stair.phase===1&&game.stair.carry<0
+          const pt=pick?stairPoint(STAIR_WEIGHTS[(game.stair.mask&1)?1:0],x=>pathY(game.data.path,x)):game.target
+          Object.assign(game.player,{x:pt.x,y:pt.y})
+          if(game.prompt())game.act()
+          else{
+            game.step(1/60)
+            if(game.squadStarted){assert.equal(game.enemies.length,3);game.enemies.length=0;game.step(1/60)}
           }
         }
       } else if(beat.kind==='cistern'){

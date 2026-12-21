@@ -1,3 +1,4 @@
+import { STAIR_GATE, STAIR_LOAD, STAIR_WEIGHTS, STAIR_PAN, stairPoint, stairWeight } from './stairBalance.js'
 import { FORD_CHANNELS,FORD_NEAR,FORD_FAR,fordPoint } from './bannerFord.js'
 import { FIELD_BANKS, OPENING_CHARGES, CAPTAIN_CHARGES, CHARGE_WARNING, chargeFrame } from './fieldCharge.js'
 import { SIGNAL_STOPS, SIGNAL_HANDLE, signalBeam } from './signalOptic.js'
@@ -952,6 +953,65 @@ function paintOssuary(c,game,bounds,imgs) {
   }
 }
 
+export function drawAssayWeight(c,x,y,load){
+  const w=10+load*2
+  c.fillStyle='#3a3038';c.fillRect(x-w/2,y-9,w,10)
+  c.fillStyle='#b38b60';c.fillRect(x-w/2+1,y-11,w-2,4)
+  c.fillStyle='#815c47';c.fillRect(x-w/2+1,y-7,w-2,7)
+  c.fillStyle='#f0d49e'
+  for(let j=0;j<load;j++)c.fillRect(x-(load-1)*2+j*4-1,y-5,2,3)
+}
+
+function paintAssay(c,game,bounds){
+  if(bounds.left>STAIR_GATE.x+80||bounds.right<STAIR_WEIGHTS[2].x-55)return
+  const yAt=x=>pathY(game.data.path,x), gate=stairPoint(STAIR_GATE,yAt)
+  const fill=(x,y,w,h,t)=>{c.fillStyle=t;c.fillRect(x,y,w,h)}
+  const open=game.stairOpen, x=gate.x
+  // Flanking walls physically close both edges. The shutter only lifts at balance.
+  const top=gate.y-STAIR_GATE.opening, bottom=gate.y+STAIR_GATE.opening
+  for(const [a,b] of [[yAt(x)-game.width-8,top],[bottom,yAt(x)+game.width+8]]){
+    fill(x-13,a-19,26,b-a+19,'#48414a')
+    fill(x-13,a-19,18,b-a,'#7a6b69')
+    fill(x-10,a-18,14,b-a-1,'#66585c')
+    for(let y=a-8;y<b-13;y+=11)fill(x-12,y,18,1,'#9c8a7c')
+  }
+  fill(x-10,top,20,bottom-top,'#655249')
+  fill(x-7,top,14,bottom-top,'#897665')
+  for(const y of [top,bottom]){
+    fill(x-17,y-42,31,43,'#3d343b')
+    fill(x-17,y-42,23,6,'#a58a71')
+    fill(x-10,y-33,5,30,'#756875')
+  }
+  const lift=open?40:3
+  for(let y=top+3;y<bottom;y+=8){
+    fill(x-8,y-lift,16,4,'#352e3b')
+    fill(x-8,y-lift,12,2,'#9c8274')
+  }
+  fill(x-11,top-lift,4,bottom-top,'#ac8c6e')
+  fill(x+7,top-lift,4,bottom-top,'#66525b')
+
+  const {x:px,y}=stairPoint(STAIR_PAN,yAt)
+  const state=game.stair
+  const mask=game.index>3?3:state.mask
+  const load=stairWeight(mask)
+  const lean=Math.sign(load-STAIR_LOAD)*9
+  dot(c,px,y+5,32,8,'#352d37')
+  fill(px-4,y-38,8,41,'#76616a')
+  fill(px-28,y-30+lean,4,24,'#ae8b68')
+  fill(px+25,y-30-lean,4,24,'#ae8b68')
+  poly(c,[[px-29,y-33+lean],[px+29,y-33-lean],[px+29,y-29-lean],[px-29,y-29+lean]],'#bb976e')
+  fill(px-43,y-7+lean,31,5,'#ad8966')
+  fill(px+13,y-7-lean,29,5,'#ad8966')
+  drawAssayWeight(c,px+27,y-7-lean,STAIR_LOAD)
+  let stack=0
+  for(const [id,w] of STAIR_WEIGHTS.entries()){
+    const slot=stairPoint(w,yAt)
+    dot(c,slot.x,slot.y,14,6,'#39313b')
+    fill(slot.x-11,slot.y-3,22,4,'#725e5b')
+    if(mask & (1<<id))drawAssayWeight(c,px-27,y-7+lean-(stack++)*9,w.load)
+    else if(state.carry!==id)drawAssayWeight(c,slot.x,slot.y-2,w.load)
+  }
+}
 function paintCistern(c,game,bounds,imgs,time) {
   const phase=game.index<8?0:game.index===8?game.cistern:CISTERN_STOPS.length
   const yAt=x=>pathY(game.data.path,x)
@@ -1505,6 +1565,7 @@ export function drawCampaignTerrain(c, game, bounds, imgs, time) {
   if (game.chapter === 12 && !game.memory) paintWestPass(c,game,bounds,imgs)
   if (game.chapter === 11 && !game.memory) paintMarketCrossing(c,game,bounds,imgs)
   if (game.chapter === 6 && !game.memory) paintOssuary(c,game,bounds,imgs)
+  if (game.chapter === 7 && !game.memory) paintAssay(c,game,bounds)
   if (game.chapter === 10 && !game.memory) paintCistern(c,game,bounds,imgs,time)
   if (game.chapter === 9 && !game.memory) {
     paintNorthPass(c,game,bounds,imgs)

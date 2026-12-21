@@ -1,9 +1,10 @@
+import { STAIR_WEIGHTS } from './stairBalance.js'
 import { TRAIL_HORN,drawPilgrimHorn,drawRunnerMark } from './pilgrimTrail.js'
 import { outworkDrawItems,drawOutworkItem } from './outworks.js'
 import { drawFordRipples } from './woodFord.js'
 import { EASTWATCH_STAGES, GATE, WATCH_POST, CART_START, CART_PLATE, gateReleased, gateLineX } from './eastwatch.js'
 import { WASH, washEdge } from './backwash.js'
-import { drawCampaignTerrain, drawCampaignWalker, drawCampaignSpeaker, drawGrainSled, drawFieldRider } from './campaignScene.js'
+import { drawCampaignTerrain, drawCampaignWalker, drawCampaignSpeaker, drawGrainSled, drawFieldRider, drawAssayWeight } from './campaignScene.js'
 import { drawPortal } from './portal.js'
 import { drawPassage } from './travel.js'
 import { makeGuide } from './guidance.js'
@@ -1090,6 +1091,8 @@ export function makeScene(canvas) {
         }
         actor(a, a === p || mirrored)
         if (mirrored) c.restore()
+        if(a===p&&game.stair?.carry>=0)
+          drawAssayWeight(c,p.x+(p.fx<0?-14:14),p.y-15,STAIR_WEIGHTS[game.stair.carry].load)
         if (a === p && game.carriedLamp) {
           // The light is visibly kept in Kael's free hand, in front of the
           // existing actor sprite. The lamp is not an extra HUD icon.

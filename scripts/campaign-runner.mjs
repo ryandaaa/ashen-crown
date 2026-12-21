@@ -1,3 +1,4 @@
+import { STAIR_WEIGHTS, stairPoint } from '../src/stairBalance.js'
 import { CampaignGame, nextCampaignSegment, pathY } from '../src/campaign.js'
 import { pathToFileURL } from 'node:url'
 
@@ -14,7 +15,9 @@ export function runCampaign(seed = { chapter: 4, memory: 2, beat: 0 }) {
       last = -1
     for (; game.beat && ticks < 60 * 360; ticks++) {
       const p = game.player,
-        t = game.sled ? game.objective()[1] : game.target
+        pick=game.stairStop&&game.stair.phase===1&&game.stair.carry<0
+          ? STAIR_WEIGHTS[(game.stair.mask&1)?1:0] : null,
+        t = pick ? stairPoint(pick,x=>pathY(game.data.path,x)) : game.sled ? game.objective()[1] : game.target
       if (game.index !== last) {
         bound = 0
         last = game.index
@@ -30,7 +33,7 @@ export function runCampaign(seed = { chapter: 4, memory: 2, beat: 0 }) {
             's; player=' +
             JSON.stringify({ x: p.x, y: p.y, t, enemy: game.enemies.map((e) => [e.x, e.y, e.hp]) }),
         )
-      if (game.prompt()) {
+      if (game.prompt()&&(!game.stairStop||dist(p,t)<21)) {
         if (game.speak()) game.advance([])
         else game.act()
         continue
@@ -45,7 +48,7 @@ export function runCampaign(seed = { chapter: 4, memory: 2, beat: 0 }) {
         go = { x: e.x + (e.tarshield ? 22 : 0), y: e.y }
       }
       // Follow the authored centre line around corners, then move away from its edge to interact.
-      if (!e && !['north-pass','west-passage','portcullis','ossuary','market-crossing','cistern','frozen-river','draft-pass','signal-optic','field-line','banner-ford'].includes(game.beat.kind) && Math.abs(p.x - go.x) > 95) {
+      if (!e && !['north-pass','west-passage','portcullis','ossuary','market-crossing','cistern','frozen-river','draft-pass','signal-optic','field-line','banner-ford','stair-balance'].includes(game.beat.kind) && Math.abs(p.x - go.x) > 95) {
         const x = p.x + Math.sign(go.x - p.x) * 56
         go = { x, y: pathY(game.data.path, x) }
       }

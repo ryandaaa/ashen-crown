@@ -11,6 +11,7 @@
     "test:signal-optic": "node scripts/check-signal-optic.mjs",
     "test:draft-pass": "node scripts/check-draft-pass.mjs",
     "test:embers": "node scripts/check-embers.mjs",
+    "test:stair-balance": "node scripts/check-stair-balance.mjs",
     "test:vault-floor": "node scripts/check-vault-floor.mjs",
     "test:banner-ford": "node scripts/check-banner-ford.mjs",
     "test:field-charge": "node scripts/check-field-charge.mjs",
