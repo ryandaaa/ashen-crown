@@ -1,3 +1,4 @@
+import { WAREHOUSE_LATCHES, WAREHOUSE_STAIR_EXIT } from '../src/warehouseSluice.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
@@ -685,23 +686,31 @@ function createBotDriver(g) {
     assert.ok(g._isWinchDone(winch.id), `Failed to finish winch ${winch.id}`)
   }
 
-  function holdSluiceCircle() {
-    assert.ok(moveTo(WAREHOUSE_SLUICE, { stopDist: 45, maxSeconds: 45, label: 'D1-to-sluice' }))
-    let t = 0
-    while (!g.warehouseSluiceDone && t < 120) {
-      t += DT
-      if (g.enemies.length > 0) {
-        clearEnemies({ maxSeconds: 60, label: 'D1-sluice-fight' })
-        continue
+  function cutWarehouseKeys() {
+    const [inlet,loft]=WAREHOUSE_LATCHES
+    function strike(latch) {
+      for(let i=0;i<120&&!g.warehouseLatches.includes(latch.id);i++){
+        if(g.enemies.length) assert.ok(clearEnemies({maxSeconds:90,label:'D1-key-defense'}))
+        const st=steerToward(latch,28)
+        stepFrame({x:st.x,y:st.y,attack:i%2===0,aimX:latch.x,aimY:latch.y},'D1-cut-'+latch.id)
       }
-      if (isoDist(g.player, WAREHOUSE_SLUICE) > WAREHOUSE_SLUICE.radius - 18) {
-        const st = steerToward(WAREHOUSE_SLUICE, 42)
-        stepFrame({ x: st.x, y: st.y }, 'D1-reenter-sluice')
-        continue
-      }
-      stepFrame({}, 'D1-sluice-hold')
+      assert.ok(g.warehouseLatches.includes(latch.id),'Failed to cut '+latch.id)
     }
-    assert.ok(g.warehouseSluiceDone, 'Warehouse sluice did not open')
+    assert.ok(moveTo(inlet,{stopDist:30,maxSeconds:45,label:'D1-inlet'}))
+    strike(inlet)
+    assert.ok(moveTo(WAREHOUSE_LOFT.stairs[0],{stopDist:10,maxSeconds:45,label:'D1-stair'}))
+    assert.ok(moveTo(WAREHOUSE_LOFT.stairs[0].to,{stopDist:18,maxSeconds:45,label:'D1-climb'}))
+    assert.equal(g.player.perch,WAREHOUSE_LOFT.id)
+    assert.ok(moveTo(loft,{stopDist:25,maxSeconds:45,label:'D1-loft-key'}))
+    strike(loft)
+    assert.ok(g.warehouseSluiceDone)
+    assert.ok(moveTo(WAREHOUSE_LOFT.stairs[0],{stopDist:15,maxSeconds:45,label:'D1-descend'}))
+    assert.ok(moveTo(WAREHOUSE_STAIR_EXIT,{stopDist:15,maxSeconds:45,label:'D1-step-down'}))
+    assert.equal(g.player.perch,null)
+    // The last patrol is only activated after the water flows and Kael descends.
+    assert.ok(moveTo(WAREHOUSE_SLUICE,{stopDist:50,maxSeconds:45,label:'D1-flooded-yard'}))
+    assert.ok(clearEnemies({maxSeconds:90,label:'D1-final-sentries'}))
+    assert.equal(g.warehousePhase,3)
   }
 
   function cutChainWithAttacks(site) {
@@ -793,7 +802,7 @@ function createBotDriver(g) {
       if (siteId === 'warehouse') {
         assert.ok(moveTo({ x: 820, y: -305 }, { stopDist: 30, maxSeconds: 45, label: 'D1-enter' }))
         assert.ok(g.warehouseWave >= 1)
-        holdSluiceCircle()
+        cutWarehouseKeys()
         assert.ok(clearEnemies({ maxSeconds: 220, label: 'D1-clear-all' }))
         assert.ok(g.warehouseSluiceDone)
         assert.ok(g.tide.inWater(WAREHOUSE_SLUICE.x, WAREHOUSE_SLUICE.y))
@@ -1175,21 +1184,25 @@ function collectAllHarborWaves() {
     }
   }
 
-  // Warehouse (waves 1..9)
+  // Warehouse: three distinct authored groups.
   {
-    const g = new IronholdGame('chains', [], { tasks: { tollWinches: ['toll-north', 'toll-south'] } })
-    g.player.x = 820
-    g.player.y = -305
-    g.step(DT, {})
-    assert.equal(g.warehouseWave, 1)
-    record('warehouse', 'wave1', g)
-    for (let w = 2; w <= 9; w++) {
-      g.enemies.length = 0
-      if (w === 4) g.warehouseSluiceDone = true
-      g.step(DT, {})
-      assert.equal(g.warehouseWave, w, `Expected warehouseWave ${w}, got ${g.warehouseWave}`)
-      record('warehouse', `wave${w}`, g)
-    }
+    const g=new IronholdGame('chains',[])
+    Object.assign(g.player,{x:820,y:-305})
+    g.step(DT,{})
+    record('warehouse','inlet',g)
+    g.enemies.length=0
+    g.warehouseLatches=['inlet']
+    Object.assign(g.player,{x:745,y:-390})
+    g.step(DT,{})
+    assert.equal(g.warehouseWave,2)
+    record('warehouse','loft',g)
+    g.enemies.length=0
+    g.warehouseLatches=['inlet','loft']
+    g.warehouseSluiceDone=true
+    Object.assign(g.player,{x:820,y:-305,perch:null})
+    g.step(DT,{})
+    assert.equal(g.warehouseWave,3)
+    record('warehouse','yard',g)
   }
 
   // Crane yard (wave 1, wave 3, followup, wave 4..9)
@@ -1287,7 +1300,12 @@ test('warehouse wave 2 waits until wave 1 is defeated instead of checking y < -1
   assert.equal(g.warehouseWave, 1, 'wave 2 spawned while wave 1 enemies are still alive')
   g.enemies.length = 0
   g.step(DT, {})
-  assert.equal(g.warehouseWave, 2, 'wave 2 spawns once all wave 1 enemies are defeated')
+  assert.equal(g.warehousePhase,1)
+  assert.equal(g.warehouseWave,1,'No loft reinforcements without the inlet key')
+  g.warehouseLatches=['inlet']
+  Object.assign(g.player,{x:745,y:-390})
+  g.step(DT,{})
+  assert.equal(g.warehouseWave,2,'Loft defenders appear when Kael approaches after releasing the inlet')
 })
 
 test('dying after crane metal use does not immediately spawn followup wave at the chains checkpoint', () => {

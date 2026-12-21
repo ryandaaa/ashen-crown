@@ -3,6 +3,7 @@
 // stages, objectives, interactions and verbatim English dialogue from docs/CHAPTER_3.md.
 
 import { Game } from './engine.js'
+import { WAREHOUSE_LATCHES, WAREHOUSE_APPROACH, WAREHOUSE_STAIR_EXIT, WAREHOUSE_LOFT_ENTRY, WAREHOUSE_LOFT_LANDING, isWarehouseZone, readWarehouseTasks, slashCutsLatch } from './warehouseSluice.js'
 import { stepBackwash, WASH } from './backwash.js'
 import { Tide, pointInPolygon } from './tide.js'
 import {
@@ -119,7 +120,7 @@ export const WAREHOUSE_LOFT = createPerch({
   id: 'warehouse-loft',
   points: LOFT_FOOT,
   elevation: 62,
-  stairs: [{ id: 'warehouse-west-stair', ...loftAt(202, 17), radius: 44, to: loftAt(150, 32) }],
+  stairs: [{ id: 'warehouse-west-stair', ...loftAt(202, 17), radius: 60, to: loftAt(150, 32) }],
 })
 
 // D2: Crane yard, gantry with two stairs & two winches
@@ -436,7 +437,7 @@ export const IRONHOLD_OBSTACLES = [
   { name: 'crate', x: 1170, y: -225, rx: 32, ry: 22 },
   // Gatehouse, loft and ship deck: walkers stay on them or off them, the only ways up are the stairs
   ...fenceAlong('toll_rail', TOLL_FOOT, [{ edge: 1, t0: 0, t1: 0.8 }]),
-  ...fenceAlong('loft_rail', LOFT_FOOT, [{ edge: 1, t0: 0, t1: 0.66 }]),
+  ...fenceAlong('loft_rail', LOFT_FOOT, [{ edge: 0, t0: 0.92, t1: 1 }, { edge: 1, t0: 0, t1: 0.8 }]),
   ...fenceAlong('sluice_wall', SLUICE_FOOT),
   ...fenceAlong('ship_rail', SHIP_FOOT, [{ edge: 0, t0: 0.2, t1: 0.6 }]),
   // Crane yard props
@@ -783,11 +784,11 @@ export class IronholdGame extends Game {
       validStage !== 'causeway'
         ? TOLL_WINCHES.map((w) => w.id)
         : [...new Set(savedToll.filter((id) => validToll.has(id)))]
-    this.warehouseSluiceDone =
-      initialChains.includes('warehouse') ||
-      rawTasks?.warehouseSluice === true ||
-      ['lock', 'run', 'boat', 'complete'].includes(validStage)
-    this.warehouseSluiceCharge = this.warehouseSluiceDone ? WAREHOUSE_SLUICE.chargeTime : 0
+    const warehouse=readWarehouseTasks(rawTasks,initialChains.includes('warehouse') || ['lock','run','boat','complete'].includes(validStage))
+    this.warehouseLatches=warehouse.latches
+    this.warehousePhase=warehouse.phase
+    this.warehouseSluiceDone=this.warehouseLatches.length===WAREHOUSE_LATCHES.length
+    this.warehouseSluiceCharge=WAREHOUSE_SLUICE.chargeTime*this.warehouseLatches.length/WAREHOUSE_LATCHES.length
     this.craneWinchesDone =
       initialChains.includes('crane') || ['lock', 'run', 'boat', 'complete'].includes(validStage)
         ? CRANE_WINCHES.map((w) => w.id)
@@ -819,7 +820,8 @@ export class IronholdGame extends Game {
     this.ferryDone = ['chains', 'lock', 'run', 'boat', 'complete'].includes(validStage)
 
     // Lower harbour encounters
-    this.warehouseWave = 0
+    this.warehouseWave = this.warehousePhase
+    this.warehouseSpawned = false
     this.craneSpawned = false
     this.craneWave3Spawned = false
     this.craneWave4Spawned = false
@@ -879,6 +881,8 @@ export class IronholdGame extends Game {
     return {
       tollWinches: [...this.tollWinchesDone],
       warehouseSluice: this.warehouseSluiceDone,
+      warehouseLatches: [...this.warehouseLatches],
+      warehousePhase: this.warehousePhase,
       craneWinches: [...this.craneWinchesDone],
       gangplankDown: this.gangplankDown,
     }
@@ -928,7 +932,8 @@ export class IronholdGame extends Game {
       this.tollSpawned = false
     }
     if (this.stage === 'chains') {
-      this.warehouseWave = 0
+      this.warehouseWave = this.warehousePhase
+      this.warehouseSpawned = false
       this.craneSpawned = false
       this.craneWave3Spawned = false
       this.craneWave4Spawned = false
@@ -963,9 +968,20 @@ export class IronholdGame extends Game {
     }
   }
 
+  restoreWarehouseCheckpoint(pos) {
+    if(this.stage==='chains' && !this.chainsCut.includes('warehouse') && isWarehouseZone(pos)) {
+      const point=this.warehouseLatches.includes('inlet') && !this.warehouseSluiceDone ? WAREHOUSE_STAIR_EXIT : WAREHOUSE_APPROACH
+      Object.assign(this.player,point,{perch:null})
+      return true
+    }
+    return false
+  }
+
   _respawn(events) {
+    const pos={x:this.player.x,y:this.player.y}
     super._respawn(events)
     this.checkpoint()
+    this.restoreWarehouseCheckpoint(pos)
     Object.assign(events.at(-1), { x: this.player.x, y: this.player.y })
   }
 
@@ -1018,7 +1034,7 @@ export class IronholdGame extends Game {
 
   _siteTaskReady(id) {
     if (id === 'warehouse') {
-      return this.warehouseSluiceDone && (this.warehouseWave >= 9 || this.warehouseWave === 0) && !this.enemies.some((e) => e.warehouseWave)
+      return this.warehouseSluiceDone && this.warehousePhase >= 3 && !this.enemies.some((e) => e.warehouseWave)
     }
     if (id === 'crane') {
       return this.craneHookReady && (this.craneExtraWave >= 5 || !this.craneSpawned) && !this.enemies.some((e) => e.craneWave)
@@ -1036,6 +1052,8 @@ export class IronholdGame extends Game {
     this.chainHp[id] = 0
     if (id === 'warehouse') {
       this.warehouseSluiceDone = true
+      this.warehouseLatches = WAREHOUSE_LATCHES.map(l=>l.id)
+      this.warehousePhase = 3
       this.warehouseSluiceCharge = WAREHOUSE_SLUICE.chargeTime
       this._addWarehouseWater()
     } else if (id === 'crane') {
@@ -1062,6 +1080,20 @@ export class IronholdGame extends Game {
     this.chainHp[id] = Math.max(0, (this.chainHp[id] ?? 3) - damage)
     if (this.chainHp[id] <= 0) return this.cutChain(id, events)
     return false
+  }
+
+  _checkWarehouseLatch(events) {
+    if(this.stage!=='chains'||this.warehouseSluiceDone||this.chainsCut.includes('warehouse')) return
+    const latch=WAREHOUSE_LATCHES.find(l=>!this.warehouseLatches.includes(l.id))
+    if(!latch||(latch.id==='loft' && this.warehouseWave<2)||!events.some(ev=>slashCutsLatch(ev,this.player,latch))) return
+    this.warehouseLatches.push(latch.id)
+    this.warehouseSluiceCharge=WAREHOUSE_SLUICE.chargeTime*this.warehouseLatches.length/WAREHOUSE_LATCHES.length
+    events.push({type:'checkpoint',stage:'chains'},{type:'notice',text:latch.id==='inlet'?'Inlet key cut. Climb to the loft.':'Loft key cut. The sluice is opening.'})
+    if(this.warehouseLatches.length===WAREHOUSE_LATCHES.length){
+      this.warehouseSluiceDone=true
+      this._addWarehouseWater()
+      events.push({type:'sluiceOpen',x:WAREHOUSE_SLUICE.x,y:WAREHOUSE_SLUICE.y},{type:'notice',text:'The yard is flooding.'})
+    }
   }
 
   _checkChainTargets(events) {
@@ -1310,25 +1342,7 @@ export class IronholdGame extends Game {
       }
     }
 
-    // Warehouse sluice circle (hold 20 s like the Chapter 1 bell)
-    if (
-      this.stage === 'chains' &&
-      !this.warehouseSluiceDone &&
-      this.warehouseWave >= 1 &&
-      near(p, WAREHOUSE_SLUICE, WAREHOUSE_SLUICE.radius)
-    ) {
-      const prev = this.warehouseSluiceCharge
-      this.warehouseSluiceCharge = Math.min(
-        WAREHOUSE_SLUICE.chargeTime,
-        this.warehouseSluiceCharge + dt,
-      )
-      if (prev < WAREHOUSE_SLUICE.chargeTime && this.warehouseSluiceCharge >= WAREHOUSE_SLUICE.chargeTime) {
-        this.warehouseSluiceDone = true
-        this._addWarehouseWater()
-        events.push({ type: 'sluiceOpen', x: WAREHOUSE_SLUICE.x, y: WAREHOUSE_SLUICE.y })
-        events.push({ type: 'notice', text: 'The yard is flooding.' })
-      }
-    }
+
   }
 
   _updateTriggers(events) {
@@ -1389,64 +1403,34 @@ export class IronholdGame extends Game {
 
     // Lower harbour encounters (D1, D2, D3)
     if (this.stage === 'chains') {
-      // D1: Warehouse (north)
-      if (this.warehouseWave === 0 && p.x > 600 && p.y < -175) {
-        this.warehouseWave = 1
-        const w1 = this._spawnPatrol([
-          [775, -335],
-          [840, -245],
-          [965, -345],
-        ])
-        for (const e of w1) e.warehouseWave = 1
-        this._addEnemy(createNetter(995, -265), { warehouseWave: 1 })
-      } else if (
-        this.warehouseWave === 1 &&
-        (!this.enemies.some((e) => e.warehouseWave === 1 && !this._meta(e).dead) ||
-          this.warehouseSluiceCharge >= 6)
-      ) {
-        this.warehouseWave = 2
-        this._addEnemy(createTarshield(810, -310), { warehouseWave: 2 })
-        this._addEnemy(createTarshield(955, -265), { warehouseWave: 2 })
-        this._addEnemy(createNetter(995, -350), { warehouseWave: 2 })
-        this._addEnemy(createRodbearer(745, -265), { warehouseWave: 2 })
-      } else if (
-        this.warehouseWave === 2 &&
-        (!this.enemies.some((e) => e.warehouseWave === 2 && !this._meta(e).dead) ||
-          this.warehouseSluiceCharge >= 13)
-      ) {
-        this.warehouseWave = 3
-        this._addEnemy(createCrossbowman(806, -499, WAREHOUSE_LOFT.id), { warehouseWave: 3 })
-        this._addEnemy(createCrossbowman(886, -459, WAREHOUSE_LOFT.id), { warehouseWave: 3 })
-      } else if (
-        this.warehouseWave === 3 &&
-        (!this.enemies.some((e) => e.warehouseWave === 3 && !this._meta(e).dead) ||
-          this.warehouseSluiceDone)
-      ) {
-        // Extra D1 reinforcement waves (per scale-up rule: waves, never HP)
-        this.warehouseWave = 4
-        this._spawnPatrol([
-          [750, -340],
-          [855, -240],
-          [980, -320],
-        ])
-        this._addEnemy(createTarshield(830, -335), { warehouseWave: 4 })
-        this._addEnemy(createHookman(940, -255), { warehouseWave: 4 })
-      } else if (
-        !this.chainsCut.includes('warehouse') &&
-        this.warehouseWave >= 4 &&
-        this.warehouseWave < 9 &&
-        !this.enemies.some((e) => e.warehouseWave === this.warehouseWave && !this._meta(e).dead)
-      ) {
-        const next = this.warehouseWave + 1
-        this.warehouseWave = next
-        const tag = { warehouseWave: next }
-        this._addEnemy(createRodbearer(760, -255), tag)
-        this._addEnemy(createRodbearer(985, -340), tag)
-        this._addEnemy(createTarshield(840, -335), tag)
-        this._addEnemy(createTarshield(955, -265), tag)
-        this._addEnemy(createHookman(810, -245), tag)
-        this._addEnemy(createCrossbowman(806, -499, WAREHOUSE_LOFT.id), tag)
-        this._addEnemy(createCrossbowman(886, -459, WAREHOUSE_LOFT.id), tag)
+      // D1: three authored positions. No repeat reinforcements or idle timer.
+      if(!this.chainsCut.includes('warehouse') && this.warehousePhase<3) {
+        if(this.warehouseSpawned && !this.enemies.some(e=>e.warehouseWave===this.warehouseWave && !this._meta(e).dead)) {
+          this.warehousePhase=this.warehouseWave
+          this.warehouseSpawned=false
+          events.push({type:'checkpoint',stage:'chains'})
+        }
+        if(!this.warehouseSpawned && isWarehouseZone(p)) {
+          if(this.warehousePhase===0) {
+            this.warehouseWave=1
+            this.warehouseSpawned=true
+            for(const e of this._spawnPatrol([[775,-335],[840,-245],[965,-345]])) e.warehouseWave=1
+            this._addEnemy(createNetter(995,-265),{warehouseWave:1})
+          } else if(this.warehousePhase===1 && this.warehouseLatches.includes('inlet') && p.y < -380) {
+            this.warehouseWave=2
+            this.warehouseSpawned=true
+            this._addEnemy(createRodbearer(745,-390),{warehouseWave:2})
+            this._addEnemy(createCrossbowman(806,-499,WAREHOUSE_LOFT.id),{warehouseWave:2})
+            this._addEnemy(createCrossbowman(886,-459,WAREHOUSE_LOFT.id),{warehouseWave:2})
+          } else if(this.warehousePhase===2 && this.warehouseSluiceDone && !p.perch) {
+            this.warehouseWave=3
+            this.warehouseSpawned=true
+            for(const e of this._spawnPatrol([[1080,-355],[1100,-245]])) e.warehouseWave=3
+            this._addEnemy(createTarshield(955,-265),{warehouseWave:3})
+            this._addEnemy(createTarshield(1040,-340),{warehouseWave:3})
+            this._addEnemy(createHookman(940,-255),{warehouseWave:3})
+          }
+        }
       }
 
       // D2: Crane yard (south)
@@ -1627,6 +1611,7 @@ export class IronholdGame extends Game {
     if (thirdParry) events.push({ type: 'dialogue', lines: DIALOGUE.sergeantParry })
 
     // Check melee/lightning strikes against chains and Lockkeeper platforms
+    this._checkWarehouseLatch(events)
     this._checkChainTargets(events)
 
     // Lower harbour barks capped at 1 per 6 seconds
@@ -1789,16 +1774,18 @@ export function ironholdInteraction(g) {
 
 function siteTaskGoal(g, site) {
   if (site.id === 'warehouse') {
-    if (!g.warehouseSluiceDone) {
-      if (g.warehouseWave >= 1 && g.warehouseSluiceCharge > 0) {
-        const rem = Math.ceil(WAREHOUSE_SLUICE.chargeTime - g.warehouseSluiceCharge)
-        const outside = !near(g.player, WAREHOUSE_SLUICE, WAREHOUSE_SLUICE.radius)
-        return [
-          (outside ? 'Return to the sluice' : 'Hold the sluice') + ` · ${rem}s`,
-          outside ? WAREHOUSE_SLUICE : null,
-        ]
-      }
-      return ['Open the warehouse sluice', WAREHOUSE_SLUICE]
+    if(!g.warehouseLatches.includes('inlet')) return g.player.perch===WAREHOUSE_LOFT.id ? ['Descend the loft stair',WAREHOUSE_LOFT.stairs[0]] : ['Cut the inlet stop-key with your sword', WAREHOUSE_LATCHES[0]]
+    if(!g.warehouseSluiceDone) {
+      if(g.warehousePhase===0 && g.enemies.some(e=>e.warehouseWave===1)) return ['Clear the inlet patrol',g.enemies.find(e=>e.warehouseWave===1)]
+      if(g.player.perch!==WAREHOUSE_LOFT.id) return ['Climb the warehouse loft',WAREHOUSE_LOFT_ENTRY]
+      if(g.player.x<780) return ['Cross the loft landing',WAREHOUSE_LOFT_LANDING]
+      return ['Cut the loft stop-key with your sword',WAREHOUSE_LATCHES[1]]
+    }
+    if(g.player.perch===WAREHOUSE_LOFT.id) return ['Descend the loft stair',WAREHOUSE_LOFT.stairs[0]]
+    if(g.warehousePhase<3) {
+      const foe=g.enemies.find(e=>e.warehouseWave)
+      if(foe) return ['Clear the warehouse guards',foe]
+      return ['Clear the flooded yard',site]
     }
     return ['Shock the flooded yard', site]
   }

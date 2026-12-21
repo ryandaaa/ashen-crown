@@ -4,6 +4,8 @@ Buka [AGENTS.md](AGENTS.md), [DECISIONS.md](DECISIONS.md) dan [GAME_DESIGN.md](G
 
 ## Jalur rilis (21 Desember 2026)
 
+- Bab III gudang: lingkaran diam 20 detik dan 9 gelombang berulang diganti dua pengunci kayu yang terhubung tali ke katrol pintu air. Tebas pengunci inlet, naik melalui bukaan tangga loteng yang diperlebar, tebas pengunci di dek (serangan dari bawah tidak bisa mencapainya), lalu turun ke halaman banjir untuk menyalurkan petir ke rantai. Tiga regu ditempatkan menurut lokasi, bukan musuh identik yang muncul lagi; kemajuan pengunci/regu tersimpan dan save lama tetap kompatibel. Uji robot semua enam urutan rantai selesai tanpa teleport; rute robot 189–307 detik, lebih singkat setelah pengulangan dihapus (D1 sekitar 16 detik). Jadi target waktu manusia belum terverifikasi; langkah berikutnya perlu lokasi dan encounter autentik yang lebih besar, bukan mengembalikan timer atau gelombang salinan. 210 tes otomatis lulus, build mandiri, pengujian keyboard/mouse kedua pengunci, restore checkpoint, pertarungan dan sambar rantai; tes joystick dan tombol pedang emulasi sentuh; browser umum offline, rute kampanye, kredit, nested-path, backup dan reload lulus. Browser umum memakai batas startup 90 detik. Pengujian HP fisik belum dilakukan.
+
 - Bab II: jalan dari prasasti menuju pelataran Varric kini terputus oleh alur air fisik. Jembatan papan utara dijaga pemanah yang bisa diparry, sedangkan lintasan batu selatan membelok di atas air. Setelah lintasan dan pengintai selesai, penjaga perisai mengadang pelataran; dua checkpoint baru dapat diekspor, dan save awakened lama tidak mengulang tugas. Urutan kuburan, duel, dan pengungkapan signet tetap. 207 tes unit lulus; build, kedua lintasan dengan keyboard Chromium offline, checkpoint pelataran, duel Varric lama, browser umum, rute kampanye sampai kredit, serta nested-path/backup/emulasi sentuh lulus. Pada mesin ini browser umum menggunakan batas startup 90 detik dan batas interlude 180 detik (pengujian saja, bukan perubahan gameplay). Durasi manusia dan HP fisik tetap belum diverifikasi.
 
 - Bab I Eastwatch: ambush generik setelah jembatan diganti halaman penjaga dengan regu yang punya posisi tetap, lalu gerbang fisik terpisah. Pemain mendorong gerobak berbobot ke pelat untuk melonggarkan gerbang, melewati bukaan dan baru menghadapi kapten. Tiga checkpoint baru bisa diekspor; save lama dan pengungkapan surat tetap. `npm run test:eastwatch` menguji kontrol dan reload.
@@ -70,7 +72,7 @@ Kunci simpanan `ashen-v1` (semua opsional, simpanan lama tetap jalan): `area`, `
 
 ## Masalah yang diketahui
 
-1. **Gelombang Bab 3 terlalu banyak dan mirip** (gudang 9, derek 5, dermaga 6). Kurangi dan variasikan setelah playtest pemilik.
+1. **Derek (5) dan dermaga (6) masih banyak gelombang mirip.** Gudang kini punya tiga regu di lokasi berbeda dan pengunci fisik. Jangan kurangi lagi durasi tanpa mengganti pengulangan dengan ruang dan tindakan baru yang bermakna.
 2. **Hutan masih area terberat** di laptop lemah (sekitar 20 fps pada simulasi CPU 4x). Diukur tanpa GPU; perlu dicek di perangkat sungguhan.
 3. Di Selingan 1, cahaya lampu jalan di x 550 (gang 2 dan 3) masih menyentuh 24 px tepi kiri ceruk ketiga. Bersembunyi tetap berfungsi.
 4. Belum ada manusia yang menamatkan Bab 3. Rasio waktu robot ke manusia belum diketahui. Pertarungan Lockkeeper fase 3 baru dites robot dan lewat halaman uji.

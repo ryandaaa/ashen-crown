@@ -55,7 +55,7 @@ export function nextWaypoint(start, goal, blocked) {
 
 export function makeGuide() {
   let route
-  return function drawGuide(c, g, time, reduce, arrow) {
+  return function drawGuide(c, g, time, reduce, arrow, lift = 0) {
     const [_, goal] = objective(g),
       p = g.player
     if (!goal || interaction(g) || (g.enemies.includes(goal) && distance(p, goal) < 275)) return
@@ -81,7 +81,7 @@ export function makeGuide() {
     const a = Math.atan2((q.y - p.y) * 1.55, q.x - p.x)
     const base = Math.min(55, d * 0.58)
     c.save()
-    c.translate(Math.round(p.x), Math.round(p.y))
+    c.translate(Math.round(p.x), Math.round(p.y - lift))
     c.scale(1, 1 / 1.55)
     c.rotate(a)
     for (let i = 0; i < 3; i++) {

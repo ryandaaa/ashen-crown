@@ -562,16 +562,16 @@ export function makeScene(canvas) {
     )
     c.restore()
     if (hero) {
-      glow(x + 34 * s.dir, y - 44, 30, blue, 0.28 + 0.07 * Math.sin(6 * t))
+      glow(x + 34 * s.dir, y - lift - 44, 30, blue, 0.28 + 0.07 * Math.sin(6 * t))
       if (a.netted > 0) {
         for (let i = -16; i <= 16; i += 8) {
-          line(x + i, y - 44, x + i + 7, y - 6, '#d8c898aa', 1)
-          line(x + i + 7, y - 44, x + i, y - 6, '#b09c70aa', 1)
+          line(x + i, y - lift - 44, x + i + 7, y - lift - 6, '#d8c898aa', 1)
+          line(x + i + 7, y - lift - 44, x + i, y - lift - 6, '#b09c70aa', 1)
         }
       }
       if (a.guard) {
         c.beginPath()
-        c.ellipse(x, y - 31, 43, 47, 0, 0, TAU)
+        c.ellipse(x, y - lift - 31, 43, 47, 0, 0, TAU)
         c.fillStyle = '#38c1ff38'
         c.fill()
         c.strokeStyle = '#c1faff'
@@ -952,7 +952,7 @@ export function makeScene(canvas) {
     }
 
     // Golden ground arrows
-    if (!travel && game.stage !== 'boat') drawGuide(c, game, time, reduce, imgs.chevron)
+    if (!travel && game.stage !== 'boat' && !p.perch) drawGuide(c, game, time, reduce, imgs.chevron)
 
     // Actors: their shadows and warning circles go on the ground, the bodies join the depth sort.
     const items = []
@@ -1000,6 +1000,7 @@ export function makeScene(canvas) {
     for (const o of list) if (o.shadow) o.draw(c)
     const sorted = list.filter((o) => !o.shadow).sort((a, b) => a.y - b.y)
     for (const o of sorted) o.draw(c)
+    if(!travel&&p.perch) drawGuide(c,game,time,reduce,imgs.chevron,liftOf(p))
 
     // Lights: windows, lanterns, candles. The art paints only lit pixels, the glow is added here.
     for (const [x, y, r, col] of art ? art.lights : [])

@@ -1,6 +1,7 @@
 // Chapter 3 art: draws Ironhold from the sprites in art/ironhold.md, with
 // The Ironhold map painter. The chapter 3 scale-up structures use the sprites of art/ironhold.md.
 import { pointInPolygon } from './tide.js'
+import { WAREHOUSE_LATCHES,drawStopKey,drawSluiceLink } from './warehouseSluice.js'
 import {
   CHAIN_SITES,
   CRANE_WINCHES,
@@ -1044,6 +1045,11 @@ export function makeIronholdArt(imgs, shade) {
         ? 3 + (Math.floor(time * 4) % 2)
         : Math.min(2, Math.floor(((game.warehouseSluiceCharge ?? 0) / WAREHOUSE_SLUICE.chargeTime) * 3))
       pushStrips(list, view, imgs.ironhold_sluice_gate, frame * SLUICE.w, 0, SLUICE.w, SLUICE.h, sl.x - SLUICE.ax, sl.y - SLUICE.ay, keys.sluice, 1)
+      if(game.stage==='chains' || game.warehouseSluiceDone) for(const latch of WAREHOUSE_LATCHES) {
+        const cut=game.warehouseLatches?.includes(latch.id)
+        const active=game.stage==='chains'&&!cut&&(latch.id==='inlet'||game.warehouseLatches?.includes('inlet'))
+        list.push({y:latch.perch?key(latch.x)+1:latch.y,draw(c){drawSluiceLink(c,latch,cut);drawStopKey(c,latch,cut,active)}})
+      }
     }
 
     // Memorial wall
@@ -1478,7 +1484,7 @@ export function makeIronholdArt(imgs, shade) {
     }
   }
 
-  // Draws basin curbs, warehouse sluice hold circle, and Crossbowman ground warning lines.
+  // Draws basin curbs, Crossbowman ground warning lines.
   function drawCurbs(c, game, view) {
     const B = BASIN.size
     const edgesList = [
@@ -1499,31 +1505,6 @@ export function makeIronholdArt(imgs, shade) {
         c.beginPath()
         c.moveTo(a.x, a.y - off)
         c.lineTo(b.x, b.y - off)
-        c.stroke()
-      }
-      c.restore()
-    }
-
-    // Warehouse sluice circle (like the Chapter 1 bell ward circle)
-    if (game.stage === 'chains' && !game.warehouseSluiceDone) {
-      const { x, y, radius, chargeTime } = WAREHOUSE_SLUICE
-      const k = Math.min(1, (game.warehouseSluiceCharge ?? 0) / chargeTime)
-      c.save()
-      c.fillStyle = '#2698e72a'
-      c.beginPath()
-      c.ellipse(x, y, radius, radius / 1.55, 0, 0, TAU)
-      c.fill()
-      c.strokeStyle = '#134b72'
-      c.lineWidth = 5
-      c.stroke()
-      c.strokeStyle = '#84f7ff'
-      c.lineWidth = 2
-      c.stroke()
-      if (k > 0) {
-        c.strokeStyle = '#fff5aa'
-        c.lineWidth = 4
-        c.beginPath()
-        c.ellipse(x, y, radius, radius / 1.55, 0, -Math.PI / 2, TAU * k - Math.PI / 2)
         c.stroke()
       }
       c.restore()

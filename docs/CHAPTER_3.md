@@ -127,14 +127,20 @@ Aturan bersama:
 - Wet status tetap berlaku. Tarshield yang basah tetap kebal petir dari depan.
 - Guard Sergeant tetap seperti sebelumnya.
 
-### Tugas di tiap lokasi rantai
+### Revisi gudang D1 (21 Desember 2026, implementasi)
+
+Lingkaran 20 detik dan enam gelombang susulan berulang diganti dengan dua pengunci kayu yang tersambung tali pada katrol pintu air. Inlet dijaga patroli dan Netter. Potong pengunci inlet dengan pedang, dekati tangga loteng berisi pemanah dan Rodbearer, naik ke dek dan potong pengunci kedua pada elevasi yang benar. Air mengalir tanpa menunggu timer. Turun untuk melawan penjaga perisai dan Hookman di halaman; sambarkan petir ke jangkar rantai. Ketiga posisi penjagaan punya komposisi berbeda. Pengunci, kelompok yang selesai, dan keadaan air tersimpan; checkpoint loteng kembali ke kaki tangga yang aman. Save lama dengan sluice terbuka tidak dipaksa mengulang pekerjaan. Tidak ada perubahan dialog.
+
+Perubahan ini mengurangi pengulangan, bukan menambah waktu palsu. Rute robot gudang lebih singkat, sehingga durasi Bab III harus ditambah melalui lokasi/encounter baru yang bermakna, bukan kembali ke gelombang identik atau timer. Target 15 menit pemain manusia tetap terbuka.
+
+### Tugas di tiap lokasi rantai (rencana skala naik asli; D1 diganti revisi di atas)
 
 Rantai tidak lagi putus hanya dengan satu Q. Tiap lokasi punya tugas pendek, dan musuh datang selama tugas itu berjalan. Tidak ada batas waktu yang bisa membuat gagal: kalau Kael mati, ia kembali ke checkpoint dan tugas yang sudah selesai tetap selesai.
 
 | Lokasi | Tugas | Gelombang musuh |
 | --- | --- | --- |
 | A, jalan batu (dua kali lebih panjang) | Pos tol di tengah jalan: buka palang dengan engkol, tahan `F` 3 detik dua kali. | Patroli 1: 3 loyalis. Patroli 2: 2 loyalis dan 1 Tarshield (pengenalan). Pos tol: 2 Crossbowman di atas pos dan 3 loyalis. |
-| D1, gudang | Buka pintu air kecil di halaman (bertahan 20 detik di lingkaran seperti lonceng Bab 1) supaya halaman banjir dan sambaran menjalar ke jangkar rantai. Lalu sambar genangannya. | 1: 3 loyalis dan 1 Netter. 2: 2 Tarshield, 1 Netter, dan 1 Rodbearer (pengenalan). 3: 2 Crossbowman di loteng, dengan tangga di sisi barat. |
+| D1, gudang | Tebas pengunci inlet dan pengunci loteng, turun dan sambar genangan. | Inlet: loyalis dan Netter. Loteng: Crossbowman dan Rodbearer. Halaman banjir: Tarshield, Hookman dan loyalis. |
 | D2, lapangan derek | Putar derek supaya kaitnya tergantung di atas rantai (tahan `F` di dua engkol), lalu naik gantry dan sambar rantai derek. Kejutan listrik derek tetap terjadi sekali, berapa pun tinggi airnya. | 1: 4 loyalis dan 2 Hookman. Susulan setelah sambaran derek: 3 loyalis dan 1 Tarshield. 3: 2 Rodbearer dan 2 Crossbowman di gantry. |
 | D3, dermaga timur | Rantai terkait ke kapal tambat. Turunkan papan titian (tahan `F` 3 detik), naik geladak, lalu putus rantai di sana. | 1: Guard Sergeant, 2 Tarshield, dan 2 loyalis. 2: 2 Crossbowman di geladak dan 1 Rodbearer di dermaga. |
 

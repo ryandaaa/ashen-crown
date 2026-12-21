@@ -378,7 +378,7 @@ try {
   assert.ok(speakers.includes('Ferrywoman'))
   assert.ok(speakers.includes('Ilse'))
   await ferry.waitForFunction(() =>
-    document.querySelector('#mission span').textContent.includes('Open the warehouse sluice'),
+    document.querySelector('#mission span').textContent.includes('Cut the inlet stop-key'),
   )
   ferry = await reloadAfterSave(ferry)
   await ferry.waitForSelector('#hud')

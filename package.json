@@ -16,6 +16,7 @@
     "test:awnings": "node scripts/check-awnings.mjs",
     "test:capstan": "node scripts/check-capstan.mjs",
     "test:grain": "node scripts/check-grain.mjs",
+    "test:warehouse-sluice": "node scripts/check-warehouse-sluice.mjs && node scripts/check-warehouse-touch.mjs",
     "test:backwash": "node scripts/check-backwash.mjs",
     "test:ward": "node scripts/check-ward.mjs",
     "test:eastwatch": "node scripts/check-eastwatch.mjs",

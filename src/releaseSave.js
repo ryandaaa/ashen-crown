@@ -134,6 +134,8 @@ function sanitize(raw) {
         craneWinches: ids(tasks.craneWinches),
         warehouseSluice: tasks.warehouseSluice === true,
         gangplankDown: tasks.gangplankDown === true,
+        ...(Array.isArray(tasks.warehouseLatches)?{warehouseLatches:ids(tasks.warehouseLatches).filter(id=>id==='inlet'||id==='loft')}:{}),
+        ...(Number.isInteger(tasks.warehousePhase)&&tasks.warehousePhase>=0&&tasks.warehousePhase<=3?{warehousePhase:tasks.warehousePhase}:{}),
       }
     }
   }

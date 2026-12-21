@@ -1,4 +1,5 @@
 import { WOOD_STAGES } from './woodFord.js'
+import { WAREHOUSE_STAIR_EXIT } from './warehouseSluice.js'
 import './style.css'
 import { WoodsGame, interaction, objective } from './chapter.js'
 import { woodBlocked } from './woods.js'
@@ -267,6 +268,7 @@ function save(force = false) {
     payload.ironholdStage = game.savedStage
     payload.chainsCut = [...game.chainsCut]
     payload.ironholdTasks = game.savedTasks
+    if(p.perch==='warehouse-loft') Object.assign(payload,WAREHOUSE_STAIR_EXIT)
   } else if (ironholdMeta.stage) {
     payload.ironholdStage = ironholdMeta.stage
     payload.chainsCut = [...ironholdMeta.chainsCut]
@@ -323,8 +325,9 @@ function restore(incoming = undefined) {
         woodsStage: validStage ? data.woodsStage : 'complete',
         tasks: savedTasks,
       })
-      if (
-        !data.encounter &&
+      if (data.encounter) {
+        game.restoreWarehouseCheckpoint({x:data.x,y:data.y})
+      } else if (
         Number.isFinite(data.x + data.y) &&
         !ironholdBlocked(data.x, data.y, game.gateOpen, game.taskState)
       ) {
@@ -1115,11 +1118,13 @@ function step() {
   }
   const prevWinch = game.winchProgress ? { ...game.winchProgress } : null
   const aim = cursor.x !== null && (down('attack') || down('q') || down('r'))
+  // Melee targets share the player's elevation; map the cursor back from the raised deck.
+  const meleeLift = game.ironhold && down('attack') ? (game.perches?.find(q=>q.id===p.perch)?.elevation ?? 0) : 0
   const events = game.step(1 / 60, {
     x,
     y,
     aimX: aim ? camera.left + (cursor.x * canvas.width) / innerWidth : null,
-    aimY: aim ? camera.top + (cursor.y * canvas.height) / innerHeight + 28 : null,
+    aimY: aim ? camera.top + (cursor.y * canvas.height) / innerHeight + 28 + meleeLift : null,
     attack: down('attack'),
     guard: down('guard'),
     space: down('space'),
@@ -1350,7 +1355,7 @@ function hud() {
       Math.abs(target.y - p.y) < canvas.height * 0.42)
   if (!marker.hidden) {
     const x = ((target.x - camera.left) / canvas.width) * innerWidth
-    const lift = target === courier ? 47 : target === bell ? 127 : 0
+    const lift = target === courier ? 47 : target === bell ? 127 : (game.ironhold ? (game.perches?.find(q=>q.id===target.perch)?.elevation ?? 0) : 0)
     const y = ((target.y - lift - camera.top) / canvas.height) * innerHeight
     marker.style.left = Math.max(24, Math.min(innerWidth - 26, x)) + 'px'
     marker.style.top = Math.max(110, Math.min(innerHeight - 65, y)) + 'px'
