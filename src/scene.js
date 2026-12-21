@@ -1,3 +1,4 @@
+import { outworkDrawItems,drawOutworkItem } from './outworks.js'
 import { drawFordRipples } from './woodFord.js'
 import { EASTWATCH_STAGES, GATE, WATCH_POST, CART_START, CART_PLATE, gateReleased, gateLineX } from './eastwatch.js'
 import { WASH, washEdge } from './backwash.js'
@@ -1152,6 +1153,7 @@ export function makeScene(canvas) {
       c.restore()
     }
     if (!travel) drawGuide(c, game, time, reduce, imgs.chevron)
+    if(!forest&&game.road&&right>540&&left<920&&bottom>-550&&top<-90)list.push(...outworkDrawItems(game.road))
     if (!forest && game.road && ['bridge', ...EASTWATCH_STAGES, 'captain', 'orders'].includes(game.road) &&
         right > 720 && left < 1120) {
       const open = gateReleased(game.road)
@@ -1267,6 +1269,7 @@ export function makeScene(canvas) {
     if (game.wave === 3 && !game.finished) list.push({ ...orders, letter: true })
     list.sort((a, b) => a.y - b.y)
     for (const o of list) {
+      if(o.outworkStone||o.outworkRail){drawOutworkItem(c,o);continue}
       if (o.eastwatchCart) {
         const {x,y}=o
         oval(x,y,30,10,'#2b261f75')

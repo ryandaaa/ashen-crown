@@ -1,3 +1,4 @@
+import { BANK_ENTRY,BANK_POST,STORES_ENTRY,STORES_POST,BREACH_ENTRY,BARRIER,BREACH_EXIT,isOutworkStage,outworkBlocks,clipOutworkBolt,canBreach,outworkGoal } from './outworks.js'
 import { EASTWATCH_STAGES, WATCH_POST, GATE, CART_START, cartApproach, cartBlocks, fenceBlocks, pushCart, isEastwatchStage } from './eastwatch.js'
 import { Game } from './engine.js'
 import { scout, storyAt } from './story.js'
@@ -22,6 +23,10 @@ const checkpoints = {
   doors: [-400, 120],
   bell: [45, 82],
   bridge: [282, 67],
+  'eastwatch-bank':[BANK_ENTRY.x,BANK_ENTRY.y],
+  'eastwatch-stores':[STORES_ENTRY.x,STORES_ENTRY.y],
+  'eastwatch-breach':[BREACH_ENTRY.x,BREACH_ENTRY.y],
+  'eastwatch-open':[BARRIER.x-38,BARRIER.y],
   'eastwatch-watch': [728, -67],
   'eastwatch-cart': [805, 137],
   'eastwatch-enter': [965, 52],
@@ -98,7 +103,7 @@ export class RoadGame extends Game {
     this.bakehouseRevisited = false
     this.swordLeft = false
     this.blocked = (x, y) => blocked(x, y) || (!this.open && onBridge(x, y) && x >= 430) ||
-      fenceBlocks(this.road,x,y) || cartBlocks(this.cart,x,y)
+      fenceBlocks(this.road,x,y) || cartBlocks(this.cart,x,y) || outworkBlocks(this.road,x,y)
     this.checkpoint()
   }
   get open() {
@@ -111,6 +116,7 @@ export class RoadGame extends Game {
     this.road = this.savedRoad
     this.wave = this.road === 'orders' ? 3 : isEastwatchStage(this.road) ? -1 : 0
     this.watchStarted = false
+    this.outworkStarted = false
     this.cart = this.road === 'eastwatch-cart' ? { ...CART_START } : null
     const [x, y] = checkpoints[this.road]
     Object.assign(this.player, { x, y })
@@ -122,6 +128,7 @@ export class RoadGame extends Game {
     this.checkpoint()
     Object.assign(events.at(-1), { x: this.player.x, y: this.player.y })
   }
+  crossbowCover(e,tx,ty){return e.outworkBow?clipOutworkBolt(this.road,e,tx,ty):null}
   _updateEnemy(e, m, h, events) {
     if (e.warden) updateWarden(this, e, m, h, events)
     else super._updateEnemy(e, m, h, events)
@@ -143,10 +150,11 @@ export class RoadGame extends Game {
       this._spawnEnemy(1155, 64)
       events.push({ type: 'captain' })
     } else if (n === 1 && this.road === 'bridge') {
-      this.road = 'eastwatch-watch'
+      this.road = 'eastwatch-bank'
+      this.outworkStarted=false
       this.wave = -1
       this.watchStarted = false
-      events.push({type:'checkpoint'}, {type:'notice',text:'The watchyard bars the road. Clear the sentries first.'})
+      events.push({type:'checkpoint'}, {type:'notice',text:'The riverbank pickets bar the road. Use the stone cover.'})
     } else if (n === 2) {
       // Keep the original ambush, then give the captain a separate checkpoint.
       this.road = 'captain'
@@ -222,6 +230,34 @@ export class RoadGame extends Game {
         this.charge = Math.min(chargeTime, this.charge + 2.25)
       this._defend(dt, events)
     }
+    if(this.road==='eastwatch-bank'||this.road==='eastwatch-stores'){
+      const bank=this.road==='eastwatch-bank'
+      const post=bank?BANK_POST:STORES_POST
+      if(!this.outworkStarted&&dist(this.player,post)<116){
+        this.outworkStarted=true
+        const foot=bank?[[613,-204],[703,-186],[748,-125]]:[[595,-367],[682,-378],[741,-451]]
+        const bows=bank?[[760,-171],[690,-245]]:[[610,-414],[767,-397]]
+        for(const [x,y] of foot)this._spawnEnemy(x,y)
+        for(const [x,y] of bows){
+          const archer=createCrossbowman(x,y)
+          archer.outworkBow=true
+          archer.wardBow=true
+          this.enemies.push(archer)
+        }
+        events.push({type:'eastwatchCombat'})
+      }else if(this.outworkStarted&&wasFighting&&!this.enemies.length){
+        this.road=bank?'eastwatch-stores':'eastwatch-breach'
+        this.outworkStarted=false
+        events.push({type:'eastwatchClear'},{type:'checkpoint'},{type:'notice',text:bank?'The bank is clear. Follow the old supply track.':'The stockade is cracked. Flash Step through it.'})
+      }
+    }else if(this.road==='eastwatch-breach'&&canBreach(this.player,this._s.dashDir)){
+      this.road='eastwatch-open'
+      events.push({type:'checkpoint'},{type:'notice',text:'The timber gives way.'},{type:'spark',x:BARRIER.x,y:BARRIER.y,amount:8})
+    }else if(this.road==='eastwatch-open'&&this.player.x>BREACH_EXIT.x-10&&Math.abs(this.player.y-BARRIER.y)<BARRIER.gap-8){
+      this.road='eastwatch-watch'
+      this.watchStarted=false
+      events.push({type:'checkpoint'},{type:'notice',text:'Follow the track to the watchyard.'})
+    }
     if (this.road === 'eastwatch-watch') {
       if (!this.watchStarted && dist(this.player,WATCH_POST)<146) {
         this.watchStarted=true
@@ -288,6 +324,7 @@ export function roadAction(g) {
   return null
 }
 export function roadGoal(g) {
+  if(isOutworkStage(g.road))return outworkGoal(g)
   switch (g.road) {
     case 'mira':
       return ['Speak to Mira', scout]

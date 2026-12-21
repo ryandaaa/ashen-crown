@@ -1,3 +1,4 @@
+import { outworkGround,outworkPathDistance } from './outworks.js'
 // Screen-space projection of the village. The two ground axes have slopes ±1/2.
 export const river = (y) =>
   460 + 1.27 * y + 23 * Math.sin(y / 72) + (y < -45 ? Math.min(185, (-y - 45) * 1.28) : 0)
@@ -166,6 +167,15 @@ export function landscape() {
       if (rand() < 0.1 && Math.abs(y - span(x)) > 62) add('reeds', x, y, 0, 0.45 + rand() * 0.55)
     }
   }
+  // Local dry supply track. Its independent coordinate hash preserves existing
+  // terrain and seeded village props, including the six-door path.
+  for(let y=-540;y<=-90;y+=3)for(let x=545;x<=920;x+=3){
+    if(water(x,y))continue
+    const d=outworkPathDistance(x,y)
+    const n=((Math.imul(x+1024,73856093)^Math.imul(y+1024,19349663))>>>0)%101
+    if(d<22+(n%9))box(x,y,3,3,soil[(n%5)])
+    if(d<16&&n%11===0)stone(x,y,6+n%8,3+n%3,['#93724b','#c5a06d','#e4bb83'])
+  }
   // Diagonal timber bridge. Each plank runs across the direction of travel.
   for (let i = -152; i < 152; i++) {
     const x = 460 + i,
@@ -263,9 +273,12 @@ export function landscape() {
   // Remove only its foreground canopies after the seeded scenery has been generated.
   for (let i=props.length-1;i>=0;i--) {
     const p=props[i]
-    if (['oak','oak2','pine'].includes(p.name) && p.x>770 && p.x<1160 && p.y>125 && p.y<390)
+    if (outworkGround(p.x,p.y)&&['oak','oak2','pine','bush','flowers','rock'].includes(p.name))props.splice(i,1)
+    else if (['oak','oak2','pine'].includes(p.name) && p.x>770 && p.x<1160 && p.y>125 && p.y<390)
       props.splice(i,1)
   }
+  place('lamp', 592, -279)
+  place('lamp', 751, -475)
   for (const p of props) {
     if (p.radius) obstacles.push(p)
     if (['oak', 'oak2'].includes(p.name)) foliage.push(p)

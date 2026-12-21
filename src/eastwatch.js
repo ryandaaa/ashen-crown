@@ -1,5 +1,6 @@
+import { OUTWORK_STAGES } from './outworks.js'
 // A small authored court on the east bank. West Gate revelations remain in the orders.
-export const EASTWATCH_STAGES = Object.freeze(['eastwatch-watch','eastwatch-cart','eastwatch-enter'])
+export const EASTWATCH_STAGES = Object.freeze([...OUTWORK_STAGES,'eastwatch-watch','eastwatch-cart','eastwatch-enter'])
 export const WATCH_POST = Object.freeze({x:839,y:-113})
 export const GATE = Object.freeze({x:1018,y:25,top:-177,bottom:207,gap:56})
 export const CART_START = Object.freeze({x:862,y:137})

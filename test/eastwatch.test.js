@@ -5,9 +5,8 @@ import { RoadGame, roadGoal } from '../src/road.js'
 import { WATCH_POST,GATE,CART_START,CART_PLATE,fenceBlocks,pushCart } from '../src/eastwatch.js'
 import { encodeBackup,decodeBackup } from '../src/releaseSave.js'
 
-test('crossing Ember Bridge opens a separate watchyard encounter, not an immediate captain wave',()=>{
-  const game=new RoadGame('bridge')
-  game._beginWave(1,[])
+test('watchyard checkpoint opens a separate sentry encounter, not an immediate captain wave',()=>{
+  const game=new RoadGame('eastwatch-watch')
   assert.equal(game.road,'eastwatch-watch')
   assert.equal(game.wave,-1)
   assert.equal(roadGoal(game)[1],WATCH_POST)

@@ -12,7 +12,7 @@ try {
   await page.addInitScript(()=>{
     if(window.name!=='eastwatch-seeded'){
       window.name='eastwatch-seeded'
-      localStorage.setItem('ashen-v1',JSON.stringify({road:'bridge',x:602,y:-71}))
+      localStorage.setItem('ashen-v1',JSON.stringify({road:'eastwatch-watch',x:728,y:-67}))
     }
     const ellipse=CanvasRenderingContext2D.prototype.ellipse
     CanvasRenderingContext2D.prototype.ellipse=function(x,y,rx,ry,...args){
@@ -61,7 +61,6 @@ try {
     }
     assert.fail('Could not walk to '+JSON.stringify(goal))
   }
-  await walk({x:660,y:-78},async()=>(await saved()).road==='eastwatch-watch')
   await walk(WATCH_POST,async()=> (await mission.textContent()).includes('sentries'))
   // Defeat the actual sentries using the game input surface, not state mutation.
   let cleared=false
@@ -106,5 +105,5 @@ try {
   assert.match(await page.locator('#boss strong').textContent(),/Captain of the Watch/)
   await page.keyboard.up('k')
   assert.deepEqual(errors,[])
-  console.log('Eastwatch: crossed bridge, fought watchyard, reloaded, pushed weighted cart, entered actual gate, and reached original Captain.')
+  console.log('Eastwatch: fought watchyard, reloaded, pushed weighted cart, entered actual gate, and reached original Captain.')
 } finally {await browser.close()}

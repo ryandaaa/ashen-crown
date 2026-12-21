@@ -1030,7 +1030,7 @@ function resolveCrossbowShot(game, e, m, events) {
   e.windup = 0
   e.warning = null
   e.attack = SWING_TIME
-  const aimedAtPlayer = isoPointToSegmentDist(p.x, p.y, e.x, e.y, tx, ty) <= CROSSBOW_LINE_HALF_WIDTH
+  const aimedAtPlayer = isoPointToSegmentDist(p.x, p.y, e.x, e.y, tx, ty) <= CROSSBOW_LINE_HALF_WIDTH && !game.crossbowCover?.(e,p.x,p.y)?.covered
   if (e.wardBow && aimedAtPlayer && p.invuln <= 0 && game._s.parryTimer > 0) {
     game._s.parryTimer = 0
     p.mana = Math.min(100, p.mana + 10)
@@ -1096,7 +1096,8 @@ export function updateCrossbowman(game, e, m, dt, events) {
   if (dist <= CROSSBOW_RANGE && m.cool <= 0) {
     const dir = toP.x || toP.y ? toP : { x: e.fx || -1, y: e.fy || 0 }
     const lineLen = Math.min(CROSSBOW_RANGE, Math.hypot(p.x - e.x, p.y - e.y) + 48)
-    m.lock = { x: e.x + dir.x * lineLen, y: e.y + dir.y * lineLen }
+    const end={x:e.x+dir.x*lineLen,y:e.y+dir.y*lineLen}
+    m.lock=game.crossbowCover?.(e,end.x,end.y)??end
     m.state = 'warn'
     m.warnLeft = warnTime
     e.windup = warnTime

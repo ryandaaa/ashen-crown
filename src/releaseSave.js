@@ -1,3 +1,4 @@
+import { OUTWORK_STAGES } from './outworks.js'
 import { WOOD_STAGES } from './woodFord.js'
 import { ROMAN, CAMPAIGN } from './campaignData.js'
 import { readCampaignSave } from './campaign.js'
@@ -7,6 +8,7 @@ import { CART_START, CART_STOP } from './customsReach.js'
 export const SLOT = 'ashen-v1'
 const SAVE_TYPE = 'ashen-crown'
 const LEGACY = new Set([
+  ...OUTWORK_STAGES,
   'mira',
   'rescue',
   'courier',
