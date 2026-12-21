@@ -3,6 +3,8 @@
 export const FORD = { west: 665, east: 785, bridgeY: -74, stonesY: 146 }
 export const WOOD_STAGES = [
   'trail',
+  'trail-ridge',
+  'trail-descent',
   'shrine',
   'oath-crossing',
   'oath-yard',

@@ -1,3 +1,4 @@
+import { TRAIL_HORN,drawPilgrimHorn,drawRunnerMark } from './pilgrimTrail.js'
 import { outworkDrawItems,drawOutworkItem } from './outworks.js'
 import { drawFordRipples } from './woodFord.js'
 import { EASTWATCH_STAGES, GATE, WATCH_POST, CART_START, CART_PLATE, gateReleased, gateLineX } from './eastwatch.js'
@@ -1153,6 +1154,7 @@ export function makeScene(canvas) {
       c.restore()
     }
     if (!travel) drawGuide(c, game, time, reduce, imgs.chevron)
+    if(forest&&visible(TRAIL_HORN.x,TRAIL_HORN.y))list.push({...TRAIL_HORN,pilgrimHorn:true})
     if(!forest&&game.road&&right>540&&left<920&&bottom>-550&&top<-90)list.push(...outworkDrawItems(game.road))
     if (!forest && game.road && ['bridge', ...EASTWATCH_STAGES, 'captain', 'orders'].includes(game.road) &&
         right > 720 && left < 1120) {
@@ -1269,6 +1271,7 @@ export function makeScene(canvas) {
     if (game.wave === 3 && !game.finished) list.push({ ...orders, letter: true })
     list.sort((a, b) => a.y - b.y)
     for (const o of list) {
+      if(o.pilgrimHorn){drawPilgrimHorn(c,game.trailAlerted);continue}
       if(o.outworkStone||o.outworkRail){drawOutworkItem(c,o);continue}
       if (o.eastwatchCart) {
         const {x,y}=o
@@ -1334,6 +1337,7 @@ export function makeScene(canvas) {
           c.save()
           if (travel && o.a === p) c.globalAlpha = travel.opacity
           actor(o.a, o.a === p)
+          if(o.a.signalRunner)drawRunnerMark(c,o.a)
           c.restore()
         }
         continue

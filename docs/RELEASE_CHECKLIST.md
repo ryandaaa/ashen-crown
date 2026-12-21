@@ -24,6 +24,7 @@ npm run test:vault-floor
 npm run test:banner
 npm run test:rolling-cargo
 npm run test:gate-braces
+npm run test:pilgrim-trail
 npm run test:wood-ford
 ASHEN_FORD_ROUTE=bridge npm run test:wood-ford
 npm run test:varric

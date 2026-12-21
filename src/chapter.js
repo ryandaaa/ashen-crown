@@ -1,3 +1,4 @@
+import { PILGRIM_STAGES,TRAIL_POST,RUNNER_START,TRAIL_HORN,RIDGE_ENTRY,RIDGE_POST,DESCENT_ENTRY,BANK_GUARDS,HORN_GUARDS,RIDGE_GUARDS,RIDGE_BOWS,stepSignalRunner,pilgrimGoal } from './pilgrimTrail.js'
 import { FORD, fordGoal } from './woodFord.js'
 import { createCrossbowman } from './harbor.js'
 import { updateWarden, shieldHit } from './warden.js'
@@ -64,6 +65,10 @@ export class WoodsGame extends Game {
     this.wave = 3
     this.stage = stage
     this.varric = court
+    this.trailStarted=false
+    this.trailAlerted=false
+    this.trailReserves=false
+    this.ridgeStarted=false
     this.crossingStarted = false
     this.yardStarted = false
     this.markerPulled = markerPulled
@@ -73,6 +78,8 @@ export class WoodsGame extends Game {
   checkpoint() {
     const pos = {
       trail: [-560, 0],
+      'trail-ridge':[RIDGE_ENTRY.x,RIDGE_ENTRY.y],
+      'trail-descent':[DESCENT_ENTRY.x,DESCENT_ENTRY.y],
       shrine: [-48, 0],
       'oath-crossing': [220, 0],
       'oath-yard': [815, 0],
@@ -90,10 +97,19 @@ export class WoodsGame extends Game {
     super._respawn(events)
     this.stage = this.savedStage
     this.crossingStarted = this.yardStarted = false
+    this.trailStarted=this.trailAlerted=this.trailReserves=this.ridgeStarted=false
     this.checkpoint()
     Object.assign(events.at(-1), { x: this.player.x, y: this.player.y })
   }
   _updateEnemy(e, m, h, events) {
+    if(e.signalRunner){
+      if(stepSignalRunner(this,e,m,h)){
+        e.signalRunner=false
+        this.trailAlerted=true
+        events.push({type:'bell',x:TRAIL_HORN.x,y:TRAIL_HORN.y},{type:'notice',text:'The horn sounds. Two sentries answer.'})
+      }
+      return
+    }
     if (e.boss) updateBoss(this, e, m, h, events)
     else if (e.warden) updateWarden(this, e, m, h, events)
     else super._updateEnemy(e, m, h, events)
@@ -122,28 +138,45 @@ export class WoodsGame extends Game {
     marker.name = 'gravePulled'
   }
   step(dt, input) {
-    const hadPatrol = this.stage === 'trail' && this.enemies.length > 0
+    const hadPatrol = this.enemies.length > 0
     const events = super.step(dt, input)
     const p = this.player
-    if (this.stage === 'trail') {
-      if (!hadPatrol && p.x > -425) {
-        for (const [x, y] of [
-          [-283, 12],
-          [-245, -70],
-          [-112, 42],
-          [-187, 80],
-          [-51, -63],
-          [-306, -57],
-        ])
-          this._spawnEnemy(x, y)
-        events.push({ type: 'patrol' })
-      }
-      if (hadPatrol && !this.enemies.length && !events.some((e) => e.type === 'respawn')) {
-        this.stage = 'shrine'
-        events.push({ type: 'secured' })
-      }
-    }
     if (events.some((e) => e.type === 'respawn')) return events
+    if (this.stage === 'trail') {
+      if (!this.trailStarted && p.x > -510 && near(p,TRAIL_POST,135)) {
+        this.trailStarted=true
+        for(const [x,y] of BANK_GUARDS)this._spawnEnemy(x,y)
+        this._spawnEnemy(RUNNER_START.x,RUNNER_START.y)
+        this.enemies.at(-1).signalRunner=true
+        events.push({type:'patrol'},{type:'notice',text:'Stop the runner before he reaches the horn.'})
+      }
+      if(this.trailAlerted&&!this.trailReserves){
+        this.trailReserves=true
+        for(const [x,y] of HORN_GUARDS)this._spawnEnemy(x,y)
+      }
+      if(this.trailStarted && hadPatrol && !this.enemies.length){
+        this.stage='trail-ridge'
+        this.trailAlerted=false
+        events.push({type:'secured'},{type:'checkpoint'},{type:'notice',text:'Follow the tracks round the split ridge.'})
+      }
+    }else if(this.stage==='trail-ridge'){
+      if(!this.ridgeStarted && p.x>-210 && near(p,RIDGE_POST,135)){
+        this.ridgeStarted=true
+        for(const [x,y] of RIDGE_GUARDS)this._spawnEnemy(x,y)
+        for(const [x,y] of RIDGE_BOWS){
+          const archer=createCrossbowman(x,y)
+          archer.wardBow=true
+          this.enemies.push(archer)
+        }
+        events.push({type:'patrol'},{type:'notice',text:'The ridge sentries have the descent covered.'})
+      }else if(this.ridgeStarted && hadPatrol && !this.enemies.length){
+        this.stage='trail-descent'
+        events.push({type:'secured'},{type:'checkpoint'})
+      }
+    }else if(this.stage==='trail-descent'&&near(p,shrine,125)){
+      this.stage='shrine'
+      events.push({type:'checkpoint'})
+    }
     if (this.stage === 'oath-crossing') {
       if (!this.crossingStarted && p.x > 520) {
         this.crossingStarted = true
@@ -240,6 +273,7 @@ export function objective(g) {
     // A marked bolt is still visible; guide to the walkable side, not to the inaccessible archer.
     return ['Cross the washed-out road · Bridge or stones', fordGoal(p)]
   }
+  if(g.woods&&PILGRIM_STAGES.includes(g.stage))return pilgrimGoal(g,shrine)
   if (g.enemies.length) {
     const closest = g.enemies.reduce((a, b) =>
       near(p, a, Math.hypot(p.x - b.x, (p.y - b.y) * 1.55)) ? a : b,

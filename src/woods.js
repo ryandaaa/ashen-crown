@@ -1,3 +1,4 @@
+import { pilgrimBlocked,clearTrailProp,drawPilgrimGround } from './pilgrimTrail.js'
 import { FORD, streamBlocked, drawWoodFord } from './woodFord.js'
 // Projected coordinates share the same 2:1 ground axes as Emberfall.
 export const arch = { x: 1344, y: 0 }
@@ -23,7 +24,7 @@ function put(name, x, y, scale = 1, flip = false, r = 0) {
   if (r) obstacles.push(prop)
 }
 export function woodBlocked(x, y) {
-  if (x < -770 || x > 1420 || Math.abs(y) > 372 || streamBlocked(x, y)) return true
+  if (x < -770 || x > 1420 || Math.abs(y) > 372 || streamBlocked(x, y) || pilgrimBlocked(x,y)) return true
   return obstacles.some(
     (o) =>
       Math.abs(x - o.x) < o.radius &&
@@ -123,18 +124,7 @@ export function woodland() {
       rect(px + 3, y, (w * 0.6) | 0, 1, '#86a9b6')
     }
   }
-  // Paired hoofprints lead from the arch to the shrine.
-  for (let i = 0; i < 21; i++) {
-    const x = -685 + i * 36
-    for (const dy of [-7, 7]) {
-      const y = trail(x) * 0.55 + dy
-      const offset = dy > 0 ? 10 : 0
-      rect(x + offset, y, 7, 2, '#20314b')
-      rect(x + offset + 5, y + 1, 3, 4, '#20314b')
-      rect(x + offset, y + 4, 7, 2, '#20314b')
-      rect(x + offset, y + 6, 6, 1, '#85a4b6')
-    }
-  }
+  drawPilgrimGround(c)
   // A broken compass rose marks the duel court.
   c.save()
   c.translate(court.x, court.y)
@@ -220,6 +210,7 @@ export function woodland() {
   ]) {
     put(pick(roots), x, y, 0.86 + random() * 0.29, random() < 0.5, 22)
   }
+  const fixedProps=woodProps.length
   for (let n = 0; n < 1450; n++) {
     const x = Math.floor(random() * 3600 - 1600),
       y = Math.floor(random() * 1690 - 752)
@@ -237,6 +228,21 @@ export function woodland() {
       continue
     if (dist(x, y) < 12 || (Math.abs(x - 100) < 92 && Math.abs(y) < 85)) continue
     put(pick(['fern', 'fern', 'thorn', 'cap']), x, y, 0.38 + random() * 0.62, random() < 0.5)
+  }
+  for(let i=woodProps.length-1;i>=fixedProps;i--){
+    const prop=woodProps[i]
+    const overhang=roots.includes(prop.name)&&prop.x>-530&&prop.x<35&&prop.y>-325&&prop.y<-80
+    if(!clearTrailProp(prop.x,prop.y)&&!overhang)continue
+    woodProps.splice(i,1)
+    const idx=obstacles.indexOf(prop)
+    if(idx>=0)obstacles.splice(idx,1)
+  }
+  // Move two old foreground canopies to the upper edges after the original
+  // seeded placement. Their trunks and the horn/shoulder stay readable.
+  for(const prop of woodProps){
+    if(!roots.includes(prop.name))continue
+    if(prop.x===-411&&prop.y===-119)Object.assign(prop,{x:-490,y:-345})
+    if(prop.x===-161&&prop.y===-146)Object.assign(prop,{x:-40,y:-345})
   }
   return canvas
 }

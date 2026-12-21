@@ -19,7 +19,7 @@ test('losing the patrol restores the trail without advancing the shrine', () => 
   const game = new WoodsGame()
   game.player.x = -390
   game.step(1 / 60, {})
-  assert.equal(game.enemies.length, 6)
+  assert.equal(game.enemies.length, 4)
   game.player.hp = 0
   game.step(1 / 60, {})
   assert.equal(game.stage, 'trail')
@@ -27,14 +27,9 @@ test('losing the patrol restores the trail without advancing the shrine', () => 
   assert.equal(game.player.x, -560)
 })
 
-test('patrol, shrine, duel, surrender and the return to Eastwatch', () => {
-  const game = new WoodsGame()
+test('shrine, duel, surrender and the return to Eastwatch', () => {
+  const game = new WoodsGame('shrine')
   const step = (input) => game.step(1 / 60, input)
-  game.player.x = -400
-  step({})
-  for (let i = 0; i < 900 && game.enemies.length; i++)
-    step({ attack: true, e: i % 121 === 0, q: i % 180 === 0, r: i === 80 })
-  assert.equal(game.stage, 'shrine')
   game.player.x = 100
   assert.equal(interaction(game).action, 'awaken')
   game.awaken()
