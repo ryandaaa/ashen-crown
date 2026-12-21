@@ -1,3 +1,4 @@
+import { WOOD_STAGES } from './woodFord.js'
 import './style.css'
 import { WoodsGame, interaction, objective } from './chapter.js'
 import { woodBlocked } from './woods.js'
@@ -296,7 +297,7 @@ function restore(incoming = undefined) {
     runtimeSave = data
     journey = readJourney(data?.journey)
     ironholdMeta = { stage: null, chainsCut: [], tasks: {} }
-    const validStage = ['trail', 'shrine', 'awakened', 'fallen', 'complete'].includes(data?.woodsStage)
+    const validStage = WOOD_STAGES.includes(data?.woodsStage)
     const validIronStage = IRONHOLD_STAGES.includes(data?.ironholdStage)
     const savedChains = Array.isArray(data?.chainsCut) ? data.chainsCut : []
     const savedTasks =

@@ -1,3 +1,6 @@
+import { FORD, fordGoal } from './woodFord.js'
+import { createCrossbowman } from './harbor.js'
+import { updateWarden, shieldHit } from './warden.js'
 import { isEastwatchStage } from './eastwatch.js'
 import { roadAction, roadGoal } from './road.js'
 import { Game } from './engine.js'
@@ -61,14 +64,24 @@ export class WoodsGame extends Game {
     this.wave = 3
     this.stage = stage
     this.varric = court
+    this.crossingStarted = false
+    this.yardStarted = false
     this.markerPulled = markerPulled
     marker.name = markerPulled ? 'gravePulled' : 'grave'
     this.checkpoint()
   }
   checkpoint() {
-    const pos = { trail: -560, shrine: -48, awakened: 220, fallen: 820, complete: 850 }
-    this.player.x = pos[this.stage] ?? -560
-    this.player.y = 0
+    const pos = {
+      trail: [-560, 0],
+      shrine: [-48, 0],
+      'oath-crossing': [220, 0],
+      'oath-yard': [815, 0],
+      awakened: [820, 0],
+      fallen: [820, 0],
+      complete: [850, 0],
+    }
+    const [x, y] = pos[this.stage] ?? pos.trail
+    Object.assign(this.player, { x, y })
   }
   get savedStage() {
     return this.stage === 'duel' ? 'awakened' : this.stage
@@ -76,19 +89,26 @@ export class WoodsGame extends Game {
   _respawn(events) {
     super._respawn(events)
     this.stage = this.savedStage
+    this.crossingStarted = this.yardStarted = false
     this.checkpoint()
     Object.assign(events.at(-1), { x: this.player.x, y: this.player.y })
   }
   _updateEnemy(e, m, h, events) {
     if (e.boss) updateBoss(this, e, m, h, events)
+    else if (e.warden) updateWarden(this, e, m, h, events)
     else super._updateEnemy(e, m, h, events)
   }
   _hitEnemy(e, damage, knock, dir, events) {
+    if (e.warden) {
+      damage = shieldHit(this, e, damage, events)
+      if (!damage) return
+      knock = 0
+    }
     // The oath amplifies lightning against the commander's armor.
     super._hitEnemy(e, e.boss && damage === 2 ? 4 : damage, e.boss ? 0 : knock, dir, events)
   }
   awaken() {
-    this.stage = 'awakened'
+    this.stage = 'oath-crossing'
     this.player.hp = this.player.mana = 100
     for (const k of Object.keys(this.cooldowns)) this.cooldowns[k] = 0
   }
@@ -123,6 +143,49 @@ export class WoodsGame extends Game {
         events.push({ type: 'secured' })
       }
     }
+    if (events.some((e) => e.type === 'respawn')) return events
+    if (this.stage === 'oath-crossing') {
+      if (!this.crossingStarted && p.x > 520) {
+        this.crossingStarted = true
+        const archer = createCrossbowman(840, -80)
+        archer.wardBow = true
+        this.enemies.push(archer)
+        events.push(
+          { type: 'patrol' },
+          {
+            type: 'notice',
+            text: 'Parry the lookout’s bolt or take the stones.',
+          },
+        )
+      }
+      if (p.x > FORD.east + 20 && this.crossingStarted && !this.enemies.length) {
+        this.stage = 'oath-yard'
+        events.push(
+          { type: 'secured' },
+          { type: 'notice', text: 'Crossing clear. The old court lies ahead.' },
+        )
+      }
+    } else if (this.stage === 'oath-yard') {
+      if (!this.yardStarted) {
+        this.yardStarted = true
+        this._spawnEnemy(970, 88)
+        Object.assign(this.enemies.at(-1), {
+          warden: true,
+          hp: 6,
+          maxHp: 6,
+          shield: 3,
+          shielded: true,
+        })
+        this._spawnEnemy(1030, -20)
+        events.push(
+          { type: 'patrol' },
+          { type: 'notice', text: 'Break the court sentry’s shield.' },
+        )
+      } else if (!this.enemies.length) {
+        this.stage = 'awakened'
+        events.push({ type: 'secured' }, { type: 'notice', text: 'The court is clear.' })
+      }
+    }
     if (this.stage === 'duel' && !this.enemies.length) {
       const death = events.find((e) => e.type === 'death')
       if (death) this.varric = { x: death.x, y: death.y }
@@ -151,7 +214,7 @@ export function interaction(g) {
   if (near(p, entrance)) return { name: 'Return to Eastwatch', action: 'leave' }
   if (g.stage === 'complete' && !g.markerPulled && near(p, marker, 92))
     return { name: 'Pull up the grave marker', action: 'pullMarker' }
-  if ((g.stage === 'shrine' || g.stage === 'awakened') && near(p, marker, 92))
+  if (['shrine', 'oath-crossing', 'oath-yard', 'awakened'].includes(g.stage) && near(p, marker, 92))
     return { name: 'Inspect the grave', lines: grave }
   if (g.stage === 'shrine' && near(p, shrine, 128))
     return { name: 'Read the oath', action: 'awaken', lines: echo }
@@ -173,6 +236,10 @@ export function objective(g) {
   const p = g.player
   if (g.road === 'defend' || isEastwatchStage(g.road)) return roadGoal(g)
   if (g.road && !g.open && !g.enemies.length) return roadGoal(g)
+  if (g.woods && g.stage === 'oath-crossing' && (p.x < FORD.east + 20 || !g.crossingStarted)) {
+    // A marked bolt is still visible; guide to the walkable side, not to the inaccessible archer.
+    return ['Cross the washed-out road · Bridge or stones', fordGoal(p)]
+  }
   if (g.enemies.length) {
     const closest = g.enemies.reduce((a, b) =>
       near(p, a, Math.hypot(p.x - b.x, (p.y - b.y) * 1.55)) ? a : b,
@@ -196,6 +263,10 @@ export function objective(g) {
         return ['Follow the hoofprints', shrine]
       case 'shrine':
         return ['Read the oath at the shrine', shrine]
+      case 'oath-crossing':
+        return ['Clear the lookout at the crossing', { x: 840, y: -80 }]
+      case 'oath-yard':
+        return ['Clear the court sentries', court]
       case 'awakened':
         return ['Face Varric at the old court', court]
       case 'fallen':

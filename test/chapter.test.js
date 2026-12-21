@@ -39,6 +39,9 @@ test('patrol, shrine, duel, surrender and the return to Eastwatch', () => {
   assert.equal(interaction(game).action, 'awaken')
   game.awaken()
   assert.equal(game.player.mana, 100)
+  assert.equal(game.stage, 'oath-crossing')
+  // The crossing and sentries are verified separately; resume at the legacy duel checkpoint.
+  game.stage = 'awakened'
   game.player.x = 810
   assert.equal(interaction(game).action, 'duel')
   game.challenge()
@@ -105,7 +108,7 @@ test('losing the duel preserves the oath and allows a fresh challenge', () => {
   game.challenge()
   for (let i = 0; i < 1500 && game.stage === 'duel'; i++) game.step(1 / 60, {})
   assert.equal(game.stage, 'awakened')
-  assert.equal(game.player.x, 220)
+  assert.equal(game.player.x, 820)
   assert.equal(game.player.hp, 100)
   assert.equal(game.enemies.length, 0)
   game.player.x = 915

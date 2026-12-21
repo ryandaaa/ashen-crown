@@ -1,3 +1,4 @@
+import { drawFordRipples } from './woodFord.js'
 import { EASTWATCH_STAGES, GATE, WATCH_POST, CART_START, CART_PLATE, gateReleased, gateLineX } from './eastwatch.js'
 import { WASH, washEdge } from './backwash.js'
 import { drawCampaignTerrain, drawCampaignWalker, drawCampaignSpeaker, drawGrainSled } from './campaignScene.js'
@@ -1119,6 +1120,7 @@ export function makeScene(canvas) {
     activeLights = forest ? forestLights : lights
     c.drawImage(terrain, -terrain.width / 2, -terrain.height / 2)
     let time = reduce ? 0 : t
+    if (forest) drawFordRipples(c,time,left,right,top,bottom)
     const near = !travel && !!shutterProp && shutterNear(game.player, shutterProp.window)
     const shut = forest ? null : stepShutter(shutter, game, near, dt, reduce)
     for (const [x, y, s] of forest ? [] : ripples) {

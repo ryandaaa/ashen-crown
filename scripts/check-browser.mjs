@@ -456,7 +456,10 @@ try {
   await ch1Done.waitForFunction(() => document.body.classList.contains('interlude'))
 
   await ch1Done.keyboard.down('d')
-  const deadline = Date.now() + 95000
+  // The interlude is paced in simulation time; slow software-rendered Chromium
+  // can take more wall-clock time than the 65–98 second route. Keep checking
+  // actual movement and completion instead of treating a slow frame as a failure.
+  const deadline = Date.now() + 180000
   while (Date.now() < deadline) {
     const inInterlude = await ch1Done.evaluate(() => document.body.classList.contains('interlude'))
     if (!inInterlude) break

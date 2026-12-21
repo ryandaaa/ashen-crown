@@ -1,3 +1,4 @@
+import { WOOD_STAGES } from './woodFord.js'
 import { ROMAN, CAMPAIGN } from './campaignData.js'
 import { readCampaignSave } from './campaign.js'
 import { IRONHOLD_STAGES } from './ironhold.js'
@@ -20,7 +21,7 @@ const LEGACY = new Set([
   'captain',
   'orders',
 ])
-const WOODS = new Set(['trail', 'shrine', 'awakened', 'fallen', 'complete'])
+const WOODS = new Set(WOOD_STAGES)
 const FLAG_KEYS = [
   'cleared',
   'finished',
@@ -50,7 +51,11 @@ export function chapterFromSave(data) {
 }
 
 export function chapterLabel(n) {
-  const early = { 1: 'The King’s Road', 2: 'The Broken Oath', 3: 'The Ferryman’s Price' }
+  const early = {
+    1: 'The King’s Road',
+    2: 'The Broken Oath',
+    3: 'The Ferryman’s Price',
+  }
   return 'Chapter ' + ROMAN[n] + ' · ' + (early[n] || CAMPAIGN[n]?.title || '')
 }
 

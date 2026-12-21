@@ -1,8 +1,10 @@
-# Ashen Crown — serah terima 20 Desember 2026
+# Ashen Crown — serah terima 21 Desember 2026
 
 Buka [AGENTS.md](AGENTS.md), [DECISIONS.md](DECISIONS.md) dan [GAME_DESIGN.md](GAME_DESIGN.md) sebelum melanjutkan. Jika berpindah harness, cukup minta agen membaca AGENTS.md dari root proyek. Repo ada di GitHub (`ryandaaa/ashen-crown`, privat). Setiap pekerjaan di-commit setelah dicek dengan tes dan screenshot.
 
-## Jalur rilis (20 Desember 2026)
+## Jalur rilis (21 Desember 2026)
+
+- Bab II: jalan dari prasasti menuju pelataran Varric kini terputus oleh alur air fisik. Jembatan papan utara dijaga pemanah yang bisa diparry, sedangkan lintasan batu selatan membelok di atas air. Setelah lintasan dan pengintai selesai, penjaga perisai mengadang pelataran; dua checkpoint baru dapat diekspor, dan save awakened lama tidak mengulang tugas. Urutan kuburan, duel, dan pengungkapan signet tetap. 207 tes unit lulus; build, kedua lintasan dengan keyboard Chromium offline, checkpoint pelataran, duel Varric lama, browser umum, rute kampanye sampai kredit, serta nested-path/backup/emulasi sentuh lulus. Pada mesin ini browser umum menggunakan batas startup 90 detik dan batas interlude 180 detik (pengujian saja, bukan perubahan gameplay). Durasi manusia dan HP fisik tetap belum diverifikasi.
 
 - Bab I Eastwatch: ambush generik setelah jembatan diganti halaman penjaga dengan regu yang punya posisi tetap, lalu gerbang fisik terpisah. Pemain mendorong gerobak berbobot ke pelat untuk melonggarkan gerbang, melewati bukaan dan baru menghadapi kapten. Tiga checkpoint baru bisa diekspor; save lama dan pengungkapan surat tetap. `npm run test:eastwatch` menguji kontrol dan reload.
 
@@ -33,7 +35,7 @@ Buka [AGENTS.md](AGENTS.md), [DECISIONS.md](DECISIONS.md) dan [GAME_DESIGN.md](G
 
 - [Release checklist](docs/RELEASE_CHECKLIST.md) memisahkan RC yang bisa diuji dari rilis final. Jangan ubah nama paket menjadi final sebelum bukti playtest dan target durasi terpenuhi. Tidak ada publikasi.
 - Bab IV–XII diperluas tanpa mengubah urutan wahyu bible. Satu arsiran perjalanan kini punya beberapa ruang/landmark, mekanik titik interaksi yang tersimpan, rute tanpa senjata, escort, serangan lingkungan dan duel Aled yang bisa diparry. Versi layout baru memigrasikan checkpoint dari ekspor sebelumnya.
-- Menu Journey bisa ekspor/impor save dengan konfirmasi sebelum mengganti checkpoint. Pencatat waktu aktif tidak menghitung dialog, pause, dan menunggu tanpa input. Opsi pindah instalasi tidak bergantung pada browser mempertahankan storage `file://`. Paket hosting dan offline terpisah, dengan font lokal dan atribusi; rilis ini memakai audio sintetis.
+- Menu Journey bisa ekspor/impor save dengan konfirmasi sebelum mengganti checkpoint. Pencatat waktu aktif menghitung langkah simulasi dengan input tertahan (termasuk Guard tanpa gerakan), tidak menghitung dialog, pause, dan menunggu tanpa input. Gunakan sebagai catatan tambahan saja, bukan bukti durasi manusia. Opsi pindah instalasi tidak bergantung pada browser mempertahankan storage `file://`. Paket hosting dan offline terpisah, dengan font lokal dan atribusi; rilis ini memakai audio sintetis.
 - [Runner kampanye](scripts/campaign-runner.mjs) bisa mengulang jalur Bab IV–XII dengan pergerakan dan damage nyata tanpa teleport atau penghapusan musuh. Ini verifikasi alur, **bukan** durasi manusia. Untuk iterasi berikutnya, Bab I–III tetap perlu jalur yang lebih dalam dan data durasi; setelah itu lanjut revisi per bab pada bagian IV–XII yang baru. Utamakan set piece, bukan memperpanjang perjalanan atau menambah musuh identik.
 
 ## Status serah terima

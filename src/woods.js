@@ -1,3 +1,4 @@
+import { FORD, streamBlocked, drawWoodFord } from './woodFord.js'
 // Projected coordinates share the same 2:1 ground axes as Emberfall.
 export const arch = { x: 1344, y: 0 }
 export const entrance = { x: -704, y: 0 }
@@ -5,7 +6,14 @@ export const shrine = { x: 100, y: -32 }
 export const court = { x: 960, y: 0 }
 export const woodProps = []
 // Kael's grave beside the pilgrims' path. The name flips to 'gravePulled' once the marker is removed.
-export const marker = { name: 'grave', x: 470, y: -40, scale: 1, flip: false, radius: 0 }
+export const marker = {
+  name: 'grave',
+  x: 470,
+  y: -40,
+  scale: 1,
+  flip: false,
+  radius: 0,
+}
 woodProps.push(marker)
 const obstacles = []
 const roots = ['willow', 'elder']
@@ -15,10 +23,11 @@ function put(name, x, y, scale = 1, flip = false, r = 0) {
   if (r) obstacles.push(prop)
 }
 export function woodBlocked(x, y) {
-  if (x < -770 || x > 1420 || Math.abs(y) > 372) return true
+  if (x < -770 || x > 1420 || Math.abs(y) > 372 || streamBlocked(x, y)) return true
   return obstacles.some(
     (o) =>
-      Math.abs(x - o.x) < o.radius && Math.hypot(x - o.x, (y - o.y + o.radius * 0.22) * 1.6) < o.radius,
+      Math.abs(x - o.x) < o.radius &&
+      Math.hypot(x - o.x, (y - o.y + o.radius * 0.22) * 1.6) < o.radius,
   )
 }
 const trail = (x) => 38 * Math.sin(x / 126) - 14 * Math.cos(x / 67)
@@ -41,8 +50,26 @@ export function woodland() {
     c.fillStyle = col
     c.fillRect(Math.floor(x), Math.floor(y), w, h)
   }
-  const grass = ['#101d37', '#102c40', '#14394b', '#194954', '#1d5359', '#205e61', '#286a68', '#3c8172']
-  const stone = ['#27344e', '#2f4059', '#344b62', '#39566c', '#49637b', '#506883', '#58768a', '#638395']
+  const grass = [
+    '#101d37',
+    '#102c40',
+    '#14394b',
+    '#194954',
+    '#1d5359',
+    '#205e61',
+    '#286a68',
+    '#3c8172',
+  ]
+  const stone = [
+    '#27344e',
+    '#2f4059',
+    '#344b62',
+    '#39566c',
+    '#49637b',
+    '#506883',
+    '#58768a',
+    '#638395',
+  ]
   for (let x = -2000; x < 2000; x += 4) {
     const bend = trail(x)
     for (let y = -832; y < 832; y += 4) {
@@ -149,6 +176,7 @@ export function woodland() {
     }
   }
   c.restore()
+  drawWoodFord(c, -2000, 2000)
   put('gate', -717, -36, 1)
   put('shrine', 100, -64, 1.12, false, 65)
   for (const [x, y] of [
@@ -166,7 +194,7 @@ export function woodland() {
   for (const [x, y] of [
     [11, -55],
     [189, -55],
-    [610, -85],
+    [610, -35],
     [610, 100],
     [1302, -75],
     [1302, 88],
@@ -188,20 +216,25 @@ export function woodland() {
     [350, 352],
     [1410, 238],
     [1215, 433],
-    [740, 440],
+    [1135, 465],
   ]) {
     put(pick(roots), x, y, 0.86 + random() * 0.29, random() < 0.5, 22)
   }
   for (let n = 0; n < 1450; n++) {
     const x = Math.floor(random() * 3600 - 1600),
       y = Math.floor(random() * 1690 - 752)
-    if (dist(x, y) < 154 || (y > 0 && y < 335) || (Math.abs(y) < 224 && x > -740 && x < 1380)) continue
+    if (x > 510 && x < 1000 && y > -240 && y < 500) continue
+    if (dist(x, y) < 154 || (y > 0 && y < 335) || (Math.abs(y) < 224 && x > -740 && x < 1380))
+      continue
     if (woodProps.some((o) => Math.hypot(o.x - x, (o.y - y) * 1.6) < 135)) continue
     put(pick(roots), x, y, 0.75 + random() * 0.46, random() < 0.5, 21)
   }
   for (let n = 0; n < 1900; n++) {
     const x = Math.floor(random() * 3400 - 1540),
       y = Math.floor(random() * 1080 - 540)
+    if (x > FORD.west - 18 && x < FORD.east + 18) continue
+    if (x > 535 && x < 865 && (Math.abs(y - FORD.bridgeY) < 32 || Math.abs(y - FORD.stonesY) < 38))
+      continue
     if (dist(x, y) < 12 || (Math.abs(x - 100) < 92 && Math.abs(y) < 85)) continue
     put(pick(['fern', 'fern', 'thorn', 'cap']), x, y, 0.38 + random() * 0.62, random() < 0.5)
   }
