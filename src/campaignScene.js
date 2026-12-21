@@ -1,3 +1,4 @@
+import { SHIP_LOADS, ROLL_AMPLITUDE } from './rollingCargo.js'
 import { BANNER_STOPS, bannerPoint } from './fieldBanner.js'
 import { VAULT_FLOOR, VAULT_LIP, spanGeometry } from './vaultFloor.js'
 import { WIND_REACH, LEE_BRAZIER, LOWER_BEACON } from './beaconEmber.js'
@@ -237,6 +238,7 @@ function paintGround(c, game, bounds, imgs) {
     const side = i % 3 === 1 ? 1 : -1
     const fy = y + side * (game.data.style === 'ship' && i > 0 ? game.width - 19 : game.width + 12)
     const ship = game.data.style === 'ship'
+    if (ship && !game.memory && i === 12) continue // leave the moving loads readable
     // Keep the inner winch readable: the usual tower roof covers both the gate and the feet of its defenders.
     const innerWinch = game.data.style === 'gate' && !game.memory && i === 1
     const large = innerWinch ? 'barrel' : ship && i === 0 ? 'ironhold_boat' : ship ? props[i % 3] : props[i % props.length]
@@ -509,6 +511,44 @@ function paintBannerStop(c, imgs, point, index, reached) {
   dot(c, pole.x, pole.y, 9, 4, '#302a36')
 }
 
+function paintRollingCargo(c, imgs, loads) {
+  for (const load of loads) {
+    const { x, y, center } = load
+    // Scuffed plank strips follow the actual travel, not a decorative danger ring.
+    for (const lane of [-1,1]) {
+      for (let k=0;k<7;k++) {
+        const at=center-ROLL_AMPLITUDE+k*19
+        const dx=lane*(18+(k%3))
+        poly(c, [[x+dx,at],[x+dx+2,at-2],[x+dx+3,at+14+(k%2)*3],
+          [x+dx,at+14+(k%2)*3]], '#28242880')
+      }
+    }
+    for (const side of [-1,1]) {
+      const edge = center + side*(ROLL_AMPLITUDE+14)
+      c.fillStyle = '#403733'
+      c.fillRect(x-23,edge-3,46,6)
+      c.fillStyle = '#a08668'
+      c.fillRect(x-23,edge-4,46,2)
+    }
+    if (load.tied) {
+      const end = center + (y < center ? -77 : 77)
+      poly(c, [[x-20,y-8],[x-16,y-10],[x-12,end],[x-16,end+2]], '#d0b48b')
+      poly(c, [[x+12,y-10],[x+16,y-9],[x+21,end-1],[x+17,end+1]], '#c9a57a')
+    } else if (Math.abs(load.velocity)>43 && !load.braced) {
+      const sign=Math.sign(load.velocity)
+      for(let i=0;i<3;i++)
+        poly(c, [[x-18+i*10,y-sign*(18+i*4)],[x-14+i*10,y-sign*(18+i*4)],[x-14+i*10,y-sign*(30+i*5)],[x-17+i*10,y-sign*(29+i*5)]], '#a5977d75')
+    }
+    dot(c,x,y,24,6,'#16151b90')
+    prop(c, imgs, load.id === 1 ? 'crate' : 'barrel', x, y, 0.72)
+    if (load.tied) {
+      c.fillStyle='#c8aa7e'
+      c.fillRect(x-17,y-22,34,3)
+      c.fillRect(x-17,y-13,34,2)
+    }
+  }
+}
+
 export function drawCampaignTerrain(c, game, bounds, imgs, time) {
   const { left, top, right, bottom } = bounds
   const salt = game.chapter + (game.memory ? 19 : 0)
@@ -568,6 +608,13 @@ export function drawCampaignTerrain(c, game, bounds, imgs, time) {
       }
       prop(c, imgs, 'lamp', lampX, lampY, 0.46)
     }
+  }
+  if (game.chapter === 4 && !game.memory && game.index >= 12 && left < 2300 && right > 1850) {
+    const loads = game.rollingCargo ?? SHIP_LOADS.map((load,id) => {
+      const center=pathY(game.data.path,load.x)
+      return {...load,id,center,y:center+(id===1?55:-55),tied:true,velocity:0}
+    })
+    paintRollingCargo(c,imgs,loads)
   }
   if (game.chapter === 8 && !game.memory && game.index >= 4) {
     for (const [i, mark] of BANNER_STOPS.entries()) {

@@ -1,3 +1,4 @@
+import { readLashes, makeRolls, nearestLoad, lashable, tickRoll } from './rollingCargo.js'
 import { BANNER_STOPS, bannerPoint, bannerStatus, stepBanner } from './fieldBanner.js'
 import { VAULT_FLOOR, VAULT_LIP, crossSpan, spanGeometry } from './vaultFloor.js'
 import { LOWER_BEACON, emberPrompt, emberTarget, heatAfterCrossing } from './beaconEmber.js'
@@ -59,6 +60,7 @@ export function readCampaignSave(raw) {
       ? raw.relay
       : raw.circuit === 2 ? 5 : raw.circuit === 1 ? 2 : 0
     : 0
+  const lash = data.beats[beat]?.kind === 'rolling-cargo' ? readLashes(raw.lash) : null
   const rally = data.beats[beat]?.kind === 'banner-escort' && raw.rally === 1 ? 1 : 0
   const vault = data.beats[beat]?.kind === 'vault-floor' && Number.isInteger(raw.vault)
     ? clamp(raw.vault, 0, 3) : 0
@@ -78,6 +80,7 @@ export function readCampaignSave(raw) {
     ...(braces ? { braces } : {}),
     ...(vault ? { vault } : {}),
     ...(rally ? { rally } : {}),
+    ...(lash?.some(v => v !== null) ? { lash } : {}),
   }
 }
 
@@ -148,6 +151,8 @@ export class CampaignGame extends Game {
     this.braces = s.braces || 0
     this.vault = s.vault || 0
     this.rally = s.rally || 0
+    this.lash = readLashes(s.lash)
+    this.rollNotice = 0
     this.vaultNotice = 0
     this.heat = 1
     this.sled = null
@@ -178,6 +183,7 @@ export class CampaignGame extends Game {
     this.resetAwnings()
     this.resetSled()
     this.resetCapstan()
+    this.resetRolls()
   }
   get beat() {
     return this.data.beats[this.index]
@@ -237,7 +243,12 @@ export class CampaignGame extends Game {
       ? bannerStatus(this.escort, this.player, this.enemies, this.bannerStop())
       : null
   }
+  resetRolls() {
+    this.rollingCargo = this.beat?.kind === 'rolling-cargo'
+      ? makeRolls(this.lash, x => pathY(this.data.path,x)) : null
+  }
   get target() {
+    if (this.rollingCargo) return nearestLoad(this.rollingCargo, this.player)
     if (this.beat?.kind === 'banner-escort') {
       if (['separated', 'blocked'].includes(this.bannerState)) return this.escort
       return this.bannerStop()
@@ -302,11 +313,13 @@ export class CampaignGame extends Game {
       ...(this.braces ? { braces: this.braces } : {}),
       ...(this.vault ? { vault: this.vault } : {}),
       ...(this.rally ? { rally: this.rally } : {}),
+      ...(this.rollingCargo && this.lash.some(v => v !== null) ? { lash: [...this.lash] } : {}),
     }
   }
   prompt() {
     if (!this.beat || this.locked) return null
     if (this.sled) return grainPrompt(this.player, this.sled, this.target, this.cargo === GRAIN_STOPS.length - 1)
+    if (this.rollingCargo) return lashable(this.rollingCargo, this.player)
     if (this.vaultSpan) return !(this.vault & 1) &&
       distance(this.player, this.vaultGeometry.lever) < 23
       ? { name: 'Swing the wide trestle' } : null
@@ -340,6 +353,7 @@ export class CampaignGame extends Game {
     if (this.sled) return this.sled.hitched
       ? [GRAIN_STOPS[this.cargo].name, p]
       : ['Hitch the grain sled', this.sled]
+    if (this.rollingCargo) return [p?.name ?? b.name, p]
     if (b.kind === 'banner-escort') {
       if (this.bannerState === 'blocked') return ['Clear the banner’s path', p]
       if (this.bannerState === 'separated') return ['Stay beside Hadda', p]
@@ -375,6 +389,7 @@ export class CampaignGame extends Game {
     this.resetAwnings()
     this.resetSled()
     this.resetCapstan()
+    this.resetRolls()
     Object.assign(events.at(-1), this.checkpoint())
   }
   advance(events) {
@@ -404,11 +419,14 @@ export class CampaignGame extends Game {
     this.braces = 0
     this.vault = 0
     this.rally = 0
+    this.lash = readLashes(null)
+    this.rollNotice = 0
     this.vaultNotice = 0
     this.heat = 1
     this.resetAwnings()
     this.resetSled()
     this.resetCapstan()
+    this.resetRolls()
     this.held = 0
     this.squadStarted = false
     this.locked = false
@@ -433,6 +451,21 @@ export class CampaignGame extends Game {
     const events = []
     if (!this.prompt() || this.beat.kind === 'talk') return events
     const b = this.beat
+    if (this.rollingCargo) {
+      const load = lashable(this.rollingCargo, this.player)
+      if (!load) return events
+      load.tied = true
+      load.braced = false
+      load.velocity = 0
+      this.lash[load.id] = Math.round(load.y - load.center)
+      if (this.lash.every(v => v !== null)) {
+        events.push({ type: 'notice', text: 'The cargo holds. The chart room is clear.' })
+        this.advance(events)
+      } else {
+        events.push({ type: 'checkpoint' }, { type: 'notice', text: 'The lash holds against the swell.' })
+      }
+      return events
+    }
     if (this.vaultSpan) {
       this.vault |= 1
       events.push({ type: 'checkpoint' }, { type: 'notice', text: 'The wide trestle locks over the chute.' })
@@ -576,6 +609,17 @@ export class CampaignGame extends Game {
     if (this.capstan?.engaged && tickCapstan(this.capstan, this.player)) {
       events.push({ type: 'notice', text: 'The chain clears the passage. Brask is beyond it.' })
       this.advance(events)
+      return events
+    }
+    if (this.rollingCargo) {
+      for (const load of this.rollingCargo) {
+        const state = tickRoll(load, this.player, h)
+        if (state === 'bump' && this.elapsed >= this.rollNotice) {
+          this.rollNotice = this.elapsed + .65
+          this.moveBody(this.player, 0, Math.sign(load.velocity)*28, 11)
+          events.push({ type: 'notice', text: 'Brace with Guard, or catch the load as the deck levels.' })
+        }
+      }
       return events
     }
     if (this.vaultSpan) {

@@ -12,11 +12,6 @@ export const SETPIECES = {
     pin(29, 42, 'Pull the brake on the far side', 'The crate moves onto the chock.'),
     pin(72, -38, 'Lift the ladder clear', 'The ladder comes free without losing the load.'),
   ],
-  '4:12': [
-    pin(-59, -49, 'Lift the empty sling', 'Pull the rope clear of the trunnion.'),
-    pin(17, 46, 'Pin the first wheel', 'The cart rolls back against the pin.'),
-    pin(74, -37, 'Lash the rolling cargo', 'The deck clears all the way to the chart room.'),
-  ],
   '5:0': [
     pin(-52, 51, 'Open the low beacon’s windward shutter', 'The flame bends away from the stone.'),
     pin(5, -62, 'Strike the taper inside the windbreak', 'The wick lights beyond the draft.'),

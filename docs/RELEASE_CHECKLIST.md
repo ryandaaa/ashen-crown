@@ -18,6 +18,7 @@ npm run test:relay
 npm run test:embers
 npm run test:vault-floor
 npm run test:banner
+npm run test:rolling-cargo
 npm run test:gate-braces
 npm run test:varric
 npm run test:campaign

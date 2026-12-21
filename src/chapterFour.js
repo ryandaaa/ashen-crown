@@ -37,7 +37,7 @@ export const SHIP_BEATS = [
     squad: ['rod', 'guard', 'tar', 'guard'],
   }),
   stage(1819, 49, 'Upper battery', 'reach', 'Cross the deck beneath the furled sail'),
-  stage(2070, 153, 'Upper battery', 'use', 'Secure the rolling cargo'),
+  stage(2070, 153, 'Upper battery', 'rolling-cargo', 'Secure the rolling cargo'),
   stage(2357, 102, 'Upper battery', 'clash', 'Reach the chart room', {
     squad: ['rod', 'guard', 'tar'],
     boss: 'Royal Boatswain',
