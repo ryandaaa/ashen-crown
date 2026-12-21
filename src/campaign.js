@@ -1,3 +1,5 @@
+import { SIGNAL_STOPS, signalPoint, signalCheckpoint, readSignal, makeSignalLever, signalGrip, stepSignalLever } from './signalOptic.js'
+import { DRAFT_OPEN, DRAFT_STOPS, draftPoint, draftBlocked, readDraft, draftDisplacement } from './draftPass.js'
 import { RIVER_POINTS, ICE_BREAK, readRiver, riverPoint, riverCheckpoint, riverBlocked, iceStress } from './frozenRiver.js'
 import { CISTERN_STOPS, cisternPoint, cisternBlocked, readCistern, ropeCut } from './cistern.js'
 import {
@@ -80,6 +82,8 @@ export function readCampaignSave(raw) {
   const portcullis = data.beats[beat]?.kind === 'portcullis' && raw.portcullis === true
   const market = data.beats[beat]?.kind === 'market-crossing' ? readMarketCrossing(raw.market) : 0
   const ossuary = data.beats[beat]?.kind === 'ossuary' ? readOssuary(raw.ossuary) : 0
+  const optic=data.beats[beat]?.kind==='signal-optic'?readSignal(raw.optic,raw.circuit):0
+  const draft = data.beats[beat]?.kind==='draft-pass' ? readDraft(raw.draft) : 0
   const river = data.beats[beat]?.kind === 'frozen-river' ? readRiver(raw.river) : 0
   const riverBroken = raw.chapter === 9 && !memory && beat >= 10 && raw.riverBroken === true
   const riverBowDown = data.beats[beat]?.kind === 'frozen-river' && raw.riverBowDown === true
@@ -98,6 +102,8 @@ export function readCampaignSave(raw) {
     ...(cargo ? { cargo } : {}),
     ...(north ? { north } : {}),
     ...(cistern ? { cistern } : {}),
+    ...(draft ? { draft } : {}),
+    ...(optic ? { optic } : {}),
     ...(river ? { river: riverBroken&&river===2?1:river } : {}),
     ...(riverBroken ? { riverBroken } : {}),
     ...(riverBowDown ? { riverBowDown } : {}),
@@ -179,6 +185,10 @@ export class CampaignGame extends Game {
     this.north = s.north || 0
     this.cistern = s.cistern || 0
     this.river = s.river || 0
+    this.draft=s.draft||0
+    this.optic=s.optic||0
+    this.signalLever=makeSignalLever()
+    this.draftNotice=0
     this.riverBroken=!!s.riverBroken
     this.riverBowDown=!!s.riverBowDown
     this.riverScout=false
@@ -201,6 +211,11 @@ export class CampaignGame extends Game {
     if (s.chapter === 10 && !s.memory) {
       const old=this.blocked
       this.blocked=(x,y)=>old(x,y)||cisternBlocked(x,y-pathY(data.path,x),this.index<8?0:this.index===8?this.cistern:CISTERN_STOPS.length)
+    }
+    if (s.chapter === 5 && !s.memory) {
+      const old=this.blocked
+      this.blocked=(x,y)=>old(x,y)||draftBlocked(x,y-pathY(data.path,x),this.index<7?0:this.index===7?this.draft:DRAFT_STOPS.length)
+      this.crossbowCover=(e,x,y)=>clipWestShot(e,x,y,(px,py)=>this.blocked(px,py))
     }
     if (s.chapter === 9 && !s.memory) {
       const old = this.blocked
@@ -326,6 +341,12 @@ export class CampaignGame extends Game {
     return this.beat?.kind === 'west-passage'
       ? westLaneTarget(this.westLane,this.player,x=>pathY(this.data.path,x)) : null
   }
+  get opticStop(){
+    return this.beat?.kind==='signal-optic'?signalPoint(this.optic,this.signalLever,x=>pathY(this.data.path,x)):null
+  }
+  get draftStop() {
+    return this.beat?.kind==='draft-pass'?draftPoint(this.draft,x=>pathY(this.data.path,x)):null
+  }
   get riverStop() {
     return this.beat?.kind==='frozen-river'?riverPoint(this.river,this.player,this.riverBroken,x=>pathY(this.data.path,x)):null
   }
@@ -355,6 +376,8 @@ export class CampaignGame extends Game {
     return this.ossuaryStop ? ossuaryLamp(this.ossuary,this.player,x=>pathY(this.data.path,x)) : null
   }
   get target() {
+    if (this.opticStop) return this.opticStop
+    if (this.draftStop) return this.draftStop
     if (this.riverStop) return this.riverStop
     if (this.cisternStop) return this.cisternStop
     if (this.marketCrossing) return this.marketCrossing
@@ -396,6 +419,14 @@ export class CampaignGame extends Game {
     return this.beat?.boss ?? null
   }
   checkpoint() {
+    if(this.opticStop&&this.optic){
+      const {x,y}=signalCheckpoint(this.optic,x=>pathY(this.data.path,x))
+      return {x,y}
+    }
+    if(this.draftStop&&this.draft){
+      const {x,y}=draftPoint(this.draft-1,x=>pathY(this.data.path,x))
+      return {x,y}
+    }
     if(this.riverStop&&this.river)return riverCheckpoint(this.river,this.riverBroken,x=>pathY(this.data.path,x))
     if(this.cisternStop&&this.cistern){
       const {x,y}=cisternPoint(this.cistern-1,x=>pathY(this.data.path,x))
@@ -449,6 +480,8 @@ export class CampaignGame extends Game {
       ...(this.cargo ? { cargo: this.cargo } : {}),
       ...(this.north ? { north: this.north } : {}),
       ...(this.cistern ? { cistern: this.cistern } : {}),
+      ...(this.draft ? { draft: this.draft } : {}),
+      ...(this.optic ? { optic:this.optic } : {}),
       ...(this.river ? { river: this.river } : {}),
       ...(this.riverBroken ? { riverBroken:true } : {}),
       ...(this.riverBowDown ? { riverBowDown:true } : {}),
@@ -465,6 +498,8 @@ export class CampaignGame extends Game {
   }
   prompt() {
     if (!this.beat || this.locked) return null
+    if(this.opticStop)return this.optic<5&&!this.signalLever.engaged&&distance(this.player,this.target)<24?{name:this.target.name}:null
+    if(this.draftStop)return this.draftStop.action==='latch'&&distance(this.player,this.target)<24?{name:this.target.name}:null
     if(this.riverStop)return null
     if(this.cisternStop)return this.cisternStop.action==='turn'&&distance(this.player,this.target)<24?{name:this.target.name}:null
     if (this.marketCrossing) {
@@ -510,6 +545,8 @@ export class CampaignGame extends Game {
             : 'Chapter complete',
         null,
       ]
+    if (this.opticStop) return [p.name,p]
+    if (this.draftStop) return [p.name,p]
     if (this.riverStop) return [this.river===1&&this.riverBroken?'The ice broke. Follow the stone causeway':p.name,p]
     if (this.cisternStop) return [p.name,p]
     if (this.marketCrossing) return [p.name,p]
@@ -550,6 +587,7 @@ export class CampaignGame extends Game {
     this.ossuaryScout = false
     this.riverScout=false
     this.riverStress=0
+    this.signalLever=makeSignalLever()
     this.warning = null
     this.mirrorDuel = null
     this.mirrorSweep = null
@@ -590,6 +628,10 @@ export class CampaignGame extends Game {
     this.north = 0
     this.cistern = 0
     this.river=0
+    this.draft=0
+    this.optic=0
+    this.signalLever=makeSignalLever()
+    this.draftNotice=0
     this.riverScout=false
     this.riverBowDown=false
     this.riverStress=0
@@ -633,6 +675,16 @@ export class CampaignGame extends Game {
     this.locked = true
     return this.beat.lines
   }
+  nextOptic(events){
+    if(++this.optic>=SIGNAL_STOPS.length)this.advance(events)
+    else events.push({type:'checkpoint'})
+  }
+  nextDraft(events) {
+    this.squadStarted=false
+    this.warning=null
+    if(++this.draft>=DRAFT_STOPS.length)this.advance(events)
+    else events.push({type:'checkpoint'})
+  }
   nextRiver(events,phase=this.river+1) {
     this.river=phase
     this.squadStarted=false
@@ -660,6 +712,22 @@ export class CampaignGame extends Game {
     const events = []
     if (!this.prompt() || this.beat.kind === 'talk') return events
     const b = this.beat
+    if(this.opticStop){
+      if(this.optic===3){
+        signalGrip(this.signalLever,this.player)
+        events.push({type:'notice',text:'Keep Guard held and walk the lever down its guide.'})
+      }else{
+        const notices=['The fifth notch has chalk in it.','The seaward beam is blanked.','The mirror hangs on the last loop.',null,'The reflection runs uphill instead of out to sea.']
+        events.push({type:'notice',text:notices[this.optic]})
+        this.nextOptic(events)
+      }
+      return events
+    }
+    if(this.draftStop){
+      this.nextDraft(events)
+      events.push({type:'notice',text:this.draft===DRAFT_OPEN?'The pinned hood breaks the wind. The east descent is open.':'The lower hinge is free. Seat the upper pin.'})
+      return events
+    }
     if(this.cisternStop){
       this.nextCistern(events)
       events.push({type:'notice',text:'Water spills down the north channel. The hearth goes dark.'})
@@ -844,9 +912,23 @@ export class CampaignGame extends Game {
     if (this.westChain?.engaged && !this.portcullis) controls = {
       ...controls, shift:false, space:false,
     }
-    const before = (this.vaultSpan||this.marketCrossing||this.riverStop) && { x: this.player.x, y: this.player.y }
+    if(this.opticStop&&this.signalLever.engaged)controls={...controls,space:false,shift:false}
+    const before = (this.vaultSpan||this.marketCrossing||this.riverStop||this.opticStop) && { x: this.player.x, y: this.player.y }
     const events = super.step(h, controls)
     if (events.some((e) => e.type === 'respawn')) return events
+    if(this.draftStop){
+      const push=(actor,scale=1)=>{
+        const dy=draftDisplacement(actor.x,actor.y-pathY(this.data.path,actor.x),this.draft,this.elapsed,h,!!actor.guard,!!actor.dash)*scale
+        if(dy>0)this.moveBody(actor,0,dy,actor===this.player?5:6)
+        return dy
+      }
+      const drift=push(this.player)
+      for(const enemy of this.enemies)if(!enemy.wardBow)push(enemy,.45)
+      if(drift>1.7&&this.elapsed>=this.draftNotice){
+        this.draftNotice=this.elapsed+3
+        events.push({type:'notice',text:'The ridge wind pushes south. Guard or use the lee wall.'})
+      }
+    }
     if (this.sled?.hitched) {
       tickGrainSled(this, this.sled, h, pathY(this.data.path, this.sled.x))
       if (this.cargo < GRAIN_STOPS.length - 1 && withinGrainStop(this.sled, point)) {
@@ -923,7 +1005,35 @@ export class CampaignGame extends Game {
         })
       }
     }
-    if(this.riverStop){
+    if(this.opticStop){
+      if(this.optic===3&&this.signalLever.engaged){
+        const result=stepSignalLever(this.signalLever,this.player,before,x=>pathY(this.data.path,x),!!controls.guard)
+        if(result==='released')events.push({type:'notice',text:'The lever slipped. Retake it and keep Guard held.'})
+        if(result==='locked'){
+          this.signalLever.engaged=false
+          this.signalLever.progress=1
+          this.nextOptic(events)
+          events.push({type:'notice',text:'The uphill notch holds the mirror.'})
+        }
+      }else if(this.optic===5&&d<17)this.nextOptic(events)
+    } else if(this.draftStop){
+      if(point.action==='fight'){
+        if(!this.squadStarted&&d<102){
+          this.squadStarted=true
+          for(const [kind,x,offset] of point.squad){
+            const y=pathY(this.data.path,x)+offset
+            if(kind==='crossbow'){
+              const bow=createCrossbowman(x,y)
+              bow.wardBow=true
+              this.enemies.push(bow)
+            }else if(SPECIAL[kind])this.enemies.push(SPECIAL[kind](x,y))
+            else this._spawnEnemy(x,y)
+          }
+          events.push({type:'campaignCombat'})
+        }
+        if(this.squadStarted&&!this.enemies.length)this.nextDraft(events)
+      }else if(point.action==='walk'&&d<17)this.nextDraft(events)
+    } else if(this.riverStop){
       const yAt=x=>pathY(this.data.path,x)
       // The same sentry shoots at the crossing and then joins the far-bank
       // encounter if still alive. A reflected arrow can clear him early.
@@ -1168,6 +1278,7 @@ export class CampaignGame extends Game {
         this.advance(events)
     }
     const threat =
+      b.kind !== 'draft-pass' &&
       !(b.kind === 'brace-gate' && this.braces === WEST_BRACED) &&
       !this.memory &&
       !this.data.unarmed &&

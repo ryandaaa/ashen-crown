@@ -24,6 +24,8 @@ npm run test:market-crossing
 npm run test:awnings
 npm run test:ossuary
 npm run test:relay
+npm run test:draft-pass
+npm run test:signal-optic
 npm run test:embers
 npm run test:vault-floor
 npm run test:banner

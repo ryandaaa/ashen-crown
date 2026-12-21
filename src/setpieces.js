@@ -22,16 +22,6 @@ export const SETPIECES = {
     pin(-4, 55, 'Set the mirror in the stone notch', 'The old notch still faces the upper tower.'),
     pin(70, -30, 'Flash the terrace once', 'A watcher on the east side closes the shutter.'),
   ],
-  '5:10': [
-    pin(-61, 48, 'Count the hinge marks below the vent', 'The fifth notch has chalk in it.'),
-    pin(-2, -54, 'Loosen the retaining cord', 'The mirror hangs on the last loop.'),
-    pin(
-      74,
-      40,
-      'Turn the mirror away from the royal ships',
-      'The reflection runs uphill instead of out to sea.',
-    ),
-  ],
   '6:1': [
     pin(-49, 47, 'Read the aisle mark by the pillar', 'Two scratches at knee height.'),
     pin(

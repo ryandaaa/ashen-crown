@@ -40,23 +40,20 @@ export const BEACON_CAMPAIGN = define(
         'Upper shutter closed three times. Lower shutter answered twice. Someone changed the signal.',
       ),
     ),
-    at(927, -80, 'East descent', 'hold', 'Keep the draft gate open', {
-      seconds: 8,
-      squad: ['hook', 'tar', 'guard'],
-    }),
-    at(1207, 74, 'East descent', 'collect', 'Recover the runner’s signal slate', { item: 'slate' }),
-    at(1466, 139, 'The wrong beacon', 'deliver', 'Match the marks on the shutter', {
+    at(1827, -80, 'East descent', 'draft-pass', 'Cross the draft gate terraces'),
+    at(2107, 74, 'East descent', 'collect', 'Recover the runner’s signal slate', { item: 'slate' }),
+    at(2366, 139, 'The wrong beacon', 'deliver', 'Match the marks on the shutter', {
       item: 'slate',
       text: 'The same hand marked all five strokes. One was painted over.',
     }),
-    at(1690, 29, 'The wrong beacon', 'use', 'Turn the mirror away from the royal ships'),
-    at(1954, -97, 'The wrong beacon', 'clash', 'Reach the shuttered beacon', {
+    at(3190, 29, 'The wrong beacon', 'signal-optic', 'Turn the mirror away from the royal ships'),
+    at(3454, -97, 'The wrong beacon', 'clash', 'Reach the shuttered beacon', {
       squad: ['tar', 'rod', 'guard'],
       boss: 'Crown Signalman',
     }),
-    at(2201, -21, 'The high walk', 'reach', 'Walk the high wall toward Sabin'),
+    at(3701, -21, 'The high walk', 'reach', 'Walk the high wall toward Sabin'),
     at(
-      2440,
+      3940,
       78,
       'The high walk',
       'talk',
@@ -67,7 +64,7 @@ export const BEACON_CAMPAIGN = define(
         'A rider swore he’d seen you at the king’s shoulder. I saw the man’s coat. Not his face.',
       ),
     ),
-    at(2670, 4, 'The high walk', 'reach', 'Take the cathedral road'),
+    at(4170, 4, 'The high walk', 'reach', 'Take the cathedral road'),
   ],
   [0, 1, 2, 3, 4, 13, 14, 15],
 )

@@ -1,3 +1,5 @@
+import { SIGNAL_STOPS, SIGNAL_HANDLE, signalBeam } from './signalOptic.js'
+import { DRAFT_START, DRAFT_END, DRAFT_GATE, DRAFT_OPEN, DRAFT_STOPS, draftWalls, draftSheltered, draftStrength } from './draftPass.js'
 import { RIVER_LEFT, RIVER_RIGHT, ICE_OFFSET, ICE_HALF, STONE_HALF, ICE_BREAK, stoneOffset } from './frozenRiver.js'
 import { CISTERN_GATES, CISTERN_STOPS } from './cistern.js'
 import { WATER_CART, FISH_STALL, DYE_CLOTH, MARKET_LAMPS, marketLight, clipMarketRay } from './marketCrossing.js'
@@ -446,6 +448,180 @@ function paintGateBraces(c, imgs, mask) {
   }
   c.fillStyle = '#baaa91'
   c.fillRect(x - 18, y - 4 - rise, 37, 3)
+}
+
+function paintSignalOptic(c,game,bounds,imgs) {
+  if(bounds.right<2420||bounds.left>3070)return
+  const phase=game.index<10?0:game.index===10?game.optic:SIGNAL_STOPS.length
+  const yAt=x=>pathY(game.data.path,x)
+  const beam=signalBeam(phase,game.signalLever,yAt)
+  const {source,shutter,mirror,sea,hill,progress,closed}=beam
+  // Two old stone apertures face the sea and the upper hill. The reflection
+  // actually ends at one of them, or at the blanking shutter.
+  for(const [i,p] of [sea,hill].entries()){
+    const {x,y}=p
+    dot(c,x,y+4,26,9,'#313c37')
+    for(const side of [-1,1]){
+      const px=x+side*18
+      c.fillStyle='#717668';c.fillRect(px-6,y-48,12,50)
+      c.fillStyle='#b1aa91';c.fillRect(px-7,y-50,14,5)
+    }
+    poly(c,[[x-25,y-52],[x+25,y-52],[x+19,y-61],[x-19,y-61]],'#898877')
+    c.fillStyle='#333a35';c.fillRect(x-11,y-46,22,30)
+    if(i===0&&phase<2 || i===1&&phase>=5){
+      c.fillStyle='#e3b16a';c.fillRect(x-8,y-41,16,21)
+      c.fillStyle='#ffe2a2';c.fillRect(x-3,y-36,7,10)
+    }
+  }
+  // Low raised brazier, an actual split shutter and the brass-faced mirror.
+  const flame=source
+  prop(c,imgs,'brazier',flame.x,flame.y,.7)
+  dot(c,flame.x,flame.y-29,7,5,'#ffe0a1')
+  for(const [a,b] of beam.segments){
+    const dx=b.x-a.x,dy=b.y-a.y,len=Math.max(1,Math.hypot(dx,dy)),nx=-dy/len,ny=dx/len
+    poly(c,[[a.x+nx*3,a.y-29+ny*3],[b.x+nx*12,b.y-29+ny*12],
+      [b.x-nx*12,b.y-29-ny*12],[a.x-nx*3,a.y-29-ny*3]],'#ffd38b37')
+    c.beginPath();c.moveTo(a.x,a.y-29);c.lineTo(b.x,b.y-29)
+    c.lineWidth=2;c.strokeStyle='#f5c66b9e';c.stroke()
+  }
+  const sx=shutter.x,sy=shutter.y
+  dot(c,sx,sy+2,19,6,'#313831')
+  c.fillStyle='#756149';c.fillRect(sx-17,sy-46,5,46);c.fillRect(sx+12,sy-46,5,46)
+  c.fillStyle='#aa926a';c.fillRect(sx-22,sy-48,44,5)
+  if(closed){
+    c.fillStyle='#6d513d';c.fillRect(sx-13,sy-43,26,32)
+    for(let j=0;j<4;j++){
+      c.fillStyle=j%2?'#997553':'#866646';c.fillRect(sx-12,sy-41+j*7,24,5)
+    }
+    dot(c,sx-3,sy-29,4,3,'#ffc67c')
+  }else{
+    poly(c,[[sx-14,sy-43],[sx-22,sy-36],[sx-22,sy-8],[sx-14,sy-12]],'#6d513d')
+    poly(c,[[sx+14,sy-43],[sx+22,sy-36],[sx+22,sy-8],[sx+14,sy-12]],'#6d513d')
+  }
+  const mx=mirror.x,my=mirror.y
+  dot(c,mx,my+3,24,8,'#333a34')
+  c.fillStyle='#6c6553';c.fillRect(mx-5,my-46,10,46)
+  c.save();c.translate(mx,my-29);c.rotate(.78-progress*1.56)
+  c.fillStyle='#574c3e';c.fillRect(-6,-28,12,56)
+  c.fillStyle='#c7aa75';c.fillRect(-4,-25,8,50)
+  c.fillStyle='#dfe5d7';c.fillRect(-2,-22,4,44)
+  c.restore()
+  const hx=SIGNAL_HANDLE.x,hy=yAt(hx),start=hy+SIGNAL_HANDLE.from,end=hy+SIGNAL_HANDLE.to
+  poly(c,[[hx-10,start-8],[hx+10,start-8],[hx+10,end+8],[hx-10,end+8]],'#353d35')
+  for(let yy=start;yy<end;yy+=9){
+    c.fillStyle='#8d8067';c.fillRect(hx-6,yy,12,3)
+  }
+  const gripY=start+(end-start)*progress
+  c.fillStyle='#a99470';c.fillRect(hx-14,gripY-4,28,8)
+  c.fillStyle='#d4bc8d';c.fillRect(hx-13,gripY-5,26,3)
+  // The connecting rod is visibly coupled to the sliding handle and pivot.
+  c.beginPath();c.moveTo(hx+12,gripY);c.lineTo(mx,my-5)
+  c.strokeStyle='#94826a';c.lineWidth=3;c.stroke()
+  const chalk=SIGNAL_STOPS[0],cx=chalk.x,cy=yAt(cx)+chalk.offset
+  poly(c,[[cx-22,cy+5],[cx+24,cy+5],[cx+20,cy-30],[cx-21,cy-33]],'#77796c')
+  for(let i=0;i<5;i++){
+    c.fillStyle=i===4?'#d9cdb7':'#b2ab91'
+    c.fillRect(cx-14+i*7,cy-22+(i%2)*2,3,16)
+  }
+  if(phase<3){
+    c.beginPath();c.moveTo(mx-6,my-16);c.lineTo(hx+7,end-4)
+    c.strokeStyle='#b5a180';c.lineWidth=2;c.stroke()
+  }
+}
+
+function paintDraftPass(c,game,bounds,imgs,time) {
+  if(bounds.right<DRAFT_START-120||bounds.left>DRAFT_END+150)return
+  const phase=game.index<7?0:game.index===7?game.draft:DRAFT_STOPS.length
+  const yAt=x=>pathY(game.data.path,x)
+  const q=(x,o,h=0)=>[x,yAt(x)+o-h]
+  const walls=draftWalls(phase)
+  // The wall's visible lee is the same area used by the force simulation.
+  for(const w of walls){
+    const edge=w.offset+w.half
+    poly(c,[q(w.left,edge),q(w.right,edge),q(w.right,edge+105),q(w.left,edge+105)],'#282f392b')
+  }
+  if(game.index===7){
+    const strength=draftStrength(game.elapsed)
+    // Dust and flecks travel south. Sample the same shadow rule, clipping
+    // each streak to the exposed portion so no wind appears behind a wall.
+    const first=Math.max(DRAFT_START,Math.floor((bounds.left-40)/43)*43)
+    for(let x=first;x<=Math.min(bounds.right+40,DRAFT_END);x+=43){
+      for(let i=0;i<2;i++){
+        const px=x+seed(x,i,14)*32
+        const off=-game.width+((seed(x,i,6)*244+time*strength*.52)%244+244)%244
+        const length=7+strength*.105+seed(x,i,2)*10
+        // A clipped tapered streak rather than a dotted overlay.
+        let start=null
+        for(let k=0;k<=length+3;k+=3){
+          const o=off+k,visible=k<length&&o<=game.width&&!draftSheltered(px,o,phase)
+          if(visible&&start===null)start=o
+          if(!visible&&start!==null){
+            if(o-start>=5)
+              poly(c,[q(px,start),q(px+2,start+(o-start)*.28),q(px+1,o-1),q(px-1,start+(o-start)*.6)],'#d7d4be70')
+            start=null
+          }
+        }
+      }
+    }
+  }
+  for(const w of walls){
+    if(w.right<bounds.left-70||w.left>bounds.right+70)continue
+    const wooden=w.left===DRAFT_GATE,lo=w.offset-w.half,hi=w.offset+w.half
+    for(let x=w.left;x<w.right;x+=wooden?13:21){
+      const end=Math.min(w.right,x+(wooden?13:21)),h=wooden?28:13+Math.floor(seed(x,w.offset,4)*10)
+      poly(c,[q(x,lo),q(end,lo),q(end,hi),q(x,hi)],'#343a38')
+      poly(c,[q(x,lo,h),q(end,lo,h),q(end,hi,h),q(x,hi,h)],wooden?'#8d7554':'#8c8f7c')
+      poly(c,[q(x,hi,h),q(end,hi,h),q(end,hi),q(x,hi)],wooden?'#66513e':'#5f665e')
+      poly(c,[q(x+2,lo+2,h),q(end-3,lo+2,h),q(end-3,lo+5,h),q(x+2,lo+5,h)],wooden?'#c0a17b':'#b6b5a0')
+      if(!wooden){
+        const seam=x+7+Math.floor(seed(x,w.offset,9)*6)
+        poly(c,[q(seam,lo+4,h),q(seam+2,lo+4,h),q(seam+1,hi-2,h),q(seam-1,hi-2,h)],'#62685d')
+      }
+    }
+  }
+  const gx=DRAFT_GATE,gy=yAt(gx)
+  if(gx>bounds.left-90&&gx<bounds.right+110){
+    if(phase<DRAFT_OPEN){
+      // Closed leaf, timber planks and two iron pins. The lower pin visually
+      // disappears after release while the upper pin still holds it.
+      for(let o=-game.width-4;o<game.width+4;o+=14){
+        const end=Math.min(game.width+4,o+14),h=30
+        poly(c,[q(gx-11,o),q(gx+11,o),q(gx+11,end),q(gx-11,end)],'#3a3836')
+        poly(c,[q(gx-10,o,h),q(gx+10,o,h),q(gx+10,end,h),q(gx-10,end,h)],'#9b8060')
+        poly(c,[q(gx-10,o,h),q(gx-10,end,h),q(gx-10,end),q(gx-10,o)],'#6e5642')
+        poly(c,[q(gx-7,o+2,h),q(gx+7,o+2,h),q(gx+7,o+4,h),q(gx-7,o+4,h)],'#c8ab86')
+      }
+      for(let o=-game.width+14;o<game.width-20;o+=43){
+        poly(c,[q(gx-8,o,26),q(gx+8,o+34,26),q(gx+8,o+38,26),q(gx-8,o+4,26)],'#5f4a37')
+        poly(c,[q(gx-8,o,27),q(gx+8,o+34,27),q(gx+8,o+36,27),q(gx-8,o+2,27)],'#b39a77')
+      }
+      for(const o of [-48,64]){
+        const yy=gy+o
+        c.fillStyle='#4d4744';c.fillRect(gx-19,yy-24,38,7)
+        if(o<0||phase<8){
+          c.fillStyle='#c8ad7f';c.fillRect(gx-14,yy-24,24,3)
+        }
+      }
+    }
+    // Two actual catch posts at the positions reached by the player.
+    for(const [phaseAt,x,o] of [[8,1263,64],[9,1278,-48]]){
+      const y=yAt(x)+o
+      dot(c,x,y+4,12,5,'#323534')
+      c.fillStyle='#776651';c.fillRect(x-5,y-32,10,32)
+      c.fillStyle='#b69c78';c.fillRect(x-10,y-33,20,4)
+      poly(c,[[x-3,y-26],[x+3,y-26],[x+(phase>=phaseAt?12:-11),y-15],[x+(phase>=phaseAt?10:-14),y-12]],'#c9b28d')
+    }
+  }
+  // Frayed wind flags are anchored to the stone. Their tails point into
+  // the exposed lane, and reduced-motion retains a still directional cue.
+  for(const [x,o] of [[809,-75],[1053,-62],[1458,-72]]){
+    if(x<bounds.left-80||x>bounds.right+80)continue
+    const y=yAt(x)+o,flutter=time?Math.sin(time*6+x*.04)*4:0
+    c.fillStyle='#6e6554';c.fillRect(x-2,y-45,4,45)
+    poly(c,[[x+2,y-44],[x+16,y-38+flutter],[x+10,y-18],[x+2,y-27]],'#986b51')
+    poly(c,[[x+3,y-42],[x+10,y-39+flutter],[x+8,y-28],[x+3,y-31]],'#c7a37b')
+    dot(c,x,y,10,4,'#333b36')
+  }
 }
 
 function paintEmberPass(c, game, imgs, time) {
@@ -1230,6 +1406,10 @@ export function drawCampaignTerrain(c, game, bounds, imgs, time) {
   }
   if (game.chapter === 12 && !game.memory && right > -730 && left < -450 && game.index > 0)
     paintGateBraces(c, imgs, game.beat?.kind === 'brace-gate' ? game.braces : WEST_BRACED)
+  if (game.chapter === 5 && !game.memory) {
+    paintDraftPass(c,game,bounds,imgs,time)
+    paintSignalOptic(c,game,bounds,imgs)
+  }
   if (game.chapter === 5 && !game.memory && game.index >= 3 && left < 30 && right > -280)
     paintEmberPass(c, game, imgs, time)
   if (target) {

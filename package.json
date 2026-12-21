@@ -8,6 +8,8 @@
     "build": "vite build && node scripts/standalone.mjs",
     "test:browser": "node scripts/check-browser.mjs",
     "test:gate-braces": "node scripts/check-gate-braces.mjs",
+    "test:signal-optic": "node scripts/check-signal-optic.mjs",
+    "test:draft-pass": "node scripts/check-draft-pass.mjs",
     "test:embers": "node scripts/check-embers.mjs",
     "test:vault-floor": "node scripts/check-vault-floor.mjs",
     "test:banner": "node scripts/check-banner.mjs",
