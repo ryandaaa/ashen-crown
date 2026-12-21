@@ -1,3 +1,4 @@
+import { CISTERN_GATES, CISTERN_STOPS } from './cistern.js'
 import { WATER_CART, FISH_STALL, DYE_CLOTH, MARKET_LAMPS, marketLight, clipMarketRay } from './marketCrossing.js'
 import { OSSUARY_SCREENS, OSSUARY_GRILLES, OSSUARY_STOPS, ossuaryPoint } from './ossuary.js'
 import { WEST_KEEP, WEST_PORTCULLIS, chainHandle, chainRatchet, makeWestChain, westEntry } from './westPass.js'
@@ -772,6 +773,99 @@ function paintOssuary(c,game,bounds,imgs) {
   }
 }
 
+function paintCistern(c,game,bounds,imgs,time) {
+  const phase=game.index<8?0:game.index===8?game.cistern:CISTERN_STOPS.length
+  const yAt=x=>pathY(game.data.path,x)
+  const q=(x,o,h=0)=>[x,yAt(x)+o-h]
+  for(const [i,g] of CISTERN_GATES.entries()){
+    if(g.x<bounds.left-160||g.valve>bounds.right+60)continue
+    const wet=phase>=g.opens
+    const l=g.x-g.half,r=g.x+g.half,a=g.gap-g.opening,b=g.gap+g.opening
+    // Burnt brick sides, no false passage outside the legal gap.
+    for(const [lo,hi] of [[-game.width-8,a],[b,game.width+8]]){
+      for(let o=lo;o<hi;o+=16){
+        const end=Math.min(hi,o+16),h=12+Math.floor(seed(g.x,o,7)*7)
+        poly(c,[q(l,o),q(r,o),q(r,end),q(l,end)],'#30292b')
+        poly(c,[q(l,o,h),q(l,end,h),q(l,end),q(l,o)],'#5b4949')
+        poly(c,[q(l,o,h),q(r,o,h),q(r,end,h),q(l,end,h)],'#81706b')
+        poly(c,[q(r,o,h),q(r,end,h),q(r,end),q(r,o)],'#42373d')
+        poly(c,[q(l+2,o+2,h),q(r-2,o+2,h),q(r-2,o+4,h),q(l+2,o+4,h)],'#ab9180')
+        const seam=l+7+Math.floor(seed(g.x,o,9)*12)
+        poly(c,[q(seam,o+2,h),q(seam+2,o+2,h),q(seam+1,end-2,h),q(seam-1,end-2,h)],'#58484a')
+        poly(c,[q(l+4,o+8,h),q(l+9,o+7,h),q(l+9,o+10,h),q(l+4,o+10,h)],'#6c5c59')
+      }
+    }
+    // The recessed dye-water basin feeds the shallow stone channel.
+    // Its low rim is a floor feature; only the two hearth walls obstruct movement.
+    const v=g.valve,off=g.offset,vl=yAt(v)+off
+    const basin=[[v-69,off-21],[v-21,off-25],[v-6,off-11],[v-12,off+20],[v-61,off+24],[v-76,off+9]]
+    poly(c,basin.map(([x,o])=>q(x,o-2)),'#38323a')
+    poly(c,basin.map(([x,o])=>q(x,o,5)),'#8c7c70')
+    const inside=[[v-64,off-13],[v-25,off-17],[v-14,off-8],[v-20,off+14],[v-59,off+17],[v-67,off+6]]
+    poly(c,inside.map(([x,o])=>q(x,o,2)),'#394e57')
+    for(let j=0;j<6;j++){
+      const bx=v-62+j*7,bo=off+(j%3-1)*7
+      poly(c,[q(bx,bo),q(bx+10,bo-2),q(bx+14,bo),q(bx+3,bo+2)],'#73949a')
+    }
+    for(let j=0;j<4;j++){
+      const bx=v-62+j*13
+      poly(c,[q(bx,off+19,5),q(bx+2,off+19,5),q(bx+3,off+15,5),q(bx+1,off+15,5)],'#4f4849')
+    }
+    poly(c,[q(v-10,off-9),q(l,g.gap-13),q(r+25,g.gap-13),q(r+25,g.gap+13),
+      q(l,g.gap+13),q(v-10,off+9)],'#302d34')
+    poly(c,[q(v-4,off-5),q(l,g.gap-8),q(r+20,g.gap-8),q(r+20,g.gap+8),
+      q(l,g.gap+8),q(v-4,off+5)],wet?'#5d9297':'#564749')
+    if(wet){
+      for(let j=0;j<9;j++){
+        const t=((j/9+time*.6)%1+1)%1,x=v+(r+18-v)*t,o=off+(g.gap-off)*Math.min(1,t*1.1)
+        poly(c,[q(x-3,o),q(x+6,o-2),q(x+10,o),q(x,o+2)],'#bdd3cc')
+      }
+      poly(c,[q(l,a),q(r,a),q(r,b),q(l,b)],'#496e74')
+      for(let o=a+5;o<b;o+=10){
+        poly(c,[q(l,o),q(r,o-2),q(r,o+1),q(l,o+3)],'#88a7a5')
+      }
+    }else{
+      const yy=yAt(g.x)+g.gap
+      const glow=c.createRadialGradient(g.x,yy,3,g.x,yy,77)
+      glow.addColorStop(0,'#e78a385a')
+      glow.addColorStop(1,'#d9753000')
+      c.fillStyle=glow;c.fillRect(g.x-77,yy-77,154,154)
+      poly(c,[q(l,a),q(r,a),q(r,b),q(l,b)],'#5d392b')
+      for(let o=a+3;o<b;o+=8){
+        const h=18+Math.round(seed(o,g.x,4)*13+Math.sin(time*7+o)*5)
+        poly(c,[q(l-2,o),q(r+3,o+3),q(r-4,o-4,h),q(l+7,o+2,h*.7)],'#ce673c')
+        poly(c,[q(l+3,o),q(r-3,o+2),q(l+10,o-1,h*.61)],'#f6bd6b')
+      }
+    }
+    dot(c,v,vl,18,6,'#2b262c')
+    c.fillStyle='#685750';c.fillRect(v-6,vl-34,12,34)
+    c.fillStyle='#a68e6b';c.fillRect(v-15,vl-35,30,5)
+    if(i===0){
+      dot(c,v,vl-25,13,13,'#4b4145','#ba9570')
+      c.strokeStyle='#c3a982';c.lineWidth=3
+      c.beginPath();c.moveTo(v+(wet?-10:0),vl-25+(wet?0:-10));c.lineTo(v+(wet?10:0),vl-25+(wet?0:10));c.stroke()
+    }else{
+      // A loaded wooden flap held up by a visibly taut rope on the peg.
+      poly(c,[[v-13,vl-17],[v+13,vl-17],[v+13,vl-8],[v-13,vl-8]],wet?'#39454a':'#8a6349')
+      c.strokeStyle='#d0ac79';c.lineWidth=3
+      c.beginPath()
+      if(wet){
+        c.moveTo(v-11,vl-35);c.lineTo(v-13,vl-23);c.lineTo(v-16,vl-21)
+        c.moveTo(v+11,vl-8);c.lineTo(v+14,vl-3)
+      }else{
+        c.moveTo(v-11,vl-35);c.lineTo(v+11,vl-8)
+        c.lineTo(v-7,vl-5)
+      }
+      c.stroke()
+      if(!wet){
+        dot(c,v,vl-19,5,4,'#dfb47b')
+        c.fillStyle='#9e805f';c.fillRect(v-3,vl-22,6,3)
+      }
+    }
+    prop(c,imgs,'barrel',v-46,vl-42,.48)
+  }
+}
+
 function paintNorthPass(c, game, bounds, imgs) {
   const yAt = x => pathY(game.data.path,x)
   for (const cut of NORTH_CUTS) {
@@ -967,6 +1061,7 @@ export function drawCampaignTerrain(c, game, bounds, imgs, time) {
   if (game.chapter === 12 && !game.memory) paintWestPass(c,game,bounds,imgs)
   if (game.chapter === 11 && !game.memory) paintMarketCrossing(c,game,bounds,imgs)
   if (game.chapter === 6 && !game.memory) paintOssuary(c,game,bounds,imgs)
+  if (game.chapter === 10 && !game.memory) paintCistern(c,game,bounds,imgs,time)
   if (game.chapter === 9 && !game.memory) paintNorthPass(c,game,bounds,imgs)
   const target = game.sled && !game.sled.hitched ? game.sled : game.target
   if (game.sled) {

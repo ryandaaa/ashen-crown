@@ -25,12 +25,12 @@ export const MENDER_CAMPAIGN = make(
   'clear',
   'ash',
   [
-    n(-815, 142, 'The tailor’s houses', 'use', 'Open the tailor’s empty shop'),
-    n(-556, 93, 'The tailor’s houses', 'collect', 'Pocket the lining offcut', {
+    n(-1665, 142, 'The tailor’s houses', 'use', 'Open the tailor’s empty shop'),
+    n(-1406, 93, 'The tailor’s houses', 'collect', 'Pocket the lining offcut', {
       item: 'cloth',
     }),
     n(
-      -309,
+      -1159,
       -66,
       'The servant alley',
       'clash',
@@ -39,28 +39,27 @@ export const MENDER_CAMPAIGN = make(
         squad: ['guard', 'net', 'hook'],
       },
     ),
-    n(-65, -112, 'The servant alley', 'hold', 'Secure the winch passage', {
-      seconds: 7,
+    n(-915, -112, 'The servant alley', 'clash', 'Secure the winch passage', {
       squad: ['tar', 'guard', 'rod'],
     }),
     n(
-      182,
+      -668,
       -1,
       'The shutter row',
       'reach',
       'Follow the stitch marks on the shutters',
     ),
     n(
-      417,
+      -433,
       96,
       'The shutter row',
       'use',
       'Clear the ash from the tailor’s ledger',
     ),
-    n(684, 113, 'Cistern yard', 'collect', 'Take the brass grate key', {
+    n(-166, 113, 'Cistern yard', 'collect', 'Take the brass grate key', {
       item: 'grate-key',
     }),
-    n(904, -17, 'Cistern yard', 'deliver', 'Open the cistern’s return grate', {
+    n(54, -17, 'Cistern yard', 'deliver', 'Open the cistern’s return grate', {
       item: 'grate-key',
       text: 'Clean air comes up from the market stairs.',
     }),
@@ -68,11 +67,8 @@ export const MENDER_CAMPAIGN = make(
       1129,
       -111,
       'Cistern yard',
-      'clash',
-      'Clear the return toward the winch house',
-      {
-        squad: ['guard', 'hook', 'tar'],
-      },
+      'cistern',
+      'Flush the burning cistern passage',
     ),
     n(
       1399,

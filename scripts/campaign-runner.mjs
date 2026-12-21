@@ -45,7 +45,7 @@ export function runCampaign(seed = { chapter: 4, memory: 2, beat: 0 }) {
         go = { x: e.x + (e.tarshield ? 22 : 0), y: e.y }
       }
       // Follow the authored centre line around corners, then move away from its edge to interact.
-      if (!e && !['north-pass','west-passage','portcullis','ossuary','market-crossing'].includes(game.beat.kind) && Math.abs(p.x - go.x) > 95) {
+      if (!e && !['north-pass','west-passage','portcullis','ossuary','market-crossing','cistern'].includes(game.beat.kind) && Math.abs(p.x - go.x) > 95) {
         const x = p.x + Math.sign(go.x - p.x) * 56
         go = { x, y: pathY(game.data.path, x) }
       }
@@ -56,9 +56,9 @@ export function runCampaign(seed = { chapter: 4, memory: 2, beat: 0 }) {
         x: between(p.x, go.x),
         y: between(p.y, go.y),
         guard,
-        attack: !!e,
-        aimX: e?.x,
-        aimY: e?.y,
+        attack: !!e || game.cisternStop?.action==='cut',
+        aimX: e?.x ?? (game.cisternStop?.action==='cut'?t.x:undefined),
+        aimY: e?.y ?? (game.cisternStop?.action==='cut'?t.y:undefined),
         q: (!!e || game.beat.kind === 'conductor') && ticks % 9 === 0,
         e: !!e && ticks % 11 === 0,
         r: !!e && ticks % 13 === 0,

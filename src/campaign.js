@@ -1,3 +1,4 @@
+import { CISTERN_STOPS, cisternPoint, cisternBlocked, readCistern, ropeCut } from './cistern.js'
 import {
   westEntry, westLaneTarget, westGeometryBlocked, clipWestShot,
   readWestLane, chainRatchet, portcullisExit,
@@ -78,6 +79,7 @@ export function readCampaignSave(raw) {
   const portcullis = data.beats[beat]?.kind === 'portcullis' && raw.portcullis === true
   const market = data.beats[beat]?.kind === 'market-crossing' ? readMarketCrossing(raw.market) : 0
   const ossuary = data.beats[beat]?.kind === 'ossuary' ? readOssuary(raw.ossuary) : 0
+  const cistern = data.beats[beat]?.kind === 'cistern' ? readCistern(raw.cistern) : 0
   const north = data.beats[beat]?.kind === 'north-pass' ? readNorthPass(raw.north) : 0
   const cargo =
     data.beats[beat]?.kind === 'haul' && Number.isInteger(raw.cargo)
@@ -91,6 +93,7 @@ export function readCampaignSave(raw) {
     ...(circuit ? { circuit } : {}),
     ...(cargo ? { cargo } : {}),
     ...(north ? { north } : {}),
+    ...(cistern ? { cistern } : {}),
     ...(ossuary ? { ossuary } : {}),
     ...(market ? { market } : {}),
     ...(westLane ? { westLane } : {}),
@@ -167,6 +170,7 @@ export class CampaignGame extends Game {
     this.circuitIndex = s.circuit || 0
     this.cargo = s.cargo || 0
     this.north = s.north || 0
+    this.cistern = s.cistern || 0
     this.ossuary = s.ossuary || 0
     this.market = s.market || 0
     this.waterCart = marketCart(s.beat>7?1:this.market)
@@ -181,6 +185,10 @@ export class CampaignGame extends Game {
         this.index < 3 || (this.index === 3 && !this.portcullis))
       this.crossbowCover = (e, x, y) => clipWestShot(e,x,y,
         (px,py) => this.blocked(px,py))
+    }
+    if (s.chapter === 10 && !s.memory) {
+      const old=this.blocked
+      this.blocked=(x,y)=>old(x,y)||cisternBlocked(x,y-pathY(data.path,x),this.index<8?0:this.index===8?this.cistern:CISTERN_STOPS.length)
     }
     if (s.chapter === 9 && !s.memory) {
       const old = this.blocked
@@ -306,6 +314,9 @@ export class CampaignGame extends Game {
     return this.beat?.kind === 'west-passage'
       ? westLaneTarget(this.westLane,this.player,x=>pathY(this.data.path,x)) : null
   }
+  get cisternStop() {
+    return this.beat?.kind === 'cistern' ? cisternPoint(this.cistern,x=>pathY(this.data.path,x)) : null
+  }
   get northStop() {
     return this.beat?.kind === 'north-pass' ? northPoint(this.north, x => pathY(this.data.path,x)) : null
   }
@@ -329,6 +340,7 @@ export class CampaignGame extends Game {
     return this.ossuaryStop ? ossuaryLamp(this.ossuary,this.player,x=>pathY(this.data.path,x)) : null
   }
   get target() {
+    if (this.cisternStop) return this.cisternStop
     if (this.marketCrossing) return this.marketCrossing
     if (this.ossuaryStop) return this.ossuaryStop
     if (this.westPassTarget) return this.westPassTarget
@@ -368,6 +380,10 @@ export class CampaignGame extends Game {
     return this.beat?.boss ?? null
   }
   checkpoint() {
+    if(this.cisternStop&&this.cistern){
+      const {x,y}=cisternPoint(this.cistern-1,x=>pathY(this.data.path,x))
+      return {x,y}
+    }
     if(this.marketCrossing&&this.market){
       if(this.market===1)return {x:WATER_CART.end,y:pathY(this.data.path,WATER_CART.end)+WATER_CART.handle}
       const {x,y}=marketPoint(this.market-1,x=>pathY(this.data.path,x))
@@ -415,6 +431,7 @@ export class CampaignGame extends Game {
       ...(this.circuitIndex ? { circuit: this.circuitIndex } : {}),
       ...(this.cargo ? { cargo: this.cargo } : {}),
       ...(this.north ? { north: this.north } : {}),
+      ...(this.cistern ? { cistern: this.cistern } : {}),
       ...(this.ossuary ? { ossuary: this.ossuary } : {}),
       ...(this.market ? { market: this.market } : {}),
       ...(this.westLane ? { westLane: this.westLane } : {}),
@@ -428,6 +445,7 @@ export class CampaignGame extends Game {
   }
   prompt() {
     if (!this.beat || this.locked) return null
+    if(this.cisternStop)return this.cisternStop.action==='turn'&&distance(this.player,this.target)<24?{name:this.target.name}:null
     if (this.marketCrossing) {
       if ((this.market===0&&!this.waterCart.engaged||this.market===3)&&distance(this.player,this.target)<23)
         return {name:this.target.name}
@@ -471,6 +489,7 @@ export class CampaignGame extends Game {
             : 'Chapter complete',
         null,
       ]
+    if (this.cisternStop) return [p.name,p]
     if (this.marketCrossing) return [p.name,p]
     if (this.ossuaryStop) return [p.name,p]
     if (this.westPassTarget) return [p.name,p]
@@ -545,6 +564,7 @@ export class CampaignGame extends Game {
     this.circuitIndex = 0
     this.cargo = 0
     this.north = 0
+    this.cistern = 0
     this.ossuary = 0
     this.market = 0
     this.waterCart=marketCart(this.index>7?1:0)
@@ -585,6 +605,12 @@ export class CampaignGame extends Game {
     this.locked = true
     return this.beat.lines
   }
+  nextCistern(events) {
+    this.squadStarted=false
+    this.warning=null
+    if(++this.cistern>=CISTERN_STOPS.length)this.advance(events)
+    else events.push({type:'checkpoint'})
+  }
   nextMarket(events) {
     if(++this.market>=MARKET_STOPS.length)this.advance(events)
     else events.push({type:'checkpoint'})
@@ -599,6 +625,11 @@ export class CampaignGame extends Game {
     const events = []
     if (!this.prompt() || this.beat.kind === 'talk') return events
     const b = this.beat
+    if(this.cisternStop){
+      this.nextCistern(events)
+      events.push({type:'notice',text:'Water spills down the north channel. The hearth goes dark.'})
+      return events
+    }
     if (this.marketCrossing) {
       if(this.market===0){
         this.waterCart.engaged=true
@@ -857,7 +888,24 @@ export class CampaignGame extends Game {
         })
       }
     }
-    if (this.marketCrossing) {
+    if(this.cisternStop){
+      if(point.action==='fight'){
+        if(!this.squadStarted&&d<106){
+          this.squadStarted=true
+          for(const [kind,x,offset] of point.squad){
+            const y=pathY(this.data.path,x)+offset
+            if(SPECIAL[kind])this.enemies.push(SPECIAL[kind](x,y))
+            else this._spawnEnemy(x,y)
+          }
+          events.push({type:'campaignCombat'})
+        }
+        if(this.squadStarted&&!this.enemies.length)this.nextCistern(events)
+      }else if(point.action==='walk'&&d<15)this.nextCistern(events)
+      else if(point.action==='cut'&&events.some(e=>ropeCut(e,point))){
+        this.nextCistern(events)
+        events.push({type:'notice',text:'The cut rope releases the second sluice. The dye trench cools.'})
+      }
+    } else if (this.marketCrossing) {
       const yAt=x=>pathY(this.data.path,x)
       const result=this.market===0?pushWaterCart(this.waterCart,this.player,before,!!controls.guard,yAt):'idle'
       if(result==='released')events.push({type:'notice',text:'Retake the cart handle and keep Guard held.'})
