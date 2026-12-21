@@ -1,3 +1,4 @@
+import { SALT_ENTRY,CART_START,CART_STOP,SALT_EXIT,PUMP_ENTRY,BRIDGE_LEVER,DOCK_EXIT } from '../src/customsReach.js'
 import { WAREHOUSE_LATCHES, WAREHOUSE_STAIR_EXIT } from '../src/warehouseSluice.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -69,7 +70,7 @@ function cellWalkable(x, y, gateOpen, tasks, r = 6) {
 
 const navCache = new Map()
 function getNavGrid(gateOpen, tasks = {}) {
-  const key = `${gateOpen ? 1 : 0}:${tasks.tollBarrierOpen ? 1 : 0}:${tasks.gangplankDown ? 1 : 0}`
+  const key = `${gateOpen ? 1 : 0}:${tasks.tollBarrierOpen ? 1 : 0}:${tasks.gangplankDown ? 1 : 0}:${tasks.customsPhase??0}:${tasks.customsBridge?1:0}:${Math.round((tasks.customsCartX??0)/12)}`
   if (navCache.has(key)) return navCache.get(key)
   const grid = new Uint8Array(GRID_COLS * GRID_ROWS)
   for (let cy = 0; cy < GRID_ROWS; cy++) {
@@ -299,7 +300,7 @@ function createBotDriver(g) {
     if (d <= stopDist) return { x: 0, y: 0, arrived: true }
 
     const t = g.taskState
-    const gk = `${Math.round(goal.x / 18)},${Math.round(goal.y / 18)},${g.gateOpen ? 1 : 0},${t.tollBarrierOpen ? 1 : 0},${t.gangplankDown ? 1 : 0}`
+    const gk = `${Math.round(goal.x / 18)},${Math.round(goal.y / 18)},${g.gateOpen ? 1 : 0},${t.tollBarrierOpen ? 1 : 0},${t.gangplankDown ? 1 : 0},${t.customsPhase},${t.customsBridge},${Math.round((t.customsCartX??0)/12)}`
     if (!currentPath || pathGoalKey !== gk || pathAge > 0.75) {
       currentPath = findPath(g.player, goal, g.gateOpen, t)
       pathGoalKey = gk
@@ -756,6 +757,24 @@ function createBotDriver(g) {
     assert.ok(clearEnemies({ maxSeconds: 60, label: 'A-toll-clear' }))
     for (const w of TOLL_WINCHES) windWinch(w)
     assert.equal(g.tollBarrierOpen, true, 'Toll barrier should open after both winches')
+    assert.ok(moveTo(SALT_ENTRY,{stopDist:12,label:'A-salt-entry'}))
+    assert.ok(clearEnemies({maxSeconds:60,label:'A-salt-court'}))
+    assert.ok(moveTo({x:CART_START.x-40,y:CART_START.y},{stopDist:8,label:'A-cart-approach'}))
+    for(let i=0;i<300&&g.customsPhase===0;i++) stepFrame({x:1,guard:true},'A-cart-push')
+    assert.equal(g.customsPhase,1)
+    assert.ok(moveTo(SALT_EXIT,{stopDist:18,label:'A-far-court'}))
+    assert.ok(clearEnemies({maxSeconds:90,label:'A-far-court-fight'}))
+    assert.equal(g.customsPhase,2)
+    assert.ok(moveTo(PUMP_ENTRY,{stopDist:12,label:'A-pump-entry'}))
+    assert.ok(clearEnemies({maxSeconds:90,label:'A-drydock-fight'}))
+    assert.equal(g.customsPhase,3)
+    assert.ok(moveTo(BRIDGE_LEVER,{stopDist:20,label:'A-bridge-lever'}))
+    assert.equal(ironholdInteraction(g)?.action,'releaseDockBridge')
+    g.takeAction('releaseDockBridge')
+    assert.equal(g.customsBridge,true)
+    assert.ok(moveTo(DOCK_EXIT,{stopDist:20,label:'A-dock-crossing'}))
+    assert.ok(clearEnemies({maxSeconds:90,label:'A-landing-fight'}))
+    assert.equal(g.customsPhase,4)
     // Cross rest of causeway into harbour square
     assert.ok(moveTo({ x: -315, y: 0 }, { stopDist: 20, maxSeconds: 60, label: 'A-causeway-exit' }))
     assert.ok(clearEnemies({ maxSeconds: 30, label: 'A-cleanup' }))
@@ -923,7 +942,7 @@ function createBotDriver(g) {
 test('reachability: player can reach every landmark and objective at every tide level (0..3)', () => {
   for (let tide = 0; tide <= 3; tide++) {
     const gateOpen = tide === 3
-    const openTasks = { tollBarrierOpen: true, gangplankDown: true }
+    const openTasks = { tollBarrierOpen: true, gangplankDown: true, customsPhase:4, customsBridge:true }
     const start = { x: CHECKPOINTS.causeway[0], y: CHECKPOINTS.causeway[1] }
 
     const requiredTargets = [

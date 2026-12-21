@@ -325,7 +325,7 @@ function restore(incoming = undefined) {
         woodsStage: validStage ? data.woodsStage : 'complete',
         tasks: savedTasks,
       })
-      if (data.encounter) {
+      if (data.encounter || (game.stage==='causeway'&&game.tollBarrierOpen)) {
         game.restoreWarehouseCheckpoint({x:data.x,y:data.y})
       } else if (
         Number.isFinite(data.x + data.y) &&
@@ -537,7 +537,7 @@ function execute(action, data) {
         woodsStage: game.woodsStage ?? 'complete',
         tasks: ironholdMeta.tasks ?? {},
       })
-      if (stage === 'causeway') iron.player.x = -1988
+      if (stage === 'causeway'&&!iron.tollBarrierOpen) iron.player.x = -1988
       beginPassage(iron, 'road')
       break
     }
@@ -555,6 +555,11 @@ function execute(action, data) {
       beginPassage(east, 'road')
       break
     }
+    case 'releaseDockBridge':
+      game.takeAction(action,data)
+      audio.play('click')
+      save()
+      break
     case 'readWallName':
     case 'ferryIntro':
     case 'startChains':

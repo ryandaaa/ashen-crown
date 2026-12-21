@@ -1,5 +1,6 @@
 // Chapter 3 art: draws Ironhold from the sprites in art/ironhold.md, with
 // The Ironhold map painter. The chapter 3 scale-up structures use the sprites of art/ironhold.md.
+import { customsLand,drawCustomsBridge,collectCustoms } from './customsReach.js'
 import { pointInPolygon } from './tide.js'
 import { WAREHOUSE_LATCHES,drawStopKey,drawSluiceLink } from './warehouseSluice.js'
 import {
@@ -356,8 +357,8 @@ export function makeIronholdArt(imgs, shade) {
   const cellKey = ([a, b]) => a * 8192 + b
 
   // Doubled causeway on the 2:1 diamond lattice
-  const shelfCells = isoCells(-2162, -144, -330, 144)
-  const roadCells = isoCells(-2062, -96, -330, 96)
+  const shelfCells = isoCells(-2162, -440, -330, 435,(x,y)=>x<-1205?Math.abs(y)<=144:customsLand(x,y,false,16))
+  const roadCells = isoCells(-2062, -420, -330, 415,(x,y)=>x<-1205?Math.abs(y)<=96:customsLand(x,y,false,-7))
   const shelfSet = new Set(shelfCells.map(cellKey))
   const roadSet = new Set(roadCells.map(cellKey))
   const roadItems = roadCells.map(([a, b]) => {
@@ -368,8 +369,7 @@ export function makeIronholdArt(imgs, shade) {
     const mask = (sandy(1, -1) ? 1 : 0) | (sandy(1, 1) ? 2 : 0) | (sandy(-1, 1) ? 4 : 0) | (sandy(-1, -1) ? 8 : 0)
     return [a, b, mask]
   })
-  const shore = isoOutline(shelfCells)
-  const shoreBounds = boundsOf(shore, 18)
+  const shores=[shelfCells.filter(([a])=>32*a+32<-660),shelfCells.filter(([a])=>32*a+32>-660)].map(cells=>{const poly=isoOutline(cells);return {poly,bounds:boundsOf(poly,18)}})
 
   // Harbour square (unchanged coordinates)
   const squareWest = isoCells(-352, -219, -300, 219)
@@ -565,13 +565,16 @@ export function makeIronholdArt(imgs, shade) {
     for (const [a, b, mask] of roadItems) {
       if (!cellHits(a, b)) continue
       const ctx = ensure()
-      if (mask === 0) paintCell(ctx, a, b, 'cobble')
+      const x=32*a+32,y=16*b+16
+      if(x>-1205&&y<-145) paintCell(ctx,a,b,'slab')
+      else if(x>-865&&y>125) paintCell(ctx,a,b,'plank')
+      else if (mask === 0) paintCell(ctx, a, b, 'cobble')
       else {
         const i = mask - 1
         ctx.drawImage(sheet, (i % 8) * 64, (4 + (i >> 3)) * 32, 64, 32, a * 32, b * 16, 64, 32)
       }
     }
-    if (boxHits(shoreBounds)) {
+    for(const {poly:shore,bounds} of shores) if (boxHits(bounds)) {
       const ctx = ensure()
       ctx.save()
       polyPath(ctx, shore)
@@ -960,6 +963,10 @@ export function makeIronholdArt(imgs, shade) {
   // --------------------------------------------------------------- the frame
   function collect(game, time, view, p, dt, extra = []) {
     const list = []
+    if(view.left<-330&&view.right>-1225){
+      list.push({y:-1000,draw(c){drawCustomsBridge(c,game.customsBridge)}})
+      collectCustoms(game,list)
+    }
     const bay = imgs.ironhold_buildings
     for (const b of BUILDINGS) {
       const dx = b.x - BUILDING_CELL.ax

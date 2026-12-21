@@ -127,6 +127,10 @@ Aturan bersama:
 - Wet status tetap berlaku. Tarshield yang basah tetap kebal petir dari depan.
 - Guard Sergeant tetap seperti sebelumnya.
 
+### Revisi jalan masuk setelah pos tol (21 Desember 2026)
+
+Jalan batu lama diputus dua celah pasang. Setelah palang tol terbuka, Kael masuk ke pelataran garam di utara, dengan peti dan pos penjagaan di dua sisi pagar. Tahan Guard sambil mendorong troli garam ke pelat pemberat untuk mengangkat gerbang. Setelah penjaga di sisi timur pagar selesai, turuni jalan ke dry dock di selatan; tangani pasukan berkait dan perisai, lepaskan jembatan kayu, seberangi celah air dan hadapi patroli di pendaratan. Jembatan yang belum dilepas memang tidak dapat dilewati, bukan jalan yang tertutup oleh timer. Empat kelompok punya posisi dan komposisi sendiri. Checkpoint menyimpan posisi troli, bagian yang sudah dilalui, dan keadaan jembatan. Save yang telah mencapai dinding peringatan tetap melewati bagian baru ini. Tidak ada perubahan dialog atau urutan pertemuan Ilse.
+
 ### Revisi gudang D1 (21 Desember 2026, implementasi)
 
 Lingkaran 20 detik dan enam gelombang susulan berulang diganti dengan dua pengunci kayu yang tersambung tali pada katrol pintu air. Inlet dijaga patroli dan Netter. Potong pengunci inlet dengan pedang, dekati tangga loteng berisi pemanah dan Rodbearer, naik ke dek dan potong pengunci kedua pada elevasi yang benar. Air mengalir tanpa menunggu timer. Turun untuk melawan penjaga perisai dan Hookman di halaman; sambarkan petir ke jangkar rantai. Ketiga posisi penjagaan punya komposisi berbeda. Pengunci, kelompok yang selesai, dan keadaan air tersimpan; checkpoint loteng kembali ke kaki tangga yang aman. Save lama dengan sluice terbuka tidak dipaksa mengulang pekerjaan. Tidak ada perubahan dialog.

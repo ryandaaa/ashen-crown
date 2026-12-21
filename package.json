@@ -26,7 +26,8 @@
     "test:campaign": "node scripts/check-campaign.mjs",
     "pack:release": "python3 scripts/package-release.py",
     "test:route": "node scripts/campaign-runner.mjs",
-    "test:release": "node scripts/check-release.mjs"
+    "test:release": "node scripts/check-release.mjs",
+    "test:customs": "node scripts/check-customs.mjs && node scripts/check-customs-touch.mjs"
   },
   "type": "module",
   "dependencies": {

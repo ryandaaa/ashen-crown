@@ -2,6 +2,10 @@
 // Map geometry, tide polygons, chains, perches, winches, sluice, platforms, enemies,
 // stages, objectives, interactions and verbatim English dialogue from docs/CHAPTER_3.md.
 
+import {
+  CART_STOP, BRIDGE_LEVER, CUSTOMS_CHECKPOINTS,
+  customsLand, customsBlocks, readCustomsTasks, pushSaltCart, customsGoal,
+} from './customsReach.js'
 import { Game } from './engine.js'
 import { WAREHOUSE_LATCHES, WAREHOUSE_APPROACH, WAREHOUSE_STAIR_EXIT, WAREHOUSE_LOFT_ENTRY, WAREHOUSE_LOFT_LANDING, isWarehouseZone, readWarehouseTasks, slashCutsLatch } from './warehouseSluice.js'
 import { stepBackwash, WASH } from './backwash.js'
@@ -430,6 +434,10 @@ for (let d = 0; d <= MEMORIAL_WALL.length + 12; d += 12) {
 export const IRONHOLD_OBSTACLES = [
   ...BUILDINGS.map(footprint),
   ...wallBlocks,
+  {name:'crate',x:-1167,y:-239,rx:22,ry:18},
+  {name:'barrel',x:-846,y:-300,rx:16,ry:12},
+  {name:'crate',x:-825,y:315,rx:20,ry:16},
+  {name:'barrel',x:-454,y:300,rx:17,ry:12},
   // Warehouse yard crate corridors (south of loft west-stair corridor)
   { name: 'crate', x: 660, y: -355, rx: 32, ry: 22 },
   { name: 'crate', x: 660, y: -225, rx: 32, ry: 22 },
@@ -677,6 +685,9 @@ export function inIronholdWalkable(x, y, gateOpen = false, tasks = {}) {
   if (x >= -1312 && x <= -1262 && y >= -176 && y <= -110) return true
   if (pointInPolygon(x, y, TOLL_LANDING) || pointInPolygon(x, y, TOLL_FOOT)) return true
 
+  // The eastern half is a broken causeway with two actual tidal crossings.
+  if(x>=-1205 && x<=-360) return customsLand(x,y,!!tasks.customsBridge)
+
   // Doubled causeway
   if (x >= -2098 && x <= -360 && y >= -112 && y <= 112) {
     if (!tollOpen && x > TOLL_POST.barrierX - 10 && x < TOLL_POST.barrierX + 12) return false
@@ -709,6 +720,7 @@ export function inIronholdWalkable(x, y, gateOpen = false, tasks = {}) {
 
 export function ironholdBlocked(x, y, gateOpen = false, tasks = {}, onPerch = null) {
   if (!inIronholdWalkable(x, y, gateOpen, tasks)) return true
+  if(customsBlocks(x,y,tasks)) return true
   for (const o of IRONHOLD_OBSTACLES) {
     if (onPerch && o.ground) continue // things that only stand on the ground do not stop someone on a deck
     if (Math.abs(x - o.x) < o.rx + 4 && Math.abs(y - o.y) < o.ry + 4) return true
@@ -784,6 +796,11 @@ export class IronholdGame extends Game {
       validStage !== 'causeway'
         ? TOLL_WINCHES.map((w) => w.id)
         : [...new Set(savedToll.filter((id) => validToll.has(id)))]
+    const customs=readCustomsTasks(rawTasks,validStage!=='causeway')
+    this.customsPhase=customs.phase
+    this.customsCartX=customs.cartX
+    this.customsBridge=customs.bridge
+    this.customsSpawned=false
     const warehouse=readWarehouseTasks(rawTasks,initialChains.includes('warehouse') || ['lock','run','boat','complete'].includes(validStage))
     this.warehouseLatches=warehouse.latches
     this.warehousePhase=warehouse.phase
@@ -873,6 +890,7 @@ export class IronholdGame extends Game {
   get taskState() {
     return {
       tollBarrierOpen: this.tollBarrierOpen,
+      customsPhase:this.customsPhase,customsCartX:this.customsCartX,customsBridge:this.customsBridge,
       gangplankDown: this.gangplankDown,
     }
   }
@@ -880,6 +898,7 @@ export class IronholdGame extends Game {
   get savedTasks() {
     return {
       tollWinches: [...this.tollWinchesDone],
+      customsPhase:this.customsPhase,customsCartX:this.customsCartX,customsBridge:this.customsBridge,
       warehouseSluice: this.warehouseSluiceDone,
       warehouseLatches: [...this.warehouseLatches],
       warehousePhase: this.warehousePhase,
@@ -927,9 +946,11 @@ export class IronholdGame extends Game {
     if (this.warehouseSluiceDone) this._addWarehouseWater()
 
     if (this.stage === 'causeway') {
-      this.causewayPatrol1 = false
-      this.causewayPatrol2 = false
-      this.tollSpawned = false
+      this.causewayPatrol1 = this.tollBarrierOpen
+      this.causewayPatrol2 = this.tollBarrierOpen
+      this.tollSpawned = this.tollBarrierOpen
+      this.customsSpawned=false
+      if(this.tollBarrierOpen) Object.assign(this.player,CUSTOMS_CHECKPOINTS[this.customsPhase])
     }
     if (this.stage === 'chains') {
       this.warehouseWave = this.warehousePhase
@@ -969,6 +990,10 @@ export class IronholdGame extends Game {
   }
 
   restoreWarehouseCheckpoint(pos) {
+    if(this.stage==='causeway' && this.tollBarrierOpen) {
+      Object.assign(this.player,CUSTOMS_CHECKPOINTS[this.customsPhase],{perch:null})
+      return true
+    }
     if(this.stage==='chains' && !this.chainsCut.includes('warehouse') && isWarehouseZone(pos)) {
       const point=this.warehouseLatches.includes('inlet') && !this.warehouseSluiceDone ? WAREHOUSE_STAIR_EXIT : WAREHOUSE_APPROACH
       Object.assign(this.player,point,{perch:null})
@@ -1383,7 +1408,42 @@ export class IronholdGame extends Game {
         this._addEnemy(createCrossbowman(-1228, -137, TOLL_PERCH.id))
         this._addEnemy(createCrossbowman(-1200, -137, TOLL_PERCH.id))
       }
-      if (p.x > -340) {
+      if(this.tollBarrierOpen) {
+        const phase=this.customsPhase
+        const tagged=e=>e.customsGroup===phase+1&&!this._meta(e).dead
+        if(this.customsSpawned&&!this.enemies.some(tagged)&&(phase!==0||this.customsCartX>=CART_STOP.x)) {
+          this.customsPhase++
+          this.customsSpawned=false
+          events.push({type:'checkpoint',stage:'causeway'})
+          if(phase===0)events.push({type:'notice',text:'The salt trolley has lifted the customs gate.'})
+        }
+        const group=this.customsPhase+1
+        const tag={customsGroup:group}
+        const patrol=coords=>{for(const e of this._spawnPatrol(coords))Object.assign(e,tag)}
+        if(!this.customsSpawned) {
+          if(group===1&&p.x>-1204&&p.x<-1008&&p.y<-146) {
+            this.customsSpawned=true
+            patrol([[-1110,-185],[-1075,-263]])
+            this._addEnemy(createTarshield(-1174,-365),tag)
+          } else if(group===2&&p.x>-981&&p.y<-146) {
+            this.customsSpawned=true
+            patrol([[-875,-190],[-830,-347]])
+            this._addEnemy(createRodbearer(-890,-355),tag)
+            this._addEnemy(createNetter(-840,-248),tag)
+          } else if(group===3&&p.x>-860&&p.y>125&&p.x<-735) {
+            this.customsSpawned=true
+            patrol([[-815,240]])
+            this._addEnemy(createHookman(-785,205),tag)
+            this._addEnemy(createTarshield(-823,380),tag)
+          } else if(group===4&&this.customsBridge&&p.x>-575&&p.y>115) {
+            this.customsSpawned=true
+            patrol([[-495,365],[-442,207]])
+            this._addEnemy(createNetter(-520,205),tag)
+            this._addEnemy(createRodbearer(-472,133),tag)
+          }
+        }
+      }
+      if (p.x > -340 && this.customsPhase===4) {
         this.stage = 'wall'
         events.push({ type: 'stage', stage: 'wall' })
       }
@@ -1597,6 +1657,8 @@ export class IronholdGame extends Game {
     const events = super.step(dt, input)
     if (events.some((e) => e.type === 'respawn')) return events
 
+    if(this.stage==='causeway'&&this.tollBarrierOpen&&this.customsPhase===0)
+      this.customsCartX=pushSaltCart(this.customsCartX,this.player,input,Math.min(.1,Math.max(0,dt)))
     updatePlayerPerch(this, this.perches)
     this._updateHoldTasks(Math.max(0, Math.min(0.1, Number.isFinite(dt) ? dt : 0)), input, events)
 
@@ -1635,6 +1697,9 @@ export class IronholdGame extends Game {
 
   takeAction(action, data) {
     switch (action) {
+      case 'releaseDockBridge':
+        if(this.stage==='causeway'&&this.customsPhase===3&&near(this.player,BRIDGE_LEVER,78)) this.customsBridge=true
+        break
       case 'readWallName': {
         if (!data?.id) break
         this.wallRead.add(data.id)
@@ -1704,6 +1769,8 @@ export function ironholdInteraction(g) {
     return { name: 'Return to Eastwatch', action: 'fromIronhold' }
   }
 
+  if(g.stage==='causeway'&&g.customsPhase===3&&!g.customsBridge&&near(p,BRIDGE_LEVER,78))
+    return {name:'Release the dock bridge',action:'releaseDockBridge'}
   // Hold-F winches remain interactable even while enemies are active
   for (const w of ALL_WINCHES) {
     if (w.kind === 'toll' && g.stage !== 'causeway') continue
@@ -1812,7 +1879,7 @@ export function ironholdObjective(g) {
         const next = TOLL_WINCHES.find((w) => !g.tollWinchesDone.includes(w.id))
         if (next) return ['Raise the toll barrier', next]
       }
-      return ['Cross the causeway to Ironhold', { x: -340, y: 0 }]
+      return customsGoal(g)
     }
     case 'wall':
       return ['Find the ferryman', ILSE_SPOT]
@@ -1864,6 +1931,8 @@ export function ironholdObjective(g) {
 export function ironholdLocation(g) {
   const x = g.player.x
   if (g.stage === 'boat') return 'Ironhold Bay'
+  if(x>-1205&&x<-805&&g.player.y<-145) return 'Salt Court'
+  if(x>-865&&x<-405&&g.player.y>125) return 'Dry Dock'
   if (x < -360) return 'Ironhold Causeway'
   if (x < 220) return 'Harbour Square'
   if (x < 520) return 'Ferry House'

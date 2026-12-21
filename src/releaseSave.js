@@ -2,6 +2,7 @@ import { WOOD_STAGES } from './woodFord.js'
 import { ROMAN, CAMPAIGN } from './campaignData.js'
 import { readCampaignSave } from './campaign.js'
 import { IRONHOLD_STAGES } from './ironhold.js'
+import { CART_START, CART_STOP } from './customsReach.js'
 
 export const SLOT = 'ashen-v1'
 const SAVE_TYPE = 'ashen-crown'
@@ -131,6 +132,9 @@ function sanitize(raw) {
           : []
       out.ironholdTasks = {
         tollWinches: ids(tasks.tollWinches),
+        ...(Number.isInteger(tasks.customsPhase)&&tasks.customsPhase>=0&&tasks.customsPhase<=4?{customsPhase:tasks.customsPhase}:{}),
+        ...(Number.isFinite(tasks.customsCartX)?{customsCartX:Math.max(CART_START.x,Math.min(CART_STOP.x,tasks.customsCartX))}:{}),
+        ...(typeof tasks.customsBridge==='boolean'?{customsBridge:tasks.customsBridge}:{}),
         craneWinches: ids(tasks.craneWinches),
         warehouseSluice: tasks.warehouseSluice === true,
         gangplankDown: tasks.gangplankDown === true,

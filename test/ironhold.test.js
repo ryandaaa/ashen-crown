@@ -78,7 +78,7 @@ test('stages and objectives match docs/CHAPTER_3.md', () => {
   const g1 = new IronholdGame('causeway')
   assert.equal(ironholdObjective(g1)[0], 'Raise the toll barrier')
   g1.tollWinchesDone = ['toll-north', 'toll-south']
-  assert.equal(ironholdObjective(g1)[0], 'Cross the causeway to Ironhold')
+  assert.equal(ironholdObjective(g1)[0], 'Enter the salt court')
 
   const g2 = new IronholdGame('wall')
   assert.equal(ironholdObjective(g2)[0], 'Find the ferryman')
