@@ -67,8 +67,8 @@ export function blocked(x, y) {
   }
   return false
 }
-export function landscape() {
-  const tile = document.createElement('canvas')
+export function landscape(makeCanvas = () => document.createElement('canvas'), progress) {
+  const tile = makeCanvas()
   tile.width = halfW * 2
   tile.height = halfH * 2
   const c = tile.getContext('2d', { alpha: false })
@@ -101,6 +101,7 @@ export function landscape() {
     Math.cos(x / 120 - y / 80) * 1.2
   const base = opaqueTiles(c, tile.width, tile.height)
   for (let y = -halfH; y < halfH; y += 3) {
+    if ((y + halfH) % 96 === 0) progress?.()
     const bank = river(y)
     for (let x = -halfW; x < halfW; x += 3) {
       const d = Math.abs(x - bank) - 12 * Math.cos(y / 37) + rand() * 7
@@ -122,6 +123,7 @@ export function landscape() {
     }
   }
   base.finish()
+  progress?.()
   for (let y = -halfH; y < halfH; y += 7) {
     for (let x = -halfW + (y % 2 ? 6 : 0); x < halfW; x += 14) {
       if (water(x, y)) continue
@@ -144,6 +146,7 @@ export function landscape() {
     }
   }
   for (let i = 0; i < 148000; i++) {
+    if (i % 8192 === 0) progress?.()
     const x = rand() * halfW * 2 - halfW,
       y = rand() * halfH * 2 - halfH
     if (water(x, y)) {
@@ -170,6 +173,7 @@ export function landscape() {
       if (rand() < 0.1 && Math.abs(y - span(x)) > 62) add('reeds', x, y, 0, 0.45 + rand() * 0.55)
     }
   }
+  progress?.()
   // Local dry supply track. Its independent coordinate hash preserves existing
   // terrain and seeded village props, including the six-door path.
   for(let y=-540;y<=-90;y+=3)for(let x=545;x<=920;x+=3){
@@ -248,6 +252,7 @@ export function landscape() {
   ]) {
     for (let i = 0; i < n; i++) add('fence', x + i * 32, y + s * i * 16, 13, s === 1 ? 1 : 2)
   }
+  progress?.()
   for (let i = 0; i < 1100; i++) {
     const x = ~~(rand() * halfW * 2 - halfW),
       y = ~~(rand() * halfH * 2 - halfH)
@@ -282,9 +287,24 @@ export function landscape() {
   }
   place('lamp', 592, -279)
   place('lamp', 751, -475)
+  indexLandscapeProps()
+  return tile
+}
+function indexLandscapeProps() {
+  obstacles.length = foliage.length = 0
   for (const p of props) {
     if (p.radius) obstacles.push(p)
     if (['oak', 'oak2'].includes(p.name)) foliage.push(p)
   }
-  return tile
+}
+// The worker's generated geometry is installed before the first collision
+// query or draw. Rebuild indices from those same prop objects, not copies.
+export function landscapeLayout() {
+  return { props, ripples, seed }
+}
+export function installLandscape(layout) {
+  props.splice(0, props.length, ...layout.props)
+  ripples.splice(0, ripples.length, ...layout.ripples)
+  seed = layout.seed
+  indexLandscapeProps()
 }

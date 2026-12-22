@@ -29,11 +29,17 @@ export function areaOf(game, mode = 'portal') {
 export function crossing(from, to, reduce, options = {}) {
   const mode = options.mode ?? (from?.ironhold || to?.ironhold ? 'road' : 'portal')
   const duration = reduce ? 0.32 : mode === 'road' ? 1.2 : 1.85
-  let age = 0
+  const ready = options.ready ?? (() => true)
+  let age = 0, arrived = false
   return function advance(dt) {
-    age = Math.min(duration, age + dt)
+    const nextAge = Math.min(duration, age + dt)
+    // Stop exactly at full coverage. Do not change map or checkpoint until
+    // destination geometry is complete. The veil itself keeps animating.
+    const waiting = !arrived && nextAge >= duration / 2 && !ready()
+    age = waiting ? duration / 2 : nextAge
     const progress = age / duration
-    const arriving = progress >= 0.5
+    const arriving = !waiting && progress >= 0.5
+    arrived ||= arriving
     const game = arriving ? to : from
     const areaId = areaOf(game, mode)
     const gate = AREAS[areaId]?.gate ?? AREAS.village.gate
@@ -58,7 +64,8 @@ export function crossing(from, to, reduce, options = {}) {
       power,
       phase,
       progress,
-      done: age >= duration,
+      waiting,
+      done: !waiting && age >= duration,
       opacity: reduce || mode === 'road' ? 1 : 1 - smooth((phase - 0.46) / 0.29),
       reduce,
     }

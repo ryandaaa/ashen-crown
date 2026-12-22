@@ -39,11 +39,11 @@ const dist = (x, y) =>
     Math.hypot(x - 960, y * 1.55) - 330,
     Math.hypot(x - 100, y * 1.5) - 160,
   )
-export function woodland() {
+export function woodland(makeCanvas = () => document.createElement('canvas'), progress) {
   let seed = 2425
   const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
   const pick = (a) => a[Math.floor(random() * a.length)]
-  const canvas = document.createElement('canvas')
+  const canvas = makeCanvas()
   canvas.width = 4000
   canvas.height = 1664
   const c = canvas.getContext('2d', { alpha: false })
@@ -74,6 +74,7 @@ export function woodland() {
   ]
   const base = opaqueTiles(c, canvas.width, canvas.height)
   for (let x = -2000; x < 2000; x += 4) {
+    if ((x + 2000) % 128 === 0) progress?.()
     const bend = trail(x)
     for (let y = -832; y < 832; y += 4) {
       let edge = Math.min(
@@ -93,7 +94,9 @@ export function woodland() {
     }
   }
   base.finish()
+  progress?.()
   for (let n = 0; n < 85000; n++) {
+    if (n % 4096 === 0) progress?.()
     const x = random() * 4000 - 2000,
       y = random() * 1664 - 832,
       d = dist(x, y)
@@ -111,6 +114,7 @@ export function woodland() {
       rect(x, y, (random() * 6) | 1, 1, pick(['#859ab8', '#415873', '#213c57']))
     }
   }
+  progress?.()
   // Scattered flagstones on the pilgrims' path.
   for (let x = -1670; x < 1800; x += 18) {
     for (let y = -390; y < 390; y += 9) {
@@ -170,6 +174,7 @@ export function woodland() {
   }
   c.restore()
   drawWoodFord(c, -2000, 2000)
+  progress?.()
   put('gate', -717, -36, 1)
   put('shrine', 100, -64, 1.12, false, 65)
   for (const [x, y] of [
@@ -248,4 +253,15 @@ export function woodland() {
     if(prop.x===-161&&prop.y===-146)Object.assign(prop,{x:-40,y:-345})
   }
   return canvas
+}
+
+// The marker is shared with WoodsGame. Keep the main-thread object (and its
+// current grave/gravePulled name), rather than replacing it with a worker clone.
+export function woodlandLayout() {
+  return { props: woodProps.filter(p => p !== marker) }
+}
+export function installWoodland(layout) {
+  woodProps.splice(0, woodProps.length, marker, ...layout.props)
+  obstacles.length = 0
+  for (const p of woodProps) if (p.radius) obstacles.push(p)
 }

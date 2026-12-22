@@ -32,7 +32,7 @@ const keys = new Set(),
   taps = new Set(),
   cursor = { x: null, y: null }
 const isEast = (x, y) => x > river(y)
-let passage = null
+let passage = null, passageFrame = null
 // Kael's grave marker lives in the woods but outlasts area changes and reloads.
 let woodsMarker = false
 let bakehouseRevisited = false
@@ -371,7 +371,9 @@ function resize() {
   )
   canvas.width = Math.round(innerWidth / scale)
   canvas.height = Math.round(innerHeight / scale)
-  if (scene) camera = scene.draw(game, 0, true)
+  if (scene) camera = passageFrame?.waiting
+    ? scene.drawWaitingPassage(passageFrame, 0)
+    : scene.draw(game, 0, true, passageFrame)
 }
 function changeArea(next) {
   game = next
@@ -386,9 +388,15 @@ function changeArea(next) {
   hud()
   save(true)
 }
+function clearPassage() {
+  passage = passageFrame = null
+  scene?.cancelClassic()
+  $('#passageStatus').hidden = true
+}
 function beginPassage(next, mode) {
   resetInput()
-  passage = crossing(game, next, matchMedia('(prefers-reduced-motion: reduce)').matches, { mode })
+  const ready = scene.prepareDestination(next, mode)
+  passage = crossing(game, next, matchMedia('(prefers-reduced-motion: reduce)').matches, { mode, ready })
   $('#hud').hidden = true
   audio.play(mode === 'road' ? 'dash' : 'oath')
   if (mode !== 'road') audio.play('dash')
@@ -427,7 +435,7 @@ function startInterlude(id = INTERLUDE_ID) {
   if (!activeInterlude) {
     returnState = { game, x: game.player.x, y: game.player.y }
   }
-  passage = null
+  clearPassage()
   interludeTimer = 0
   activeInterlude = new InterludeGame('kitchen')
   dialogueQueue.length = 0
@@ -912,11 +920,12 @@ function installJourneyMenu() {
     activeInterlude = null
     returnState = null
     interludeTimer = 0
-    passage = null
+    clearPassage()
     document.body.classList.remove('interlude')
     game = new RoadGame()
     restore(action.kind === 'import' ? action.data : null)
     changeArea(game)
+    $('#hud').hidden = false
     dialog.close()
     resume()
     notify(action.kind === 'import' ? 'Checkpoint imported' : 'A new journey begins')
@@ -997,7 +1006,7 @@ function controls() {
       resume()
       return
     }
-    passage = null
+    clearPassage()
     $('#hud').hidden = false
     if (game.ironhold) {
       const replay =
@@ -1395,14 +1404,20 @@ function frame(now) {
   last = now
   elapsed += dt
   if (passage) {
-    const transition = passage(dt)
+    scene.stepDestination()
+    const transition = passageFrame = passage(dt)
+    $('#passageStatus').hidden = !transition.waiting
+    if (transition.waiting) {
+      camera = scene.drawWaitingPassage(transition, dt)
+      return
+    }
     if (game !== transition.game) {
       changeArea(transition.game)
       audio.play('bolt')
     }
     camera = scene.draw(game, dt, false, transition)
     if (transition.done) {
-      passage = null
+      clearPassage()
       resetInput()
       save()
       $('#hud').hidden = false

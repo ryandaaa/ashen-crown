@@ -42,7 +42,9 @@ try {
   })
   const errors = []
   page.on('pageerror', (err) => errors.push(err.message))
-  page.setDefaultTimeout(8500)
+  const timeout = Math.max(8500, Number(process.env.ASHEN_BROWSER_TIMEOUT) || 0)
+  page.setDefaultTimeout(timeout)
+  page.setDefaultNavigationTimeout(timeout)
   await page.goto('http://127.0.0.1:' + server.address().port + marker)
   await page.waitForSelector('#hud')
   await page.locator('#pause').click()
@@ -81,8 +83,40 @@ try {
   )
   assert.deepEqual(errors, [])
   await page.close()
+  // The production web package uses exactly the same inline worker as the
+  // standalone build. Exercise it at the nested hosting path, not only file://.
+  const portal = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+  portal.setDefaultTimeout(timeout)
+  portal.setDefaultNavigationTimeout(timeout)
+  portal.on('pageerror', err => errors.push(err.message))
+  await portal.addInitScript(() => {
+    localStorage.setItem('ashen-v1', JSON.stringify({
+      x: 1260, y: 0, cleared: true, finished: true, woodsStage: 'complete',
+    }))
+    const NativeWorker = window.Worker
+    window.__hostedTerrainResults = []
+    window.Worker = class extends NativeWorker {
+      constructor(...args) {
+        super(...args)
+        this.addEventListener('message', ({ data }) => {
+          if (!data.progress) window.__hostedTerrainResults.push({ area: data.area, bitmap: !!data.bitmap })
+        })
+      }
+    }
+  })
+  await portal.goto('http://127.0.0.1:' + server.address().port + marker)
+  await portal.waitForSelector('#hud')
+  assert.deepEqual(await portal.evaluate(() => window.__hostedTerrainResults), [])
+  await portal.tap('#interact')
+  await portal.waitForFunction(() => document.querySelector('#location span').textContent === 'Whispering Woods' &&
+    !document.querySelector('#hud').hidden)
+  assert.deepEqual(await portal.evaluate(() => window.__hostedTerrainResults), [{ area: 'woods', bitmap: true }])
+  assert.equal((await portal.evaluate(() => JSON.parse(localStorage.getItem('ashen-v1')))).woods, true)
+  assert.ok(seen.every(p => p.startsWith(marker)), 'portal assets remain inside hosting subdirectory')
+  assert.deepEqual(errors, [])
+  await portal.close()
   console.log(
-    'Nested-path release, offline fonts, mobile UI, backup export, cancel, import, and persisted resume passed.',
+    'Nested-path release, offline fonts, mobile UI, backup export, cancel, import, persisted resume and cold portal worker passed.',
   )
 } finally {
   server.close()

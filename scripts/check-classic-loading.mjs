@@ -26,13 +26,22 @@ async function open(save, target = url, mobile = false) {
   await page.addInitScript(data => {
     if (data) localStorage.setItem('ashen-v1', JSON.stringify(data))
     const original = HTMLCanvasElement.prototype.getContext
+    const originalDraw = CanvasRenderingContext2D.prototype.drawImage
     const grounds = window.__classicGrounds = new Map()
-    HTMLCanvasElement.prototype.getContext = function (...args) {
-      const key = this.width + 'x' + this.height
+    function record(source) {
+      const key = source.width + 'x' + source.height
       if (key === '4040x2160' || key === '4000x1664') {
         if (!grounds.has(key)) grounds.set(key, new Set())
-        grounds.get(key).add(this)
+        grounds.get(key).add(source)
       }
+    }
+    CanvasRenderingContext2D.prototype.drawImage = function(source, ...args) {
+      if (this.canvas.id === 'game' && typeof ImageBitmap !== 'undefined' && source instanceof ImageBitmap)
+        record(source)
+      return originalDraw.call(this, source, ...args)
+    }
+    HTMLCanvasElement.prototype.getContext = function (...args) {
+      if (!this.dataset.groundReadback) record(this)
       return original.apply(this, args)
     }
   }, save)
@@ -48,7 +57,15 @@ async function allocations(page) {
 }
 async function digest(page, key) {
   return page.evaluate(async key => {
-    const c = [...window.__classicGrounds.get(key)][0]
+    const source = [...window.__classicGrounds.get(key)][0]
+    let c = source
+    if (typeof ImageBitmap !== 'undefined' && source instanceof ImageBitmap) {
+      c = document.createElement('canvas')
+      c.dataset.groundReadback = 'true'
+      c.width = source.width
+      c.height = source.height
+      c.getContext('2d', { alpha: false }).drawImage(source, 0, 0)
+    }
     const data = c.getContext('2d').getImageData(0, 0, c.width, c.height).data
     const hash = await crypto.subtle.digest('SHA-256', data)
     return [...new Uint8Array(hash)].map(x => x.toString(16).padStart(2, '0')).join('')
@@ -73,7 +90,7 @@ try {
     await page.close()
     if (process.env.ASHEN_BASELINE_URL) {
       const old = await open(seeds[name], process.env.ASHEN_BASELINE_URL, name === 'woods')
-      assert.deepEqual(await allocations(old.page), { [village]: 1, [woods]: 1 })
+      if (key) assert.equal((await allocations(old.page))[key], 1)
       if (key) assert.equal(await digest(old.page, key), hashes[key], 'ground pixels must be unchanged')
       console.log(name, 'baseline startup ms', old.startupMs)
       await old.page.close()

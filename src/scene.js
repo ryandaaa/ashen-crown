@@ -11,9 +11,10 @@ import { drawPortal } from './portal.js'
 import { AREAS, drawPassage } from './travel.js'
 import { makeGuide } from './guidance.js'
 import { bell, courier, wardRadius, chargeTime } from './road.js'
-import { woodland, woodProps } from './woods.js'
+import { woodland, woodProps, installWoodland } from './woods.js'
 import { scout, orders } from './story.js'
-import { landscape, props, lights, ripples, foliage, onBridge } from './world.js'
+import { landscape, props, lights, ripples, foliage, onBridge, installLandscape } from './world.js'
+import TerrainWorker from './terrain.worker.js?worker&inline'
 import { makeIronholdArt, PLATFORM_ELEVATION } from './ironholdart.js'
 import { HOOK_WINDUP, NET_WINDUP, SPIN_WINDUP, SHIELD_BREAK_TIME } from './lockkeeper.js'
 import { COAST_ROAD, BOAT_SPOT, KING_SHIP, CRANE_METAL, CHAIN_SITES, LOCK_TOWER, LOCK_WINCH } from './ironhold.js'
@@ -132,7 +133,7 @@ export function makeScene(canvas) {
   const drawGuide = makeGuide()
   const drawInterlude = createInterludeRenderer(imgs)
   const c = canvas.getContext('2d', { alpha: false })
-  let ground = null, woodGround = null
+  let ground = null, woodGround = null, classicJob = null
   // Preserve the legacy eastern gate glow in the woods even when the
   // player loads the woods directly, without preparing Emberfall first.
   const gate = AREAS.village.gate
@@ -203,38 +204,37 @@ export function makeScene(canvas) {
   const SWAY_MAX = 1.5
   const SWAY_PAD = 4
   const swayCache = new Map()
-  function getSwayFrames(name, w, h) {
+  function swayFrames(name, w, h) {
     const key = name + '|' + w + '|' + h
     let frames = swayCache.get(key)
-    if (frames) return frames
+    if (!frames) swayCache.set(key, frames = new Array(SWAY_FRAMES))
+    return frames
+  }
+  function bakeSwayFrame(name, w, h, i) {
+    const frames = swayFrames(name, w, h)
+    if (frames[i]) return frames[i]
     const image = imgs[name]
-    frames = []
-    for (let i = 0; i < SWAY_FRAMES; i++) {
-      const wind = -SWAY_MAX + (i / (SWAY_FRAMES - 1)) * SWAY_MAX * 2
-      const cv = document.createElement('canvas')
-      cv.width = w + SWAY_PAD * 2
-      cv.height = h
-      const sc = cv.getContext('2d')
-      sc.imageSmoothingEnabled = false
-      for (let offset = 0; offset < h; offset += 12) {
-        const end = Math.min(h, offset + 12)
-        const y0 = Math.round((offset * image.height) / h)
-        const y1 = Math.round((end * image.height) / h)
-        sc.drawImage(
-          image,
-          0,
-          y0,
-          image.width,
-          y1 - y0,
-          SWAY_PAD + Math.round(wind * 2 * (1 - offset / h) ** 2),
-          offset,
-          w,
-          end - offset,
-        )
-      }
-      frames.push(cv)
+    const wind = -SWAY_MAX + (i / (SWAY_FRAMES - 1)) * SWAY_MAX * 2
+    const cv = document.createElement('canvas')
+    cv.width = w + SWAY_PAD * 2
+    cv.height = h
+    const sc = cv.getContext('2d')
+    sc.imageSmoothingEnabled = false
+    for (let offset = 0; offset < h; offset += 12) {
+      const end = Math.min(h, offset + 12)
+      const y0 = Math.round((offset * image.height) / h)
+      const y1 = Math.round((end * image.height) / h)
+      sc.drawImage(
+        image, 0, y0, image.width, y1 - y0,
+        SWAY_PAD + Math.round(wind * 2 * (1 - offset / h) ** 2),
+        offset, w, end - offset,
+      )
     }
-    swayCache.set(key, frames)
+    return frames[i] = cv
+  }
+  function getSwayFrames(name, w, h) {
+    const frames = swayFrames(name, w, h)
+    for (let i = 0; i < SWAY_FRAMES; i++) if (!frames[i]) bakeSwayFrame(name, w, h, i)
     return frames
   }
   const washCache = new Map()
@@ -358,17 +358,159 @@ export function makeScene(canvas) {
   }
   // Geometry and collision arrays are produced together with the terrain.
   // Keep a prepared area for revisits so seeded props and lights never duplicate.
+  const classicArea = game => game.campaign || game.interlude || game.ironhold
+    ? null : game.woods ? 'woods' : 'village'
+  const hasClassic = area => area === 'woods' ? !!woodGround : !!ground
+  function cancelClassic() {
+    if (!classicJob) return
+    const job = classicJob
+    classicJob = null
+    clearTimeout(job.timer)
+    job.worker?.terminate()
+    job.status = 'cancelled'
+  }
   function prepareClassic(game) {
-    if (game.campaign || game.interlude || game.ironhold) return
-    if (game.woods) {
-      if (!woodGround) {
-        woodGround = woodland()
-        measureArea(woodProps, true)
-      }
-    } else if (!ground) {
+    const area = classicArea(game)
+    if (!area || hasClassic(area)) return
+    if (classicJob?.area === area) cancelClassic()
+    if (area === 'woods') {
+      woodGround = woodland()
+      measureArea(woodProps, true)
+    } else {
       ground = landscape()
       measureArea(props, false)
     }
+  }
+  function queueDestinationSway(job, game, mode) {
+    // The first reveal uses both the checkpoint camera and the portal/road
+    // arrival camera. Bake the same seven frames in small slices under cover.
+    const gate = AREAS[mode === 'road' && job.area === 'village' ? 'coast' : job.area].gate
+    const p = game.player, margin = 64
+    const x0 = Math.min(p.x, gate.x) - canvas.width / 2 - margin
+    const x1 = Math.max(p.x, gate.x) + canvas.width / 2 + margin
+    const y0 = Math.min(p.y, gate.y) - 34 - canvas.height / 2 - margin
+    const y1 = Math.max(p.y, gate.y) - 34 + canvas.height / 2 + margin
+    const keys = new Set()
+    job.warm = []
+    job.warmIndex = 0
+    if (!reduce) for (const o of job.area === 'woods' ? woodProps : props) {
+      if (o.absent || !o.w || !SWAY_TREES.has(o.name)) continue
+      const xPad = Math.max(o.ax, o.w - o.ax) + SWAY_PAD + 4
+      if (o.x + xPad < x0 || o.x - xPad > x1 || o.y - o.ay + o.h < y0 || o.y - o.ay - 4 > y1) continue
+      const key = o.name + '|' + o.w + '|' + o.h
+      if (keys.has(key)) continue
+      keys.add(key)
+      const frames = swayFrames(o.name, o.w, o.h)
+      for (let i = 0; i < SWAY_FRAMES; i++) if (!frames[i]) job.warm.push([o.name, o.w, o.h, i])
+    }
+    job.status = 'warming'
+    stepDestination()
+  }
+  function stepDestination() {
+    const job = classicJob
+    if (job?.status !== 'warming') return
+    const end = performance.now() + 8
+    while (job.warmIndex < job.warm.length) {
+      bakeSwayFrame(...job.warm[job.warmIndex++])
+      if (performance.now() >= end) break
+    }
+    if (job.warmIndex >= job.warm.length) {
+      job.status = 'ready'
+      classicJob = null
+    }
+  }
+  function prepareDestination(game, mode) {
+    const area = classicArea(game)
+    if (!area || hasClassic(area)) return () => true
+    cancelClassic()
+    const job = { area, status: 'pending', worker: null, timer: null, covered: false }
+    classicJob = job
+    function failed() {
+      if (classicJob !== job) return
+      clearTimeout(job.timer)
+      job.worker?.terminate()
+      job.worker = null
+      job.status = 'fallback'
+    }
+    function watchProgress() {
+      clearTimeout(job.timer)
+      job.timer = setTimeout(failed, 60000)
+    }
+    try {
+      if (typeof Worker !== 'function' || typeof OffscreenCanvas !== 'function')
+        throw new Error('Background canvas unavailable')
+      const worker = job.worker = new TerrainWorker()
+      worker.onmessage = ({ data }) => {
+        const bitmap = data?.bitmap
+        if (classicJob !== job || job.status !== 'pending') {
+          bitmap?.close()
+          return
+        }
+        if (data?.area === area && data.progress === true) {
+          watchProgress()
+          return
+        }
+        const layout = data?.layout
+        if (data?.area !== area || data.error || !Array.isArray(layout?.props) || !bitmap ||
+            bitmap.width !== (area === 'woods' ? 4000 : 4040) ||
+            bitmap.height !== (area === 'woods' ? 1664 : 2160) ||
+            (area === 'village' && (!Array.isArray(layout.ripples) || !Number.isInteger(layout.seed)))) {
+          bitmap?.close()
+          failed()
+          return
+        }
+        clearTimeout(job.timer)
+        worker.terminate()
+        job.worker = null
+        if (area === 'woods') {
+          installWoodland(layout)
+          woodGround = bitmap
+          measureArea(woodProps, true)
+        } else {
+          installLandscape(layout)
+          ground = bitmap
+          measureArea(props, false)
+        }
+        queueDestinationSway(job, game, mode)
+      }
+      worker.onerror = event => {
+        event.preventDefault?.()
+        failed()
+      }
+      worker.onmessageerror = failed
+      // A blocked/unresponsive worker must never trap the player in a portal.
+      watchProgress()
+      worker.postMessage(area)
+    } catch {
+      failed()
+    }
+    return () => {
+      if (job.status === 'warming') return false
+      if (hasClassic(area)) return true
+      if (job.status === 'fallback' && job.covered) return true
+      // Even the compatibility path paints a fully covered origin frame
+      // before its synchronous destination preparation.
+      job.covered = true
+      return false
+    }
+  }
+  function drawWaitingPassage(travel, dt) {
+    t += dt
+    view.x = travel.actor.x
+    view.y = travel.actor.y - 34
+    left = Math.round(view.x - canvas.width / 2)
+    top = Math.round(view.y - canvas.height / 2)
+    right = left + canvas.width
+    bottom = top + canvas.height
+    c.setTransform(1, 0, 0, 1, 0, 0)
+    c.globalAlpha = 1
+    c.fillStyle = travel.mode === 'road' ? '#0f1c2b' : '#15243b'
+    c.fillRect(0, 0, canvas.width, canvas.height)
+    c.setTransform(1, 0, 0, 1, -left, -top)
+    // At full cover, paint the moving veil only; no underlying map is visible.
+    drawPassage(c, travel, reduce ? 0 : t)
+    c.setTransform(1, 0, 0, 1, 0, 0)
+    return { left, top }
   }
   function rail({ name, x, y, scale }) {
     const isBridge = name === 'rail',
@@ -1592,6 +1734,10 @@ export function makeScene(canvas) {
   return {
     draw,
     prepareClassic,
+    prepareDestination,
+    stepDestination,
+    cancelClassic,
+    drawWaitingPassage,
     emit,
     portrait,
     inset,

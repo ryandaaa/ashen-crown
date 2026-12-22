@@ -55,6 +55,18 @@ img {
   color: var(--gold);
   background: var(--ink);
 }
+#passageStatus {
+  position: fixed;
+  bottom: max(24px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  color: #dcfaff;
+  background: #10192bcc;
+  border: 1px solid #76b8cc;
+  padding: 8px 18px;
+  font: 600 16px var(--display);
+  pointer-events: none;
+}
 button {
   pointer-events: auto;
   cursor: pointer;
