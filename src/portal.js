@@ -31,6 +31,51 @@ for (let v = -60; v <= 60; v += 2) {
   }
 }
 
+// Each sheared 2×2 cell occupies four distinct integer pixels. The portal
+// currently uses scale 1 in both areas; render its field as one small bitmap,
+// keeping the original clip, opacity, sparks and lightning on the scene canvas.
+const fieldLeft = -47, fieldTop = -84, fieldWidth = 94, fieldHeight = 168
+const littleEndian = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1
+const packedTones = tones.map(color => {
+  const rgb = Number.parseInt(color.slice(1), 16), r = rgb >> 16, g = rgb >> 8 & 255, b = rgb & 255
+  return littleEndian ? (255 << 24) | (b << 16) | (g << 8) | r : (r << 24) | (g << 16) | (b << 8) | 255
+})
+for (const cell of field) cell.offset = (cell.y - fieldTop) * fieldWidth + cell.x - fieldLeft
+let fieldBitmap
+function toneFor(cell, time, p) {
+  const wave = Math.sin(cell.phase + time * 1.65 + 4 * p)
+  const ripple = Math.sin(cell.ripple + time * 3.2 + 7 * p)
+  const band = Math.max(0, wave + 0.32 * ripple)
+  const light =
+    1 +
+    1.3 * cell.r +
+    band * band * (2.8 + p * 1.2) +
+    cell.rim * (4 + p) +
+    cell.core * (2 + 10 * p) +
+    1.5 * p
+  return Math.min(10, Math.floor(light))
+}
+function bitmapFor(time, p) {
+  if (!fieldBitmap) {
+    const canvas = document.createElement('canvas')
+    canvas.width = fieldWidth
+    canvas.height = fieldHeight
+    const context = canvas.getContext('2d')
+    const image = context.createImageData(fieldWidth, fieldHeight)
+    fieldBitmap = { canvas, context, image, pixels: new Uint32Array(image.data.buffer) }
+  }
+  const { canvas, context, image, pixels } = fieldBitmap
+  if (fieldBitmap.time === time && fieldBitmap.power === p) return canvas
+  for (const cell of field) {
+    const i = cell.offset, color = packedTones[toneFor(cell, time, p)]
+    pixels[i] = pixels[i + 1] = pixels[i + fieldWidth] = pixels[i + fieldWidth + 1] = color
+  }
+  context.putImageData(image, 0, 0)
+  fieldBitmap.time = time
+  fieldBitmap.power = p
+  return canvas
+}
+
 export function drawPortal(c, x, y, t, power = 0, reduce = false, scale = 1) {
   c.save()
   c.translate(x, y)
@@ -60,19 +105,14 @@ export function drawPortal(c, x, y, t, power = 0, reduce = false, scale = 1) {
   c.clip()
 
   c.globalAlpha = opacity * (0.78 + 0.22 * p)
-  for (const cell of field) {
-    const wave = Math.sin(cell.phase + time * 1.65 + 4 * p)
-    const ripple = Math.sin(cell.ripple + time * 3.2 + 7 * p)
-    const band = Math.max(0, wave + 0.32 * ripple)
-    const light =
-      1 +
-      1.3 * cell.r +
-      band * band * (2.8 + p * 1.2) +
-      cell.rim * (4 + p) +
-      cell.core * (2 + 10 * p) +
-      1.5 * p
-    c.fillStyle = tones[Math.min(10, Math.floor(light))]
-    c.fillRect(cell.x, cell.y, 2, 2)
+  if (scale === 1) {
+    c.drawImage(bitmapFor(time, p), fieldLeft, fieldTop)
+  } else {
+    // Preserve subpixel rasterization for any future non-unit gate scale.
+    for (const cell of field) {
+      c.fillStyle = tones[toneFor(cell, time, p)]
+      c.fillRect(cell.x, cell.y, 2, 2)
+    }
   }
   c.transform(1, 0.5, 0, 1, 0, 0)
   for (let i = 0; i < 52; i++) {

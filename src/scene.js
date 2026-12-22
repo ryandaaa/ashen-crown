@@ -1188,7 +1188,15 @@ export function makeScene(canvas) {
     const forest = game.woods,
       terrain = forest ? woodGround : ground
     activeLights = forest ? forestLights : lights
-    c.drawImage(terrain, -terrain.width / 2, -terrain.height / 2)
+    // Copy only the visible integer-aligned ground pixels. Preserve the old
+    // behavior at map edges (the source is clipped, not stretched).
+    const tx = -terrain.width / 2, ty = -terrain.height / 2
+    const gx = Math.max(left, tx), gy = Math.max(top, ty)
+    const gw = Math.min(right, tx + terrain.width) - gx
+    const gh = Math.min(bottom, ty + terrain.height) - gy
+    if (gw > 0 && gh > 0)
+      c.drawImage(terrain, gx - tx, gy - ty, gw, gh, gx, gy, gw, gh)
+
     let time = reduce ? 0 : t
     if (forest) drawFordRipples(c,time,left,right,top,bottom)
     const near = !travel && !!shutterProp && shutterNear(game.player, shutterProp.window)
@@ -1207,19 +1215,27 @@ export function makeScene(canvas) {
       const shadowReach = o.ay + 12
       return o.x + padX + shadowReach >= left && o.x - padX <= right
     })
-    let sun = 0.81 + Math.sin(time * 0.065) * 0.16
+    const sun = 0.81 + Math.sin(time * 0.065) * 0.16
+    const groundAlpha = c.globalAlpha
+    c.globalAlpha = 0.33
     for (const o of list) {
-      let { x, y, name, w, h, ax, ay } = o
+      const { x, y, name, w, h, ax, ay } = o
       if (!w || y > bottom + 20) continue
       if (x - ax > right + 160 || x - ax + w + ay < left) continue
-      c.save()
       const lift = ['tavern', 'cottage', 'bakehouse'].includes(name) ? w * 0.17 : 0
-      c.translate(x, y - lift)
-      c.transform(o.flip ? -1 : 1, 0, -sun, -0.29, 0, 0)
-      c.globalAlpha = 0.33
+      const flip = o.flip ? -1 : 1
+      // Reject the exact transformed rectangle (with a conservative pixel
+      // margin), rather than submitting off-screen shadows to the renderer.
+      const a = -ax * flip, b = (w - ax) * flip
+      if (x + Math.max(a, b) + sun * ay < left - 2 ||
+          x + Math.min(a, b) + sun * (ay - h) > right + 2 ||
+          y - lift + 0.29 * ay < top - 2 ||
+          y - lift + 0.29 * (ay - h) > bottom + 2) continue
+      c.setTransform(flip, 0, -sun, -0.29, x - left, y - lift - top)
       c.drawImage(shade[o.sprite], -ax, -ay, w, h)
-      c.restore()
     }
+    c.setTransform(1, 0, 0, 1, -left, -top)
+    c.globalAlpha = groundAlpha
     if (!travel) drawGuide(c, game, time, reduce, imgs.chevron)
     if(forest&&visible(TRAIL_HORN.x,TRAIL_HORN.y))list.push({...TRAIL_HORN,pilgrimHorn:true})
     if(!forest&&game.road&&right>540&&left<920&&bottom>-550&&top<-90)list.push(...outworkDrawItems(game.road))
@@ -1431,10 +1447,10 @@ export function makeScene(canvas) {
       }
       const obscured = y > p.y + 3 && y - p.y < h - 12 && Math.abs(p.x - x) < w * 0.48 + 8
       o.opacity = (o.opacity ?? 1) + ((obscured ? 0.32 : 1) - (o.opacity ?? 1)) * Math.min(1, dt * 13)
-      c.save()
+      const propAlpha = c.globalAlpha
       c.globalAlpha = o.opacity
-      c.translate(x, y)
-      if (o.flip) c.scale(-1, 1)
+      const px = o.flip ? 0 : x, py = o.flip ? 0 : y
+      if (o.flip) c.setTransform(-1, 0, 0, 1, x - left, y - top)
       if (!reduce && SWAY_TREES.has(name)) {
         const wind = Math.sin(time * 1.55 + x * 0.025) + 0.45 * Math.sin(time * 2.2 + y)
         const idx = Math.max(
@@ -1442,19 +1458,19 @@ export function makeScene(canvas) {
           Math.min(SWAY_FRAMES - 1, Math.round(((wind + SWAY_MAX) / (SWAY_MAX * 2)) * (SWAY_FRAMES - 1))),
         )
         const frames = getSwayFrames(name, w, h)
-        c.drawImage(frames[idx], -ax - SWAY_PAD, -ay)
-      } else c.drawImage(imgs[o.sprite], -ax, -ay, w, h)
+        c.drawImage(frames[idx], px - ax - SWAY_PAD, py - ay)
+      } else c.drawImage(imgs[o.sprite], px - ax, py - ay, w, h)
       if (o.sprite === 'narrative_house') {
         for (const layer of houseOverlays(game))
           if (imgs[layer]) {
-            c.drawImage(imgs[layer], -ax, -ay, w, h)
+            c.drawImage(imgs[layer], px - ax, py - ay, w, h)
             if (layer === 'narrative_sword_door') drawnSword = true
           }
       }
       if (o === shutterProp && shut && imgs.narrative_shutter_close) {
         // Same transform as the cottage; one 230x275 frame of the sheet covers the whole canvas.
         c.globalAlpha = o.opacity * shut.alpha
-        c.drawImage(imgs.narrative_shutter_close, shut.frame * 230, 0, 230, 275, -ax, -ay, w, h)
+        c.drawImage(imgs.narrative_shutter_close, shut.frame * 230, 0, 230, 275, px - ax, py - ay, w, h)
         c.globalAlpha = o.opacity
         drawnShutter = shut.frame
       }
@@ -1464,10 +1480,11 @@ export function makeScene(canvas) {
         const [mx, my] = doorMark[name],
           k = o.scale,
           cx = mx * k - ax
-        if (o.flip) c.scale(-1, 1)
-        c.drawImage(imgs.narrative_chalk, (o.flip ? -cx : cx) - 8 * k, my * k - ay - 9 * k, 16 * k, 18 * k)
+        if (o.flip) c.setTransform(1, 0, 0, 1, x - left, y - top)
+        c.drawImage(imgs.narrative_chalk, px + (o.flip ? -cx : cx) - 8 * k, py + my * k - ay - 9 * k, 16 * k, 18 * k)
       }
-      c.restore()
+      if (o.flip) c.setTransform(1, 0, 0, 1, -left, -top)
+      c.globalAlpha = propAlpha
       if (name === 'gate' && game.finished && (!forest || x < 0)) {
         drawPortal(c, x, y, time, travel?.power ?? 0, reduce, o.scale)
         glow(x, y - 67, 85, '#2cf5ff', 0.18)
@@ -1476,8 +1493,11 @@ export function makeScene(canvas) {
     for (const [x, y] of forest ? [] : smoke) {
       for (let i = 0; i < 8; i++) {
         let v = (time * 0.18 + i / 8) % 1
+        const sx = x + v * 50 + Math.sin(v * 8) * 9, sy = y - v * 119
+        const rx = 6 + v * 13, ry = 6 + v * 11
+        if (sx + rx < left - 2 || sx - rx > right + 2 || sy + ry < top - 2 || sy - ry > bottom + 2) continue
         c.globalAlpha = (1 - v) * 0.22
-        oval(x + v * 50 + Math.sin(v * 8) * 9, y - v * 119, 6 + v * 13, 6 + v * 11, '#fff0cd')
+        oval(sx, sy, rx, ry, '#fff0cd')
       }
     }
     c.globalAlpha = 1

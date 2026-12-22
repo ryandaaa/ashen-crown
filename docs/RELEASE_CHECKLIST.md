@@ -10,6 +10,7 @@ npm test
 npm run build
 npm run test:browser
 npm run test:classic-loading
+npm run test:classic-render
 npm run test:ward
 npm run test:emberfall-shelter
 npm run test:outworks
@@ -61,7 +62,7 @@ npm run test:route
 npm run pack:release -- --label rc1
 ```
 
-For constrained machines use a working Chromium path with `CHROMIUM_PATH`; for slow startup increase the general browser test timeout with `ASHEN_BROWSER_TIMEOUT=120000`. For focused scene sampling run `PERF_SCENES=campaign-ship,campaign-market PERF_PROFILE=1280x800-4x npm run perf`. The profiler records cold navigation-to-HUD time separately from frame intervals; override the navigation timeout with `PERF_TIMEOUT_MS` and use `PERF_GAME_URL` for an exact earlier offline build. The classic-loading check verifies cold allocation, save collision validation and actual portal revisits; `ASHEN_BASELINE_URL` optionally compares whole terrain pixels with a known earlier standalone build. The release browser test serves the production assets beneath a nested HTTP path, checks touch menu, save export, cancellation, import and persistence. The route runner drives the simulation from the first post-Ironhold memories through the ending, not a human session.
+For constrained machines use a working Chromium path with `CHROMIUM_PATH`; for slow startup increase the general browser test timeout with `ASHEN_BROWSER_TIMEOUT=120000`. For focused scene sampling run `PERF_SCENES=campaign-ship,campaign-market PERF_PROFILE=1280x800-4x npm run perf`. The profiler records cold navigation-to-HUD time separately from frame intervals; override the navigation timeout with `PERF_TIMEOUT_MS` and use `PERF_GAME_URL` for an exact earlier offline build. The classic-loading check verifies cold allocation, save collision validation and actual portal revisits; `ASHEN_BASELINE_URL` optionally compares whole terrain pixels with a known earlier standalone build. The classic-render check verifies integer viewport clipping, balanced canvas state, cached portal use, and changing portal phases against the original per-cell path; the same optional baseline URL compares complete initial scene pixels offline. The release browser test serves the production assets beneath a nested HTTP path, checks touch menu, save export, cancellation, import and persistence. The route runner drives the simulation from the first post-Ironhold memories through the ending, not a human session.
 
 ## Before dropping the RC label
 

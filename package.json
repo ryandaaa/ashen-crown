@@ -6,6 +6,7 @@
     "test": "node --test",
     "dev": "vite",
     "build": "vite build && node scripts/standalone.mjs",
+    "test:classic-render": "node scripts/check-classic-render.mjs",
     "test:classic-loading": "node scripts/check-classic-loading.mjs",
     "test:browser": "node scripts/check-browser.mjs",
     "test:gate-braces": "node scripts/check-gate-braces.mjs",
