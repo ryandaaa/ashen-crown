@@ -36,6 +36,7 @@ npm run test:embers
 npm run test:mint-transfer
 npm run test:stair-balance
 npm run test:vault-floor
+npm run test:field-redoubt
 npm run test:field-charge
 npm run test:banner-ford
 npm run test:banner

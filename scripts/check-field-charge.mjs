@@ -15,7 +15,7 @@ const shot=(p,s)=>screenshot(p,process.env.ASHEN_FIELD_SHOTS,s)
 const hp=async p=>Number.parseInt(await p.locator('#hp span').textContent(),10)
 let crossing
 try{
-  let p=await openCampaign(browser,{campaign:{chapter:8,layout:2,beat:0}},errors)
+  let p=await openCampaign(browser,{campaign:{chapter:8,layout:2,beat:0,field:0}},errors)
   await guard(p)
   for(let n=0;n<FIELD_STOPS.length;n++){
     console.log('Field phase '+n+' '+point(n).name)

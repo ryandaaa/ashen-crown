@@ -1,3 +1,4 @@
+import {redoubtMark} from '../src/fieldRedoubt.js'
 import {granaryMark} from '../src/granaryYard.js'
 import {arcadeMark} from '../src/marketArcade.js'
 import assert from 'node:assert/strict'
@@ -52,7 +53,7 @@ try {
     const title = 'Chapter ' + ROMAN[chapter] + ' · ' + data.title
     assert.equal(await page.locator('#mission strong').textContent(), title)
     const intro = chapter === 8
-      ? FIELD_STOPS[0].name
+      ? redoubtMark({phase:0,lane:0}).name
       : chapter === 9 ? granaryMark({phase:0,lane:0}).name
       : chapter === 11 ? arcadeMark({phase:0,lane:0}).name
       : chapter === 6 ? NAVE_STOPS[0].name

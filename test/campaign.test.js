@@ -48,7 +48,7 @@ test('each objective advances to a restorable checkpoint; starting before a trig
       game = at(chapter, 0)
     for (const [i, beat] of data.beats.entries()) {
       assert.equal(game.index, i)
-      assert.ok(game.objective()[0].includes(game.granaryStop?game.target.name:['west-passage','portcullis','ossuary','market-crossing','cistern','frozen-river','draft-pass','signal-optic','field-line','banner-ford','stair-balance','royal-stair','textile-yard','mint-transfer','public-approach','nave-screen','market-arcade'].includes(beat.kind) ? game.target.name : beat.kind === 'north-pass' ? game.northStop.name : beat.kind === 'haul' ? 'Hitch the grain sled' : beat.kind === 'capstan' ? 'Take the capstan bar' : beat.kind === 'awnings' ? game.awningRow.name : beat.kind === 'vault-floor' ? game.vaultSpan.name : beat.kind === 'banner-escort' ? game.bannerStop().name : beat.kind === 'rolling-cargo' ? game.target.name : beat.kind === 'relay' || beat.kind === 'brace-gate' ? game.target.name : game.circuit?.[0].name ?? beat.name))
+      assert.ok(game.objective()[0].includes(game.granaryStop||game.redoubtStop?game.target.name:['west-passage','portcullis','ossuary','market-crossing','cistern','frozen-river','draft-pass','signal-optic','field-line','banner-ford','stair-balance','royal-stair','textile-yard','mint-transfer','public-approach','nave-screen','market-arcade'].includes(beat.kind) ? game.target.name : beat.kind === 'north-pass' ? game.northStop.name : beat.kind === 'haul' ? 'Hitch the grain sled' : beat.kind === 'capstan' ? 'Take the capstan bar' : beat.kind === 'awnings' ? game.awningRow.name : beat.kind === 'vault-floor' ? game.vaultSpan.name : beat.kind === 'banner-escort' ? game.bannerStop().name : beat.kind === 'rolling-cargo' ? game.target.name : beat.kind === 'relay' || beat.kind === 'brace-gate' ? game.target.name : game.circuit?.[0].name ?? beat.name))
       assert.equal(game.blocked(game.target.x, game.target.y), false)
       Object.assign(game.player, game.target)
       if(beat.kind==='market-crossing'){
@@ -68,7 +68,7 @@ test('each objective advances to a restorable checkpoint; starting before a trig
           if(game.squadStarted)game.enemies.length=0
         }
       } else if(beat.kind==='field-line'){
-        for(let j=0;j<18&&game.index===i;j++){
+        for(let j=0;j<260&&game.index===i;j++){
           const t=game.target
           Object.assign(game.player,{x:t.x,y:t.y})
           game.step(1/60,{guard:true})

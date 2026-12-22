@@ -1,3 +1,4 @@
+import {REDOUBT_BLOCKS,REDOUBT_GATE,REDOUBT_TRENCH,REDOUBT_CHARGE,redoubtWidth} from './fieldRedoubt.js'
 import {GRANARY_BLOCKS,GRANARY_GATE,GRANARY_ICE,granaryWidth} from './granaryYard.js'
 import {ARCADE_BLOCKS,ARCADE_GATE,ARCADE_LAMPS,arcadeLamp,arcadeWidth} from './marketArcade.js'
 import {NAVE_BLOCKS,NAVE_PIVOT,NAVE_POSTERN,NAVE_PIVOT_PHASE,naveWidth,naveLeaf,naveGrip} from './naveScreen.js'
@@ -286,6 +287,7 @@ function paintGround(c, game, bounds, imgs) {
   if(game.chapter===6&&!game.memory)paintOuterNave(c,game,bounds,'static')
   if(game.chapter===11&&!game.memory)paintClothArcade(c,game,bounds,imgs,'static')
   if(game.chapter===9&&!game.memory)paintGranaryYard(c,game,bounds,imgs,'static')
+  if(game.chapter===8&&!game.memory)paintFieldRedoubt(c,game,bounds,imgs,'static')
 }
 // The ruined city is rendered as cut-away masonry. Upper wall fragments
 // stay within their collision footprint so narrow lanes remain readable.
@@ -2241,6 +2243,135 @@ function paintBannerFord(c,game,bounds,time) {
   }
 }
 
+// The broken camp is a traversable fieldwork, not a decorative procession.
+// Its ditch, planks and gate all use the authored collision geometry.
+function paintFieldRedoubt(c,game,bounds,imgs,layer){
+  const {left,right}=bounds,yAt=x=>pathY(game.data.path,x)
+  if(left>-1700||right<-4500)return
+  const visible=(a,b,pad=65)=>a<right+pad&&b>left-pad
+  const q=(x,o,h=0)=>[x,yAt(x)+o-h]
+  const slab=(a,b,lo,hi,h,top,front)=>{
+    poly(c,[q(a,lo),q(b,lo),q(b,hi),q(a,hi)],'#49383d')
+    poly(c,[q(a,hi,h),q(b,hi,h),q(b,hi),q(a,hi)],front)
+    poly(c,[q(a,lo,h),q(b,lo,h),q(b,hi,h),q(a,hi,h)],top)
+  }
+  if(layer==='static'){
+    // Ragged camps and wheel fragments remain outside the walkable rim.
+    for(let x=-4390;x<-1840;x+=207){
+      if(!visible(x,x+80))continue
+      const w=redoubtWidth(x),k=Math.floor((x+4390)/207)%3
+      if(w<210)continue
+      const side=k===1?1:-1
+      prop(c,imgs,k===0?'standard':k===1?'cart':'stump',x+36,yAt(x)+side*(w+(side===1?108:25)),.47+seed(x,k,8)*.15)
+      if(k===0)prop(c,imgs,'rock',x+105,yAt(x)-w-24,.44)
+    }
+    const t=REDOUBT_TRENCH,w=redoubtWidth(t.left)+4
+    if(visible(t.left,t.right)){
+      const lo=t.gap-t.opening,hi=t.gap+t.opening
+      for(const [a,z] of [[-w,lo],[hi,w]]){
+        poly(c,[q(t.left,a),q(t.right,a),q(t.right,z),q(t.left,z)],'#30282f')
+        for(let o=a;o<z;o+=18){
+          const e=Math.min(z,o+18),h=6+Math.floor(seed(o,2,7)*10)
+          poly(c,[q(t.left,o,h),q(t.left+12,o+2),q(t.left+10,e),q(t.left,e,h)],'#806252')
+          poly(c,[q(t.right-15,o),q(t.right,o,h),q(t.right,e,h),q(t.right-18,e)],'#654c46')
+          if(seed(o,5,9)>.55)poly(c,[q(t.left+17,o+4),q(t.left+39,o+1),q(t.left+48,o+4),q(t.left+21,o+7)],'#55413f')
+        }
+      }
+      slab(t.left-4,t.right+4,lo,hi,3,'#9c825f','#58443c')
+      for(let o=lo+2;o<hi;o+=8){
+        const e=Math.min(hi,o+7),k=seed(o,t.left,7)
+        poly(c,[q(t.left-3,o,4),q(t.right+3,o+1,4),q(t.right+2,e,4),q(t.left-2,e,4)],k>.5?'#b59c72':'#8f7658')
+      }
+      poly(c,[q(t.left-8,lo,6),q(t.right+8,lo,6),q(t.right+8,lo+4,6),q(t.left-8,lo+4,6)],'#54423b')
+      poly(c,[q(t.left-8,hi-4,6),q(t.right+8,hi-4,6),q(t.right+8,hi,6),q(t.left-8,hi,6)],'#54423b')
+    }
+    for(const {x0:a,x1:z,o0:lo,o1:hi,kind} of REDOUBT_BLOCKS){
+      if(!visible(a,z))continue
+      if(kind==='shelter'){
+        // Collapsed wagon shelter with missing canvas and broken rafters.
+        slab(a,z,lo,hi,16,'#7c695c','#4b3d3e')
+        for(let x=a+4;x<z-8;x+=28){
+          const h=26+Math.floor(seed(x,3,7)*16),mid=(lo+hi)/2
+          poly(c,[q(x,lo,16),q(x+6,lo,16),q(x+12,mid,h+13),q(x+5,mid,h+13)],'#b49b78')
+          poly(c,[q(x+5,mid,h+13),q(x+12,mid,h+13),q(x+13,hi,14),q(x+7,hi,14)],'#8a755e')
+          if(seed(x,8,12)>.38){
+            const end=Math.min(z,x+26),tear=5+Math.floor(seed(x,7,19)*9)
+            poly(c,[q(x,lo,16),q(end,lo,16),q(end+3,mid,h+8),q(x+5,mid,h+9)],'#63505b')
+            poly(c,[q(x+5,mid,h+9),q(end+3,mid,h+8),q(end+4,hi-tear,14+tear*.45),q(end-8,hi-5,15),q(x+8,hi,15)],'#82666a')
+            for(let row=0;row<3;row++){
+              const o=mid+(hi-mid)*row/3,roof=h+9-(h-5)*row/3
+              poly(c,[q(x+8,o,roof),q(end-2,o+1,roof),q(end,o+3,roof),q(x+8,o+2,roof)],row%2?'#9a7a74':'#634e57')
+            }
+          }
+        }
+        for(let x=a+18;x<z-23;x+=67){
+          // Splintered axle and a shaded wheel stay within the ruin's
+          // footprint: no bright stock sprites pasted on the roof.
+          const y=yAt(x)+hi-13
+          dot(c,x,y,12,13,'#42343a','#897054')
+          dot(c,x,y,3,4,'#b79b78')
+          poly(c,[q(x+7,hi-7,8),q(x+47,hi-17,5),q(x+44,hi-12,4),q(x+5,hi-2,5)],'#ad8d66')
+        }
+      }else if(kind==='wagon'){
+        slab(a,z,lo,hi,18,'#796755','#50403c')
+        for(let x=a+5;x<z-8;x+=13){
+          const f=lo+5+Math.floor(seed(x,4,8)*12)
+          poly(c,[q(x,lo,19),q(x+3,lo,19),q(x+3,hi,19),q(x,hi,19)],'#ae9069')
+          poly(c,[q(x+4,f,19),q(x+10,f+2,19),q(x+9,hi-7,19),q(x+6,hi-11,19)],'#59433f')
+        }
+        for(const x of [a+13,z-13]){
+          const y=yAt(x)+hi-9
+          dot(c,x,y,10,12,'#332b2e','#876b4e')
+          dot(c,x,y,3,4,'#c1a47b')
+        }
+      }else{
+        slab(a,z,lo,hi,9,'#8d715d','#614847')
+        for(let x=a+4;x<z-4;x+=17)for(let o=lo+5;o<hi-5;o+=20){
+          const h=8+Math.floor(seed(x,o,10)*7)
+          poly(c,[q(x,o,h),q(x+12,o+1,h),q(x+16,o+10,h-2),q(x+2,o+12,h)],'#a38972')
+        }
+        if(kind==='stakes'){
+          for(let x=a+6;x<z-4;x+=18){
+            poly(c,[q(x,hi-3),q(x+5,hi-4),q(x+9,hi-3,29),q(x+4,hi-4,35)],'#8d7052')
+          }
+        }
+      }
+    }
+    const g=REDOUBT_GATE,w2=redoubtWidth(g.x)+4
+    if(visible(g.x-g.half,g.x+g.half)){
+      for(const [a,b] of [[-w2,g.gap-g.opening],[g.gap+g.opening,w2]]){
+        slab(g.x-g.half,g.x+g.half,a,b,13,'#806957','#5b4542')
+        for(let o=a;o<b;o+=17){
+          const end=Math.min(b,o+16),h=15+Math.round(seed(g.x,o,7)*8)
+          slab(g.x-g.half,g.x+g.half,o,end,h,seed(g.x,o,5)>.55?'#9d826a':'#8a715f','#665047')
+          poly(c,[q(g.x-10,o+2,h+1),q(g.x+9,o+1,h+1),q(g.x+8,o+4,h+1),q(g.x-9,o+5,h+1)],'#bb9f80')
+        }
+      }
+      for(const o of [g.gap-g.opening,g.gap+g.opening])slab(g.x-18,g.x+18,o-4,o+4,36,'#b19773','#69523f')
+    }
+    return
+  }
+  const g=REDOUBT_GATE
+  if(visible(g.x-90,g.x+90)){
+    const lo=g.gap-g.opening,hi=g.gap+g.opening
+    if(!game.redoubtOpen){
+      slab(g.x-g.half,g.x+g.half,lo,hi,23,'#a08562','#654b3b')
+      for(let o=lo+2;o<hi;o+=10){
+        const h=25+Math.floor(seed(o,g.x,4)*10)
+        poly(c,[q(g.x-10,o),q(g.x+10,o+2),q(g.x+10,o+2,h-4),q(g.x,o,h),q(g.x-10,o,h-4)],'#806448')
+        poly(c,[q(g.x-8,o+1,h-5),q(g.x-5,o+2,h-5),q(g.x-5,o+2,3),q(g.x-8,o+1,3)],'#b79b72')
+      }
+    }else{
+      // Broken fragments settle against the two posts; the middle is
+      // visibly and physically clear after the mounted body crosses.
+      for(const [o,sign] of [[lo,-1],[hi,1]])for(let n=0;n<4;n++){
+        const x=g.x-25+n*13,off=o+sign*(n*3+1)
+        poly(c,[q(x,off),q(x+23,off+sign*5),q(x+22,off+sign*8),q(x-2,off+3)],'#a38764')
+      }
+    }
+  }
+}
+
 function paintChargeField(c,game,bounds,imgs) {
   const yAt=x=>pathY(game.data.path,x)
   const q=(x,o,h=0)=>[x,yAt(x)+o-h]
@@ -2268,11 +2399,11 @@ function paintChargeField(c,game,bounds,imgs) {
       poly(c,[[x+2,y-25],[x+15,y-23],[x+11,y-14],[x+3,y-16]],'#866357')
     }
   }
-  const lanes=[...OPENING_CHARGES,...CAPTAIN_CHARGES]
-  const active=new Set(game.chargeLanes)
+  const lanes=[...OPENING_CHARGES,...CAPTAIN_CHARGES,REDOUBT_CHARGE]
+  const active=new Map(game.chargeLanes.map(lane=>[lane.id,lane]))
   for(const lane of lanes){
     if(lane.from<bounds.left-60||lane.to>bounds.right+60)continue
-    const state=active.has(lane)?chargeFrame(lane,game.elapsed):null
+    const state=active.has(lane.id)?chargeFrame(active.get(lane.id),game.elapsed):null
     const warning=state?.kind==='warning',off=lane.offset,half=lane.half
     const from=Math.max(lane.to,Math.floor((bounds.left-35)/29)*29),to=Math.min(lane.from,bounds.right+35)
     for(let x=from;x<to;x+=29){
@@ -2498,6 +2629,7 @@ export function drawCampaignTerrain(c, game, bounds, imgs, time) {
     paintRollingCargo(c,imgs,loads)
   }
   if (game.chapter === 8 && !game.memory) {
+    paintFieldRedoubt(c,game,bounds,imgs,'dynamic')
     paintChargeField(c,game,bounds,imgs)
     paintBannerFord(c,game,bounds,time)
   }

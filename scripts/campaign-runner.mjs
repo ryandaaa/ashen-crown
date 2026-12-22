@@ -1,3 +1,4 @@
+import {redoubtPoint} from '../src/fieldRedoubt.js'
 import {granaryPoint} from '../src/granaryYard.js'
 import { arcadePoint } from '../src/marketArcade.js'
 import { MINT_SWITCH,mintSwitchFree,mintParked,mintContact,mintRailOffset } from '../src/mintTransfer.js'
@@ -15,7 +16,7 @@ export function runCampaign(seed = { chapter: 4, memory: 2, beat: 0 }, options={
   for (let index = 0; state; index++) {
     const game = new CampaignGame(state)
     const actualTextileSides=[0,0]
-    let actualArcadeLane=0,actualGranaryLane=0
+    let actualArcadeLane=0,actualGranaryLane=0,actualRedoubtLane=0
     let ticks = 0,
       deaths = 0,
       bound = 0,
@@ -26,10 +27,11 @@ export function runCampaign(seed = { chapter: 4, memory: 2, beat: 0 }, options={
           ? STAIR_WEIGHTS[(game.stair.mask&1)?1:0] : null,
         rail=game.mintStop?.action==='rail'&&!mintParked(game.mint),
         wantSwitch=rail&&mintSwitchFree(game.mint)&&options.mintBranch&&game.mint.branch!==options.mintBranch,
+        redoubtSide=game.redoubtStop?.action==='choose'?options.redoubtSide:null,
         granarySide=game.granaryStop?.action==='choose'?options.granarySide:null,
         arcadeSide=game.arcadeStop?.action==='choose'?options.arcadeSide:null,
         selectedSide=game.textileStop?.action==='choose'?options.textileSides?.[game.textile.phase===0?0:1]:null,
-        t = granarySide?granaryPoint(game.granary,granarySide,x=>pathY(game.data.path,x)):arcadeSide?arcadePoint(game.arcade,arcadeSide,x=>pathY(game.data.path,x)):wantSwitch?{x:MINT_SWITCH.x,y:pathY(game.data.path,MINT_SWITCH.x)+MINT_SWITCH.offset}:selectedSide?textilePoint(game.textile,selectedSide,x=>pathY(game.data.path,x)):pick ? stairPoint(pick,x=>pathY(game.data.path,x)) : game.sled ? game.objective()[1] : game.target
+        t = redoubtSide?redoubtPoint(game.redoubt,redoubtSide,x=>pathY(game.data.path,x)):granarySide?granaryPoint(game.granary,granarySide,x=>pathY(game.data.path,x)):arcadeSide?arcadePoint(game.arcade,arcadeSide,x=>pathY(game.data.path,x)):wantSwitch?{x:MINT_SWITCH.x,y:pathY(game.data.path,MINT_SWITCH.x)+MINT_SWITCH.offset}:selectedSide?textilePoint(game.textile,selectedSide,x=>pathY(game.data.path,x)):pick ? stairPoint(pick,x=>pathY(game.data.path,x)) : game.sled ? game.objective()[1] : game.target
       if (game.index !== last) {
         bound = 0
         last = game.index
@@ -68,9 +70,9 @@ export function runCampaign(seed = { chapter: 4, memory: 2, beat: 0 }, options={
         const x = p.x + Math.sign(go.x - p.x) * 56
         go = { x, y: pathY(game.data.path, x) }
       }
-      if((game.textileStop||game.mintStop||game.approachStop||game.naveStop||game.arcadeStop||game.granaryStop)&&!pushing&&dist(p,go)>28)go=nextWaypoint(p,go,(x,y)=>!game.canStand(x,y,5))
+      if((game.textileStop||game.mintStop||game.approachStop||game.naveStop||game.arcadeStop||game.granaryStop||game.redoubtStop)&&!pushing&&dist(p,go)>28)go=nextWaypoint(p,go,(x,y)=>!game.canStand(x,y,5))
       const cutting=game.cisternStop?.action==='cut'||game.textileStop?.action==='cut'
-      const guard = game.granaryStop?.action==='ice' || !!game.naveEngaged || !!game.fordStop || game.fieldStop&&game.field===4 || !!game.opticStop || !!game.draftStop || game.riverStop && game.river===2 || game.carriedLamp || ['ember', 'vault-floor', 'rolling-cargo', 'portcullis'].includes(game.beat.kind) || game.data.unarmed || (ticks % 24 < 11 && !!e)
+      const guard = game.redoubtStop?.action==='hide'||game.granaryStop?.action==='ice' || !!game.naveEngaged || !!game.fordStop || game.fieldStop&&game.field===4 || !!game.opticStop || !!game.draftStop || game.riverStop && game.river===2 || game.carriedLamp || ['ember', 'vault-floor', 'rolling-cargo', 'portcullis'].includes(game.beat.kind) || game.data.unarmed || (ticks % 24 < 11 && !!e)
       const dx = go.x - p.x,
         dy = go.y - p.y
       const input = {
@@ -84,12 +86,13 @@ export function runCampaign(seed = { chapter: 4, memory: 2, beat: 0 }, options={
         e: !!e && ticks % 11 === 0,
         r: !!e && ticks % 13 === 0,
       }
-      if (e&&(!(game.mintStop||game.approachStop||game.naveStop||game.granaryStop)||dist(p,e)<45)) {
+      if (e&&(!(game.mintStop||game.approachStop||game.naveStop||game.granaryStop||game.redoubtStop)||dist(p,e)<45)) {
         if (Math.abs(dx) < 26) input.x = 0
         if (Math.abs(dy) < 21) input.y = 0
       }
       if(pushing){input.x=1;input.y=between(p.y,go.y)}
       const events = game.step(1 / 60, input)
+      if(game.redoubtStop&&game.redoubt.lane)actualRedoubtLane=game.redoubt.lane
       if(game.granaryStop&&game.granary.lane)actualGranaryLane=game.granary.lane
       if(game.arcadeStop&&game.arcade.lane)actualArcadeLane=game.arcade.lane
       if(game.textileStop){
@@ -105,6 +108,7 @@ export function runCampaign(seed = { chapter: 4, memory: 2, beat: 0 }, options={
       memory: game.memory,
       seconds: Number((ticks / 60).toFixed(1)),
       deaths,
+      ...(options.redoubtSide&&game.chapter===8&&!game.memory?{redoubtSide:actualRedoubtLane}:{}),
       ...(options.granarySide&&game.chapter===9&&!game.memory?{granarySide:actualGranaryLane}:{}),
       ...(options.arcadeSide&&game.chapter===11&&!game.memory?{arcadeSide:actualArcadeLane}:{}),
       ...(options.textileSides&&game.chapter===10&&!game.memory?{textileSides:actualTextileSides}:{}),

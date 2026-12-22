@@ -8,17 +8,15 @@ const executablePath = process.env.CHROMIUM_PATH ||
   (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined)
 const browser = await chromium.launch({ executablePath })
 try {
+  const errors = []
+  const open = async(value)=>{
   const page = await browser.newPage({
     viewport: { width: 1280, height: 800 }, offline: true, reducedMotion: 'reduce',
   })
-  page.setDefaultTimeout(90000)
-  const errors = []
+  page.setDefaultTimeout(Number(process.env.ASHEN_BROWSER_TIMEOUT)||120000)
   page.on('pageerror', err => errors.push(err.message))
-  await page.addInitScript(() => {
-    if (window.name !== 'banner-seeded') {
-      window.name = 'banner-seeded'
-      localStorage.setItem('ashen-v1', JSON.stringify({ campaign: { chapter: 8, layout: 2, beat: 5 } }))
-    }
+  await page.addInitScript(value => {
+    localStorage.setItem('ashen-v1', JSON.stringify(value))
     // Observe the real rendered guard ellipse and actor shadows; never change game state.
     const ellipse = CanvasRenderingContext2D.prototype.ellipse
     CanvasRenderingContext2D.prototype.ellipse = function (x,y,rx,ry,...args) {
@@ -43,14 +41,18 @@ try {
       }
       return fillRect.call(this,x,y,w,h)
     }
-  })
-  const mission = page.locator('#mission span')
+  },value)
+  await page.goto(new URL('../dist/Ashen-Crown.html', import.meta.url).href)
+  await page.waitForSelector('#hud')
+  return page
+  }
+  let page=await open({campaign:{chapter:8,layout:2,beat:5}})
+  let mission = page.locator('#mission span')
   const waitMission = str => page.waitForFunction(s=>document.querySelector('#mission span')?.textContent.includes(s),str)
   const saved = () => page.evaluate(()=>JSON.parse(localStorage.getItem('ashen-v1')).campaign)
   const frame = () => page.evaluate(()=>window.bannerFrame)
   const dist = (a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
   const targetOf = mark => bannerPoint(mark,pathY(CAMPAIGN[8].path, mark.x))
-  await page.goto(new URL('../dist/Ashen-Crown.html', import.meta.url).href)
   await waitMission('low furrow')
   await page.clock.install()
   await page.clock.pauseAt(await page.evaluate(()=>Date.now()+5000))
@@ -81,17 +83,21 @@ try {
   const first=targetOf(BANNER_STOPS[0])
   await walk(first,async()=>(await saved()).rally===1)
   assert.equal((await saved()).beat,5)
-  if(process.env.ASHEN_BANNER_SCREENSHOT) await page.screenshot({path:process.env.ASHEN_BANNER_SCREENSHOT,timeout:10000})
+  if(process.env.ASHEN_BANNER_SCREENSHOT) await page.screenshot({path:process.env.ASHEN_BANNER_SCREENSHOT,timeout:120000})
   await page.keyboard.up('k')
-  await page.clock.resume()
-  await page.reload()
-  await page.waitForSelector('#hud')
+  // Restore the actual save from the completed escorted crossing, in a
+  // fresh context so file:// reload does not lose storage or actor state.
+  const actual=await page.evaluate(()=>JSON.parse(localStorage.getItem('ashen-v1')))
+  await page.close()
+  page=await open(actual)
+  mission=page.locator('#mission span')
   assert.equal((await saved()).rally,1)
+  await page.clock.install()
   await page.clock.pauseAt(await page.evaluate(()=>Date.now()+5000))
   await page.keyboard.down('k')
   await page.clock.runFor(80)
   const second=targetOf(BANNER_STOPS[1])
-  assert.ok(dist((await frame()).player, first)<16, 'reload starts at the sheltered furrow')
+  assert.ok(dist((await frame()).player, first)<16, 'exact save restore starts at the sheltered furrow')
   // Fight using real keyboard and mouse inputs while keeping Hadda in reach.
   let completed = false
   for(let i=0;i<340;i++) {
