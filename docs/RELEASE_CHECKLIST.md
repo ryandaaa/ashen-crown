@@ -37,6 +37,7 @@ npm run test:field-charge
 npm run test:banner-ford
 npm run test:banner
 npm run test:rolling-cargo
+npm run test:public-approach
 npm run test:gate-braces
 npm run test:west-pass
 npm run test:royal-stair

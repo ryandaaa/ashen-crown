@@ -117,11 +117,7 @@ export const SETPIECES = {
       'The door won’t rattle while you cross.',
     ),
   ],
-  '12:0': [
-    pin(-67, -56, 'Slip the pawl into the ratchet', 'Brask had oiled the first tooth.'),
-    pin(5, 60, 'Release the far chain', 'The loose end lands inside the wall.'),
-    pin(83, -42, 'Turn the winch from inside', 'The old gate moves one tooth at a time.'),
-  ],
+
 
 }
 

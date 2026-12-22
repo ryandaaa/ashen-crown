@@ -1,3 +1,4 @@
+import {PUBLIC_MIN,PUBLIC_WIDE,PUBLIC_END,publicWidth,readPublicApproach,publicPoint,publicCheckpoint,publicBlocked} from './publicApproach.js'
 import { MINT_BEAT,MINT_END,MINT_INITIAL,MINT_WIDE,MINT_CART,MINT_RAIL_SQUAD,mintWidth,readMint,mintFinished,mintBlocked,mintSwitchPrompt,mintPoint,mintCheckpoint,mintParked,pushMintCart } from './mintTransfer.js'
 import { TEXTILE_BEAT, TEXTILE_END, textileWidth, textileBlocked, readTextile, textilePoint, textileCheckpoint, textileSide } from './textileQuarter.js'
 import { ROYAL_STAIR_BEAT, ROYAL_STOPS, ROYAL_ACTION_NOTES, royalPoint, readRoyalStair, royalStairBlocked, royalTarget } from './royalStair.js'
@@ -97,6 +98,7 @@ export function readCampaignSave(raw) {
   const riverBowDown = data.beats[beat]?.kind === 'frozen-river' && raw.riverBowDown === true
   const royal = data.beats[beat]?.kind === 'royal-stair' ? readRoyalStair(raw.royal) : 0
   const stair = data.beats[beat]?.kind === 'stair-balance' ? readStairBalance(raw.stair) : null
+  const approach=data.beats[beat]?.kind==='public-approach'?readPublicApproach(raw.approach,raw.circuit):0
   const mint=data.beats[beat]?.kind==='mint-transfer'?readMint(raw.mint):null
   const mintBranch=raw.chapter===7&&!memory&&beat>MINT_BEAT&&raw.mintBranch===1?1:-1
   const textile=data.beats[beat]?.kind==='textile-yard'?readTextile(raw.textile):null
@@ -119,6 +121,7 @@ export function readCampaignSave(raw) {
     ...(cistern ? { cistern } : {}),
     ...(textile?.phase ? { textile } : {}),
     ...(mint?.phase ? { mint } : {}),
+    ...(approach?{approach}:{}),
     ...(mintBranch===1?{mintBranch}:{}),
     ...(field ? { field } : {}),
     ...(ford ? { ford } : {}),
@@ -177,10 +180,10 @@ export class CampaignGame extends Game {
     const s = readCampaignSave(raw)
     if (!s) throw new RangeError('Invalid Ashen Crown campaign checkpoint')
     const data = s.memory ? INTERLUDES[s.memory] : CAMPAIGN[s.chapter]
-    const minX = s.chapter===8&&!s.memory?FIELD_MIN:data.path[0][0]-192,
+    const minX = s.chapter===12&&!s.memory?PUBLIC_MIN:s.chapter===8&&!s.memory?FIELD_MIN:data.path[0][0]-192,
       maxX = data.path.at(-1)[0] + 168
     const wide = corridorWidth(data.style)
-    const widthAt=s.chapter===10&&!s.memory?textileWidth:s.chapter===7&&!s.memory?mintWidth:()=>wide
+    const widthAt=s.chapter===12&&!s.memory?publicWidth:s.chapter===10&&!s.memory?textileWidth:s.chapter===7&&!s.memory?mintWidth:()=>wide
     super(
       (x, y) => x < minX || x > maxX || Math.abs(y - pathY(data.path, x)) > widthAt(x),
       () => false,
@@ -206,6 +209,7 @@ export class CampaignGame extends Game {
     this.north = s.north || 0
     this.cistern = s.cistern || 0
     this.textile=readTextile(s.textile)
+    this.approach=s.approach||0
     this.mint=readMint(s.mint)
     this.mintBranch=s.mintBranch===1?1:-1
     this.stair = readStairBalance(s.stair)
@@ -235,7 +239,8 @@ export class CampaignGame extends Game {
       const old = this.blocked
       this.blocked = (x, y) => old(x,y) || westGeometryBlocked(x, y-pathY(data.path,x),
         this.index < 3 || (this.index === 3 && !this.portcullis)) ||
-        royalStairBlocked(x,y-pathY(data.path,x),this.royalPhase)
+        royalStairBlocked(x,y-pathY(data.path,x),this.royalPhase)||
+        publicBlocked(x,y-pathY(data.path,x),this.approachPhase)
       this.crossbowCover = (e, x, y) => clipWestShot(e,x,y,
         (px,py) => this.blocked(px,py))
     }
@@ -299,7 +304,7 @@ export class CampaignGame extends Game {
     this.maxX = maxX
     this.width = wide
     this.widthAt=widthAt
-    this.maxGroundWidth=s.chapter===10&&!s.memory?285:s.chapter===7&&!s.memory?MINT_WIDE:wide
+    this.maxGroundWidth=s.chapter===12&&!s.memory?PUBLIC_WIDE:s.chapter===10&&!s.memory?285:s.chapter===7&&!s.memory?MINT_WIDE:wide
     this.locked = false
     this.items = new Set()
     for (const beat of data.beats.slice(0, s.beat)) {
@@ -327,7 +332,7 @@ export class CampaignGame extends Game {
       : 'Chapter ' + ROMAN[this.chapter] + ' · ' + this.data.title
   }
   get circuit() {
-    return this.memory ? null : (SETPIECES[circuitKey(this.chapter, this.index)] ?? null)
+    return this.memory || this.beat?.kind==='public-approach' ? null : (SETPIECES[circuitKey(this.chapter, this.index)] ?? null)
   }
   grainStop(index) {
     const mark = GRAIN_STOPS[index]
@@ -431,6 +436,9 @@ export class CampaignGame extends Game {
     }
     return {...stairPoint(STAIR_PAN,yAt),name:'Balance the gate scale · '+stairWeight(this.stair.mask)+' / '+STAIR_LOAD}
   }
+  get approachPhase(){return this.index===0?this.approach:PUBLIC_END}
+  get approachStop(){return this.beat?.kind==='public-approach'?publicPoint(this.approach,x=>pathY(this.data.path,x)):null}
+  get carryingTimber(){return !!this.approachStop&&this.approach===4}
   get mintState(){return this.index<MINT_BEAT?MINT_INITIAL:this.index===MINT_BEAT?this.mint:mintFinished(this.mintBranch)}
   get mintStop(){
     if(this.beat?.kind!=='mint-transfer')return null
@@ -477,6 +485,7 @@ export class CampaignGame extends Game {
     if (this.riverStop) return this.riverStop
     if (this.royalStop) return this.royalStop
     if (this.stairStop) return this.stairStop
+    if (this.approachStop) return this.approachStop
     if (this.mintStop) return this.mintStop
     if (this.textileStop) return this.textileStop
     if (this.cisternStop) return this.cisternStop
@@ -519,6 +528,7 @@ export class CampaignGame extends Game {
     return this.beat?.boss ?? null
   }
   checkpoint() {
+    if(this.approachStop)return publicCheckpoint(this.approach,x=>pathY(this.data.path,x))
     if(this.mintStop&&this.mint.phase)return mintCheckpoint(this.mint,x=>pathY(this.data.path,x))
     if(this.textileStop&&this.textile.phase)return textileCheckpoint(this.textile,x=>pathY(this.data.path,x))
     if(this.fordStop&&this.ford){
@@ -601,6 +611,7 @@ export class CampaignGame extends Game {
       ...(this.stair.phase ? { stair:{...this.stair} } : {}),
       ...(this.cistern ? { cistern: this.cistern } : {}),
       ...(this.textile.phase ? {textile:{...this.textile}} : {}),
+      ...(this.approach?{approach:this.approach}:{}),
       ...(this.mint.phase ? {mint:{...this.mint}} : {}),
       ...(this.mintBranch===1?{mintBranch:1}:{}),
       ...(this.field ? { field:this.field } : {}),
@@ -630,6 +641,7 @@ export class CampaignGame extends Game {
     if(this.riverStop)return null
     if(this.royalStop)return this.royalStop.use&&distance(this.player,this.royalStop)<25?{name:this.royalStop.name}:null
     if(this.stairStop)return stairInteraction(this.stair,this.player,x=>pathY(this.data.path,x))
+    if(this.approachStop)return this.approachStop.action==='use'&&distance(this.player,this.target)<24?{name:this.target.name}:null
     if(this.mintStop)return this.mint.phase===3?mintSwitchPrompt(this.mint,this.player,x=>pathY(this.data.path,x)):
       this.mintStop.action==='use'&&distance(this.player,this.target)<26?{name:this.target.name}:null
     if(this.textileStop)return this.textileStop.action==='use'&&distance(this.player,this.target)<26?{name:this.target.name}:null
@@ -687,6 +699,7 @@ export class CampaignGame extends Game {
     if (this.riverStop) return [this.river===1&&this.riverBroken?'The ice broke. Follow the stone causeway':p.name,p]
     if (this.royalStop) return [p.name,p]
     if (this.stairStop) return [p.name,p]
+    if (this.approachStop) return [p.name,p]
     if (this.mintStop) return [p.name,p]
     if (this.textileStop) return [p.name,p]
     if (this.cisternStop) return [p.name,p]
@@ -770,6 +783,7 @@ export class CampaignGame extends Game {
     this.north = 0
     this.cistern = 0
     this.textile=readTextile(null)
+    this.approach=0
     this.mint=readMint(null)
     this.stair = readStairBalance(null)
     this.royal = 0
@@ -881,6 +895,12 @@ export class CampaignGame extends Game {
     if(++this.royal>=ROYAL_STOPS.length)this.advance(events)
     else events.push({type:'checkpoint'})
   }
+  nextApproach(events){
+    this.squadStarted=false
+    this.warning=null
+    if(++this.approach>=PUBLIC_END)this.advance(events)
+    else events.push({type:'checkpoint'})
+  }
   nextMint(events){
     this.squadStarted=false
     this.warning=null
@@ -946,6 +966,12 @@ export class CampaignGame extends Game {
       if(this.stairOpen) events.push({type:'notice',text:'The beam levels. The stair gate catches overhead.'})
       else if(action.kind==='place')events.push({type:'notice',text:sum>STAIR_LOAD?'Too heavy. Lift a weight off the pan.':'The gate still wants more weight.'})
       events.push({type:'checkpoint'})
+      return events
+    }
+    if(this.approachStop){
+      const notice={3:'Carry the door to the stone socket.',4:'The door rests on both banks.',8:'The lower postern is open.',12:'The old gate moves one tooth at a time.'}[this.approach]
+      this.nextApproach(events)
+      if(notice)events.push({type:'notice',text:notice})
       return events
     }
     if(this.mintStop){
@@ -1142,6 +1168,7 @@ export class CampaignGame extends Game {
       space: false,
     }
     if(this.stair.carry>=0) controls={...controls,shift:false,space:false}
+    if(this.carryingTimber)controls={...controls,attack:false,q:false,e:false,r:false,shift:false,space:false,x:(controls.x||0)*.78,y:(controls.y||0)*.78}
     if (this.carriedLamp) controls = {
       ...controls, attack:false, q:false, e:false, r:false, shift:false, space:false,
     }
@@ -1394,6 +1421,20 @@ export class CampaignGame extends Game {
           events.push({type:'checkpoint'},{type:'notice',text:'The gate needs five marks. Read the weights in their sockets.'})
         }
       }else if(this.stair.phase===2&&this.player.x>STAIR_GATE.x+STAIR_GATE.half+8)this.advance(events)
+    } else if(this.approachStop){
+      if(point.action==='fight'){
+        if(!this.squadStarted&&d<115){
+          this.squadStarted=true
+          for(const [kind,x,offset] of point.squad){
+            const y=pathY(this.data.path,x)+offset
+            if(kind==='bow')this.enemies.push(Object.assign(createCrossbowman(x,y),{groundPicket:true}))
+            else if(SPECIAL[kind])this.enemies.push(SPECIAL[kind](x,y))
+            else this._spawnEnemy(x,y)
+          }
+          events.push({type:'campaignCombat'})
+        }
+        if(this.squadStarted&&!this.enemies.length)this.nextApproach(events)
+      }else if(point.action==='walk'&&d<18)this.nextApproach(events)
     } else if(this.mintStop){
       const phase=this.mint.phase,yAt=x=>pathY(this.data.path,x)
       if(phase===3){
@@ -1658,6 +1699,7 @@ export class CampaignGame extends Game {
       b.kind !== 'draft-pass' &&
       b.kind !== 'textile-yard' &&
       b.kind !== 'mint-transfer' &&
+      b.kind !== 'public-approach' &&
       !(b.kind === 'brace-gate' && this.braces === WEST_BRACED) &&
       !this.memory &&
       !this.data.unarmed &&

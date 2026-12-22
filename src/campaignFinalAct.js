@@ -180,7 +180,7 @@ export const WEST_GATE_CAMPAIGN = make(
   'rain',
   'gate',
   [
-    n(-841, 86, 'The inner winch', 'use', 'Turn the winch from inside'),
+    n(-841, 86, 'The broken city approach', 'public-approach', 'Turn the winch from inside'),
     n(-592, 102, 'The inner winch', 'brace-gate', 'Brace the west gate open', {
       squad: ['tar', 'rod', 'guard', 'hook'],
     }),

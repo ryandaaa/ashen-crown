@@ -59,11 +59,11 @@ export function runCampaign(seed = { chapter: 4, memory: 2, beat: 0 }, options={
         go={x:game.mint.cartX+40,y:pathY(game.data.path,p.x)+mintRailOffset(game.mint.cartX,game.mint.branch)}
       }
       // Follow the authored centre line around corners, then move away from its edge to interact.
-      if (!e && !['north-pass','west-passage','portcullis','ossuary','market-crossing','cistern','frozen-river','draft-pass','signal-optic','field-line','banner-ford','stair-balance','royal-stair','textile-yard','mint-transfer'].includes(game.beat.kind) && Math.abs(p.x - go.x) > 95) {
+      if (!e && !['north-pass','west-passage','portcullis','ossuary','market-crossing','cistern','frozen-river','draft-pass','signal-optic','field-line','banner-ford','stair-balance','royal-stair','textile-yard','mint-transfer','public-approach'].includes(game.beat.kind) && Math.abs(p.x - go.x) > 95) {
         const x = p.x + Math.sign(go.x - p.x) * 56
         go = { x, y: pathY(game.data.path, x) }
       }
-      if((game.textileStop||game.mintStop)&&!pushing&&dist(p,go)>28)go=nextWaypoint(p,go,(x,y)=>!game.canStand(x,y,5))
+      if((game.textileStop||game.mintStop||game.approachStop)&&!pushing&&dist(p,go)>28)go=nextWaypoint(p,go,(x,y)=>!game.canStand(x,y,5))
       const cutting=game.cisternStop?.action==='cut'||game.textileStop?.action==='cut'
       const guard = !!game.fordStop || game.fieldStop&&game.field===4 || !!game.opticStop || !!game.draftStop || game.riverStop && game.river===2 || game.carriedLamp || ['ember', 'vault-floor', 'rolling-cargo', 'portcullis'].includes(game.beat.kind) || game.data.unarmed || (ticks % 24 < 11 && !!e)
       const dx = go.x - p.x,
@@ -79,7 +79,7 @@ export function runCampaign(seed = { chapter: 4, memory: 2, beat: 0 }, options={
         e: !!e && ticks % 11 === 0,
         r: !!e && ticks % 13 === 0,
       }
-      if (e&&(!game.mintStop||dist(p,e)<45)) {
+      if (e&&(!(game.mintStop||game.approachStop)||dist(p,e)<45)) {
         if (Math.abs(dx) < 26) input.x = 0
         if (Math.abs(dy) < 21) input.y = 0
       }

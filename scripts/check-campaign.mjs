@@ -5,6 +5,7 @@ import { chromium } from 'playwright'
 import { CAMPAIGN, ROMAN } from '../src/campaignData.js'
 import { SETPIECES } from '../src/setpieces.js'
 import { FIELD_STOPS } from '../src/fieldCharge.js'
+import { PUBLIC_STOPS } from '../src/publicApproach.js'
 const executablePath =
   process.env.CHROMIUM_PATH || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined)
 const browser = await chromium.launch({ executablePath })
@@ -19,7 +20,7 @@ const open = async (save, mobile = false) => {
     ...(mobile ? { isMobile: true, hasTouch: true, reducedMotion: 'reduce' } : {}),
   })
   page.on('pageerror', (err) => errors.push(err.message))
-  page.setDefaultTimeout(7000)
+  page.setDefaultTimeout(Number(process.env.ASHEN_BROWSER_TIMEOUT)||7000)
   await page.addInitScript((value) => {
     if (window.name !== 'campaign-seeded') {
       window.name = 'campaign-seeded'
@@ -42,6 +43,7 @@ try {
     assert.equal(await page.locator('#mission strong').textContent(), title)
     const intro = chapter === 8
       ? FIELD_STOPS[0].name
+      : chapter === 12 ? PUBLIC_STOPS[0].name
       : SETPIECES[chapter+':0']?.[0].name ?? data.beats[0].name
     assert.equal(await page.locator('#mission span').textContent(), intro)
     if (chapter === 11)

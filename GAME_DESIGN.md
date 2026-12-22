@@ -66,6 +66,8 @@ Bengkel kosong dan potongan kain pelapis berada di ujung barat kawasan tekstil y
 
 ### The West Gate (Bab 12)
 
+Sebelum inner winch, Kael menembus kawasan kota yang runtuh sepanjang sekitar 2.700 unit dunia. Tiga kelompok penjaga ditempatkan di rumah yang roboh, pendaratan saluran dan halaman terakhir. Rumah/dinding memiliki kolisi serta memotong tembakan. Saluran yang putus menahan setiap gerakan; Kael mengangkat daun pintu kayu dari lorong terlindung, membawanya tanpa serangan atau Flash Step, dan memasangnya di dua dudukan batu. Setelah itu hanya bentang pintu yang dapat diseberangi. Kael memutari rumah kedua lewat lorong bawah, mengangkat palang postern, menyeberang lalu mencapai inner winch. Tiga belas tahap tersimpan; save lama setelah winch tidak mengulang jalan ini. Urutan pengungkapan, Aled, penyangga gerbang, dua bentang tangga kapel dan pintu raja tetap.
+
 Setelah dua penyangga gerbang barat terpasang, rumah penjaga yang runtuh membagi jalan secara fisik. Kael memilih galeri utara (pemanah yang mengunci tembakannya dan dua pengawal; panah terhenti oleh dinding) atau jalur selatan (perisai, jaring dan galah). Kedua jalur menuju ruang portcullis yang sama, tanpa mengubah cerita. Pilihan dan kemenangan disimpan di checkpoint. Kael memegang rantai kisi bagian dalam, menahan Guard dan berjalan mundur hingga rantai terpasang di ratchet lantai; kisi terangkat sesuai jarak tarikan, bukan waktu tunggu. Keluar dari jalur tarikan atau berjalan menjauh tanpa Guard melepaskan rantai. Ratchet menahan kisi setelah tarikan selesai dan status terbuka tetap pada save. Setelah melewatinya, kemajuan ke duel Aled dan pintu raja mengikuti rencana serta dialog yang sudah disetujui.
 
 ## Aturan yang sudah dipilih pemilik

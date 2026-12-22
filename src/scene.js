@@ -1093,6 +1093,14 @@ export function makeScene(canvas) {
         if (mirrored) c.restore()
         if(a===p&&game.stair?.carry>=0)
           drawAssayWeight(c,p.x+(p.fx<0?-14:14),p.y-15,STAIR_WEIGHTS[game.stair.carry].load)
+        if(a===p&&game.carryingTimber){
+          const x=p.x-42,y=p.y-33
+          box(x,y,84,15,'#554034')
+          box(x,y,84,4,'#c3a27a')
+          box(x+2,y+7,80,2,'#967452')
+          box(x+10,y-1,5,17,'#63544a')
+          box(x+69,y-1,5,17,'#63544a')
+        }
         if (a === p && game.carriedLamp) {
           // The light is visibly kept in Kael's free hand, in front of the
           // existing actor sprite. The lamp is not an extra HUD icon.

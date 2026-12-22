@@ -1,3 +1,4 @@
+import {PUBLIC_BLOCKS,PUBLIC_DRAIN,PUBLIC_POSTERN,PUBLIC_TIMBER,PUBLIC_SOCKET,publicWidth} from './publicApproach.js'
 import { MINT_BLOCKS,MINT_CART,MINT_SWITCH,MINT_GATE,MINT_EXIT_GATE,mintRailOffset,mintParked,mintSwitchFree } from './mintTransfer.js'
 import { TEXTILE_BLOCKS, TEXTILE_GATES } from './textileQuarter.js'
 import { ROYAL_SPANS, ROYAL_STOPS, royalPoint, royalSpanDown } from './royalStair.js'
@@ -278,6 +279,114 @@ function paintGround(c, game, bounds, imgs) {
   }
   if(game.chapter===10&&!game.memory)paintTextileQuarter(c,game,bounds,imgs,'blocks')
   if(game.chapter===7&&!game.memory)paintMintTransfer(c,game,bounds,imgs,'static')
+  if(game.chapter===12&&!game.memory)paintPublicApproach(c,game,bounds,'static')
+}
+// The ruined city is rendered as cut-away masonry. Upper wall fragments
+// stay within their collision footprint so narrow lanes remain readable.
+function paintPublicApproach(c,game,bounds,layer){
+  const {left,right}=bounds, yAt=x=>pathY(game.data.path,x), phase=game.approachPhase
+  if(left>-760||right<-3730)return
+  const visible=(a,b)=>a<right+45&&b>left-45
+  const rect=(x,o,w,h,color)=>{c.fillStyle=color;c.fillRect(x,yAt(x)+o,w,h)}
+  const drain=PUBLIC_DRAIN,g=PUBLIC_POSTERN
+  if(layer==='static'){
+    for(const b of PUBLIC_BLOCKS){
+      if(!visible(b.x0,b.x1))continue
+      const {x0,x1,o0,o1}=b,w=x1-x0,h=o1-o0,house=b.kind==='house'
+      rect(x0+4,o0+5,w,h,'#201e2a')
+      rect(x0,o0,w,h,'#39343b')
+      // A dark cut-away core and broken perimeter stones read as a
+      // collapsed footprint, rather than a pristine rectangular wall.
+      rect(x0+6,o0+6,w-12,h-12,house?'#35313a':'#51484a')
+      for(let o=o0+4;o<o1-8;o+=12){
+        for(let x=x0+2+(Math.floor(o/12)%2?11:0);x<x1-3;){
+          const w=Math.min(12+Math.floor(seed(x,o,12)*21),x1-x-2)
+          const edgeStone=o<o0+24||o>o1-29||x<x0+18||x>x1-24
+          if(!house||edgeStone||seed(x,o,27)>.67){
+            const colors=['#5f5153','#6c5c5b','#77665e','#50464a']
+            rect(x,o,w-2,9,colors[Math.floor(seed(x,o,9)*colors.length)])
+            rect(x,o,w-2,2,'#8a776b')
+            rect(x,o+8,w-2,3,'#332e36')
+          }
+          x+=w
+        }
+      }
+      // The front face is dark, with irregular stone courses and a
+      // narrow broken sill. No tall roof masks a usable lane.
+      rect(x0,o1-9,w,9,'#302731')
+      for(let x=x0+4;x<x1-4;x+=17+Math.floor(seed(x,o1,3)*7)){
+        rect(x,o1-12,12,6,'#65534e')
+        rect(x,o1-12,12,2,'#9a8271')
+      }
+      if(house){
+        for(let x=x0+12;x<x1-10;x+=22){
+          const len=10+Math.floor(seed(x,o0,33)*26)
+          rect(x,o0+13,5,len,'#29242b')
+          rect(x+1,o0+13,3,len,'#85694e')
+          rect(x,o1-10-len,5,len,'#302831')
+        }
+        const center=o0+Math.floor(h*.52)
+        for(let x=x0+26;x<x1-20;x+=35){
+          const o=center+Math.floor(seed(x,center,43)*18)-9
+          rect(x,o,19,7,'#3a3236')
+          rect(x+2,o-3,16,6,'#8d7464')
+          rect(x+3,o-3,12,2,'#b1987d')
+        }
+        rect(x0+6,o0+8,8,h-19,'#857365')
+      }
+    }
+    if(visible(drain.left,drain.right)){
+      const half=publicWidth(drain.left)+8
+      rect(drain.left,-half,drain.right-drain.left,half*2,'#202b37')
+      rect(drain.left+4,-half,6,half*2,'#171f2c')
+      rect(drain.right-10,-half,6,half*2,'#283b45')
+      for(let o=-half+5;o<half;o+=5+Math.floor(seed(drain.left,o,7)*13)){
+        const x=drain.left+12+Math.floor(seed(drain.right,o,18)*40)
+        const w=Math.min(drain.right-x-6,8+Math.floor(seed(x,o,44)*32))
+        rect(x,o,w,1,seed(x,o,15)>.65?'#657778':'#3b4e5a')
+      }
+      for(const x of [drain.left-8,drain.right]){
+        rect(x,-half,8,half*2,'#85766f')
+        for(let o=-half;o<half;o+=19)rect(x,o,8,2,'#423941')
+      }
+      for(const x of [drain.left-14,drain.right])rect(x,drain.offset-drain.half,14,drain.half*2,'#a38d70')
+    }
+    if(visible(g.x-30,g.x+30)){
+      const half=publicWidth(g.x)+5
+      rect(g.x-g.half,-half,g.half*2,half+g.offset-g.opening,'#776b65')
+      rect(g.x-g.half,g.offset+g.opening,g.half*2,half-g.offset-g.opening,'#776b65')
+      for(let o=-half;o<half;o+=14)if(Math.abs(o-g.offset)>g.opening)rect(g.x-g.half,o,30,2,'#403841')
+      for(const o of [g.offset-g.opening-7,g.offset+g.opening])rect(g.x-20,o,40,7,'#ad987c')
+    }
+    return
+  }
+  if(visible(PUBLIC_TIMBER.x-60,PUBLIC_TIMBER.x+60)&&phase<4){
+    rect(PUBLIC_TIMBER.x-57,PUBLIC_TIMBER.offset-26,114,52,'#3c3130')
+    rect(PUBLIC_TIMBER.x-57,PUBLIC_TIMBER.offset-26,114,5,'#ae9169')
+    for(let o=-23;o<24;o+=9)rect(PUBLIC_TIMBER.x-55,PUBLIC_TIMBER.offset+o,110,2,'#ae9169')
+    for(const x of [PUBLIC_TIMBER.x-37,PUBLIC_TIMBER.x+32])rect(x,PUBLIC_TIMBER.offset-26,5,52,'#5c5350')
+  }
+  if(visible(drain.left-14,drain.right+14)&&phase>=5){
+    const o=drain.offset-drain.half
+    rect(drain.left-12,o,drain.right-drain.left+24,drain.half*2,'#523d31')
+    for(let y=o;y<drain.offset+drain.half;y+=11){
+      rect(drain.left-12,y,drain.right-drain.left+24,9,'#a58a68')
+      rect(drain.left-8,y+3,drain.right-drain.left+16,1,'#c5ac81')
+    }
+    for(const y of [o+1,drain.offset+drain.half-5])rect(drain.left-12,y,drain.right-drain.left+24,4,'#624c3c')
+  }
+  if(visible(g.x-45,g.x+45)){
+    if(phase<9){
+      rect(g.x-g.half,g.offset-g.opening,g.half*2,g.opening*2,'#674c3b')
+      for(let o=g.offset-g.opening;o<g.offset+g.opening;o+=9)rect(g.x-g.half,o,30,3,'#ba9871')
+      rect(g.x-19,g.offset-3,38,6,'#d3ad77')
+    }else{
+      // The leaf is against the masonry, leaving the whole opening clear.
+      rect(g.x-g.half,g.offset-g.opening-8,54,7,'#9f805c')
+      rect(g.x-g.half+9,g.offset-g.opening-9,5,9,'#433841')
+    }
+    rect(g.x-43,g.offset-4,8,8,phase<9?'#dbb77c':'#5f7164')
+  }
 }
 function paintCapstan(c, wheel) {
   const { x, y, turn, engaged, cleared } = wheel
@@ -1986,6 +2095,7 @@ export function drawCampaignTerrain(c, game, bounds, imgs, time) {
   }
   while (groundCache.tiles.size > 4) groundCache.tiles.delete(groundCache.tiles.keys().next().value)
   if (game.chapter === 12 && !game.memory) {
+    paintPublicApproach(c,game,bounds,'dynamic')
     paintWestPass(c,game,bounds,imgs)
     paintRoyalStair(c,game,bounds,imgs)
   }
