@@ -5,7 +5,9 @@ const SETTLE_MS = Number(process.env.PERF_SETTLE_MS ?? 2000)
 const SAMPLE_MS = Number(process.env.PERF_SAMPLE_MS ?? 10000)
 const OUT_PATH = process.env.PERF_OUT ?? '/tmp/ashen-perf.json'
 const SCENE_FILTER = process.env.PERF_SCENES ? new Set(process.env.PERF_SCENES.split(',').map((s) => s.trim())) : null
-const GAME_URL = new URL('../dist/Ashen-Crown.html', import.meta.url).href
+const TIMEOUT_MS = Number(process.env.PERF_TIMEOUT_MS ?? 120000)
+const PROFILE_FILTER = process.env.PERF_PROFILE ? new Set(process.env.PERF_PROFILE.split(',').map(s => s.trim())) : null
+const GAME_URL = process.env.PERF_GAME_URL || new URL('../dist/Ashen-Crown.html', import.meta.url).href
 
 // Read Ironhold pre-painted ground dimensions directly from src/ironholdart.js without editing it.
 function getIronholdGroundBytes() {
@@ -167,7 +169,7 @@ const browser = await chromium.launch({
 
 const results = []
 try {
-  for (const profile of PROFILES) {
+  for (const profile of PROFILES.filter(p => !PROFILE_FILTER || PROFILE_FILTER.has(p.id))) {
     for (const scene of SCENE_FILTER ? SCENES.filter((s) => SCENE_FILTER.has(s.id)) : SCENES) {
       const page = await browser.newPage({
         viewport: profile.viewport,
@@ -176,6 +178,8 @@ try {
         hasTouch: !!profile.hasTouch,
         offline: true,
       })
+      page.setDefaultTimeout(TIMEOUT_MS)
+      page.setDefaultNavigationTimeout(TIMEOUT_MS)
       const errors = []
       page.on('pageerror', (e) => errors.push(e.message))
       page.on('console', (m) => {
@@ -198,8 +202,10 @@ try {
           await cdp.send('Emulation.setCPUThrottlingRate', { rate: profile.cpuThrottle })
         }
 
+        const startup = Date.now()
         await page.goto(GAME_URL)
-        await page.waitForSelector('#hud', { state: 'visible', timeout: 12000 })
+        await page.waitForSelector('#hud', { state: 'visible', timeout: TIMEOUT_MS })
+        const startupMs = Date.now() - startup
 
         if (scene.setup) await scene.setup(page)
 
@@ -253,6 +259,7 @@ try {
           viewport: `${profile.viewport.width}x${profile.viewport.height}@${profile.deviceScaleFactor}x`,
           scene: scene.id,
           label: scene.label,
+          startupMs,
           frames: sample.deltas.length,
           avgFps: totalMs > 0 ? Number(((sample.deltas.length * 1000) / totalMs).toFixed(1)) : 0,
           p50Ms: percentile(sorted, 50),

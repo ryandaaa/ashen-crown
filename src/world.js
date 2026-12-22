@@ -1,3 +1,4 @@
+import { opaqueTiles } from './opaqueTiles.js'
 import { outworkGround,outworkPathDistance } from './outworks.js'
 // Screen-space projection of the village. The two ground axes have slopes ±1/2.
 export const river = (y) =>
@@ -98,6 +99,7 @@ export function landscape() {
     Math.cos(y / 30 - x / 72) * 0.7 +
     Math.sin(x / 15 + y / 13) * 0.45 +
     Math.cos(x / 120 - y / 80) * 1.2
+  const base = opaqueTiles(c, tile.width, tile.height)
   for (let y = -halfH; y < halfH; y += 3) {
     const bank = river(y)
     for (let x = -halfW; x < halfW; x += 3) {
@@ -116,9 +118,10 @@ export function landscape() {
               : d < 120
                 ? '#71533a'
                 : '#91623a'
-      box(x, y, 3, 3, color)
+      base.tile(x + halfW, y + halfH, 3, color)
     }
   }
+  base.finish()
   for (let y = -halfH; y < halfH; y += 7) {
     for (let x = -halfW + (y % 2 ? 6 : 0); x < halfW; x += 14) {
       if (water(x, y)) continue

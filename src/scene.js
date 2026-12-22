@@ -8,7 +8,7 @@ import { EASTWATCH_STAGES, GATE, WATCH_POST, CART_START, CART_PLATE, gateRelease
 import { WASH, washEdge } from './backwash.js'
 import { drawCampaignTerrain, drawCampaignWalker, drawCampaignSpeaker, drawGrainSled, drawFieldRider, drawAssayWeight } from './campaignScene.js'
 import { drawPortal } from './portal.js'
-import { drawPassage } from './travel.js'
+import { AREAS, drawPassage } from './travel.js'
 import { makeGuide } from './guidance.js'
 import { bell, courier, wardRadius, chargeTime } from './road.js'
 import { woodland, woodProps } from './woods.js'
@@ -132,9 +132,11 @@ export function makeScene(canvas) {
   const drawGuide = makeGuide()
   const drawInterlude = createInterludeRenderer(imgs)
   const c = canvas.getContext('2d', { alpha: false })
-  const ground = landscape(),
-    woodGround = woodland()
-  const forestLights = []
+  let ground = null, woodGround = null
+  // Preserve the legacy eastern gate glow in the woods even when the
+  // player loads the woods directly, without preparing Emberfall first.
+  const gate = AREAS.village.gate
+  const forestLights = [[gate.x - 16, gate.y - 168, 62, '#2dbbff']]
   let activeLights = lights
   const effects = [],
     dust = [],
@@ -312,44 +314,60 @@ export function makeScene(canvas) {
       oy = dy
     }
   }
-  for (const p of [...props, ...woodProps]) {
-    let { x, y, name: n, scale: s, flip } = p
-    if (n === 'rail' || n === 'fence') continue
-    measure(p)
-    const im = imgs[p.sprite]
-    if (chalked.some(([cx, cy]) => cx === x && cy === y) && (n === 'cottage' || n === 'tavern'))
-      p.chalk = true
-    if (n === 'cottage' && x === 127 && y === -125 && !p.absent) {
-      shutterProp = p
-      p.window = shutterWindow(p)
-    }
-    if (n === 'brazier') forestLights.push([x, y - 46 * s, 96, warm])
-    if (n === 'shrine') forestLights.push([x, y - 94 * s, 108, '#20dffe'])
-    if (n === 'cap' && s > 0.72) forestLights.push([x, y - 20 * s, 34, '#22e6c2'])
-    if (n === 'gate') forestLights.push([x - 16 * s, y - 168 * s, 62, '#2dbbff'])
-    if (n === 'lamp') lights.push([x, y - 84 * s, 83])
-    if (n === 'tavern' || n === 'cottage' || n === 'bakehouse') {
-      const tav = n === 'tavern'
-      smoke.push([x + (tav ? 70 : 50) * s * (flip ? -1 : 1), y - p.h + 16 * s])
-      for (const [dx, dy] of tav
-        ? [
-            [41, 289],
-            [165, 327],
-            [261, 206],
-            [81, 168],
-            [213, 230],
-            [41, 216],
-            [261, 279],
-          ]
-        : [
-            [164, 202],
-            [68, 201],
-            [68, 138],
-          ]) {
-        const lamp = [x + (dx - im.width / 2) * s * (flip ? -1 : 1), y - p.h + dy * s, 54]
-        lights.push(lamp)
-        if (p === shutterProp && dx === 164) shutterLamp = lamp
+  function measureArea(areaProps, forest) {
+    for (const p of areaProps) {
+      let { x, y, name: n, scale: s, flip } = p
+      if (n === 'rail' || n === 'fence') continue
+      measure(p)
+      const im = imgs[p.sprite]
+      if (chalked.some(([cx, cy]) => cx === x && cy === y) && (n === 'cottage' || n === 'tavern'))
+        p.chalk = true
+      if (n === 'cottage' && x === 127 && y === -125 && !p.absent) {
+        shutterProp = p
+        p.window = shutterWindow(p)
       }
+      if (n === 'brazier') forestLights.push([x, y - 46 * s, 96, warm])
+      if (n === 'shrine') forestLights.push([x, y - 94 * s, 108, '#20dffe'])
+      if (n === 'cap' && s > 0.72) forestLights.push([x, y - 20 * s, 34, '#22e6c2'])
+      if (forest && n === 'gate') forestLights.push([x - 16 * s, y - 168 * s, 62, '#2dbbff'])
+      if (n === 'lamp') lights.push([x, y - 84 * s, 83])
+      if (n === 'tavern' || n === 'cottage' || n === 'bakehouse') {
+        const tav = n === 'tavern'
+        smoke.push([x + (tav ? 70 : 50) * s * (flip ? -1 : 1), y - p.h + 16 * s])
+        for (const [dx, dy] of tav
+          ? [
+              [41, 289],
+              [165, 327],
+              [261, 206],
+              [81, 168],
+              [213, 230],
+              [41, 216],
+              [261, 279],
+            ]
+          : [
+              [164, 202],
+              [68, 201],
+              [68, 138],
+            ]) {
+          const lamp = [x + (dx - im.width / 2) * s * (flip ? -1 : 1), y - p.h + dy * s, 54]
+          lights.push(lamp)
+          if (p === shutterProp && dx === 164) shutterLamp = lamp
+        }
+      }
+    }
+  }
+  // Geometry and collision arrays are produced together with the terrain.
+  // Keep a prepared area for revisits so seeded props and lights never duplicate.
+  function prepareClassic(game) {
+    if (game.campaign || game.interlude || game.ironhold) return
+    if (game.woods) {
+      if (!woodGround) {
+        woodGround = woodland()
+        measureArea(woodProps, true)
+      }
+    } else if (!ground) {
+      ground = landscape()
+      measureArea(props, false)
     }
   }
   function rail({ name, x, y, scale }) {
@@ -1166,6 +1184,7 @@ export function makeScene(canvas) {
     bottom = top + h
     c.setTransform(1, 0, 0, 1, -left, -top)
     c.imageSmoothingEnabled = false
+    prepareClassic(game)
     const forest = game.woods,
       terrain = forest ? woodGround : ground
     activeLights = forest ? forestLights : lights
@@ -1180,7 +1199,7 @@ export function makeScene(canvas) {
       if (u < 0.61) box(x + u * 19, y + u * 8, Math.ceil(Math.sin(u * 5.1) * 12), 1, '#e0ffed93')
     }
     // The grave changes sprite when the marker is pulled, so re-measure renamed props.
-    for (const p of woodProps) if (p.measured !== p.name) measure(p)
+    if (forest) for (const p of woodProps) if (p.measured !== p.name) measure(p)
     let list = (forest ? woodProps : props).filter((o) => {
       if (!o.w) return o.x > left - 80 && o.x < right + 80 && o.y >= top - 40 && o.y < bottom + 60
       if (o.y < top - 40 || o.y >= bottom + 410) return false
@@ -1552,6 +1571,7 @@ export function makeScene(canvas) {
   }
   return {
     draw,
+    prepareClassic,
     emit,
     portrait,
     inset,

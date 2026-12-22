@@ -1,3 +1,4 @@
+import { opaqueTiles } from './opaqueTiles.js'
 import { pilgrimBlocked,clearTrailProp,drawPilgrimGround } from './pilgrimTrail.js'
 import { FORD, streamBlocked, drawWoodFord } from './woodFord.js'
 // Projected coordinates share the same 2:1 ground axes as Emberfall.
@@ -71,6 +72,7 @@ export function woodland() {
     '#58768a',
     '#638395',
   ]
+  const base = opaqueTiles(c, canvas.width, canvas.height)
   for (let x = -2000; x < 2000; x += 4) {
     const bend = trail(x)
     for (let y = -832; y < 832; y += 4) {
@@ -87,9 +89,10 @@ export function woodland() {
         Math.sin(x * 0.008 + y * 0.01) * 1.45 +
         random() * 1.45
       const i = Math.max(0, Math.min(7, Math.floor(v)))
-      rect(x, y, 4, 4, d < 8 ? stone[i] : grass[i])
+      base.tile(x + 2000, y + 832, 4, d < 8 ? stone[i] : grass[i])
     }
   }
+  base.finish()
   for (let n = 0; n < 85000; n++) {
     const x = random() * 4000 - 2000,
       y = random() * 1664 - 832,

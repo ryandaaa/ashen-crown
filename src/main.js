@@ -336,6 +336,7 @@ function restore(incoming = undefined) {
       audio.woods = true
     } else if (data?.woods && validStage) {
       game = new WoodsGame(data.woodsStage, woodsMarker)
+      scene.prepareClassic(game)
       if (
         data.woodsStage === 'fallen' &&
         Number.isFinite(data.varric?.x + data.varric?.y) &&
@@ -348,6 +349,7 @@ function restore(incoming = undefined) {
     } else if (data && Number.isFinite(data.x + data.y)) {
       const legacyStage = data.x > 295 ? 'bridge' : 'mira'
       game = new RoadGame(data.cleared ? 'orders' : (data.road ?? legacyStage))
+      scene.prepareClassic(game)
       if (validStage) game.woodsStage = data.woodsStage
       game.finished = !!(data.cleared && data.finished)
       game.bakehouseRevisited = bakehouseRevisited
