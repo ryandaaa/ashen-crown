@@ -559,6 +559,8 @@ function execute(action, data) {
       game.takeAction(action,data)
       notify('Hold Guard and walk the line to its cleat.')
       break
+    case 'takeQuayCrank':
+    case 'lowerGangplank':
     case 'releaseDockBridge':
       game.takeAction(action,data)
       audio.play('click')

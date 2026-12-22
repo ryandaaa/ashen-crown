@@ -142,6 +142,8 @@ function sanitize(raw) {
         ...(typeof tasks.craneMetalUsed==='boolean'?{craneMetalUsed:tasks.craneMetalUsed}:{}),
         warehouseSluice: tasks.warehouseSluice === true,
         gangplankDown: tasks.gangplankDown === true,
+        ...(typeof tasks.eastStoreCleared==='boolean'?{eastStoreCleared:tasks.eastStoreCleared}:{}),
+        ...(typeof tasks.eastCrankTaken==='boolean'?{eastCrankTaken:tasks.eastCrankTaken}:{}),
         ...(Number.isInteger(tasks.eastPhase)&&tasks.eastPhase>=0&&tasks.eastPhase<=3?{eastPhase:tasks.eastPhase}:{}),
         ...(Array.isArray(tasks.warehouseLatches)?{warehouseLatches:ids(tasks.warehouseLatches).filter(id=>id==='inlet'||id==='loft')}:{}),
         ...(Number.isInteger(tasks.warehousePhase)&&tasks.warehousePhase>=0&&tasks.warehousePhase<=3?{warehousePhase:tasks.warehousePhase}:{}),

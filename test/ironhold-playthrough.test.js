@@ -1,3 +1,4 @@
+import { QUAY_CRANK, QUAY_APPROACH } from '../src/quayStore.js'
 import { SALT_ENTRY,CART_START,CART_STOP,SALT_EXIT,PUMP_ENTRY,BRIDGE_LEVER,DOCK_EXIT } from '../src/customsReach.js'
 import { WAREHOUSE_LATCHES, WAREHOUSE_STAIR_EXIT } from '../src/warehouseSluice.js'
 import { test } from 'node:test'
@@ -880,8 +881,20 @@ function createBotDriver(g) {
         assert.ok(g.eastSpawned||g.eastPhase>=1)
         assert.ok(clearEnemies({ maxSeconds: 220, label: 'D3-wave1' }))
         assert.ok(g.sergeantDefeatDone)
-        // Lower gangplank (hold F 3 s)
-        windWinch(GANGPLANK_WINCH)
+        // Walk through the loading court, defeat its pickets, and bring
+        // the missing crank back to the quay. No stationary timer opens it.
+        if(!g.eastCrankTaken){
+          assert.ok(moveTo(QUAY_APPROACH,{stopDist:20,maxSeconds:45,label:'D3-store-approach'}))
+          assert.ok(moveTo(QUAY_CRANK,{stopDist:32,maxSeconds:45,label:'D3-store-enter'}))
+          assert.ok(clearEnemies({maxSeconds:220,label:'D3-store-pickets'}))
+          assert.ok(moveTo(QUAY_CRANK,{stopDist:28,maxSeconds:45,label:'D3-crank'}))
+          assert.ok(g.eastStoreCleared)
+          g.takeAction('takeQuayCrank')
+          assert.ok(g.eastCrankTaken)
+        }
+        assert.ok(moveTo({x:1520,y:20},{stopDist:24,maxSeconds:45,label:'D3-carry-to-shore'}))
+        assert.ok(moveTo(GANGPLANK_WINCH,{stopDist:32,maxSeconds:45,label:'D3-fit-crank'}))
+        g.takeAction('lowerGangplank')
         assert.equal(g.gangplankDown, true)
         assert.ok(clearEnemies({ maxSeconds: 220, label: 'D3-wave2' }))
         // Board moored ship deck and cut chain

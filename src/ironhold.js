@@ -6,6 +6,7 @@ import {
   CART_STOP, BRIDGE_LEVER, CUSTOMS_CHECKPOINTS,
   customsLand, customsBlocks, readCustomsTasks, pushSaltCart, customsGoal,
 } from './customsReach.js'
+import { QUAY_CRANK, QUAY_APPROACH, QUAY_STORE_STACKS, inQuayStore, quayCrankState, clipQuayBolt } from './quayStore.js'
 import { Game } from './engine.js'
 import { WAREHOUSE_LATCHES, WAREHOUSE_APPROACH, WAREHOUSE_STAIR_EXIT, WAREHOUSE_LOFT_ENTRY, WAREHOUSE_LOFT_LANDING, isWarehouseZone, readWarehouseTasks, slashCutsLatch } from './warehouseSluice.js'
 import { CRANE_LINES, craneCleat, craneGrip, haulFrame, readCranePhase, isCraneYard } from './craneHaul.js'
@@ -179,8 +180,8 @@ export const GANGPLANK_WINCH = Object.freeze({
   id: 'gangplank',
   kind: 'gangplank',
   ...shipAt(129, -44),
-  hold: 3,
-  label: 'Hold to lower the gangplank',
+  hold: 1,
+  label: 'Fit the crank and release the gangplank',
 })
 export const SHIP_FOOT = quad(shipAt, 50, 238, 4, 54)
 export const SHIP_DECK = createPerch({
@@ -456,7 +457,8 @@ export const IRONHOLD_OBSTACLES = [
   // deck is not stopped by a trestle below them, see `ground`)
   { name: 'crane_post', x: 1044, y: 382, rx: 22, ry: 14, ground: true },
   { name: 'crane_post', x: 900, y: 316, rx: 22, ry: 14, ground: true },
-  // East quay crates
+  // East quay crates and the walkable loading court.
+  ...QUAY_STORE_STACKS,
   { name: 'crate', x: 1560, y: -150, rx: 30, ry: 20 },
   { name: 'crate', x: 1470, y: 130, rx: 30, ry: 20 },
 ]
@@ -846,6 +848,10 @@ export class IronholdGame extends Game {
     this.eastSpawned=false
     this.eastPhase=initialChains.includes('east')||['lock','run','boat','complete'].includes(validStage)?3:
       Number.isInteger(rawTasks?.eastPhase)?Math.max(0,Math.min(this.gangplankDown?3:1,rawTasks.eastPhase)):0
+    const store=quayCrankState(rawTasks,this.gangplankDown,this.eastPhase)
+    this.eastStoreCleared=store.cleared
+    this.eastCrankTaken=store.taken
+    this.eastStoreSpawned=false
     this.sergeantIntroDone=this.eastPhase>=1
     this.sergeantDefeatDone=this.eastPhase>=1
     this.barkCooldown = 0
@@ -907,6 +913,8 @@ export class IronholdGame extends Game {
       craneMetalUsed:!!this.craneMetal?.used,
       gangplankDown: this.gangplankDown,
       eastPhase:this.eastPhase,
+      eastStoreCleared:this.eastStoreCleared,
+      eastCrankTaken:this.eastCrankTaken,
     }
   }
 
@@ -962,6 +970,7 @@ export class IronholdGame extends Game {
       if(this.cranePull)this.winchProgress[this.cranePull.id]=0
       this.cranePull=null
       this.eastSpawned=false
+      this.eastStoreSpawned=false
       this.sergeantIntroDone=this.eastPhase>=1
       this.sergeantDefeatDone=this.eastPhase>=1
     }
@@ -992,6 +1001,10 @@ export class IronholdGame extends Game {
   restoreWarehouseCheckpoint(pos) {
     if(this.stage==='causeway' && this.tollBarrierOpen) {
       Object.assign(this.player,CUSTOMS_CHECKPOINTS[this.customsPhase],{perch:null})
+      return true
+    }
+    if(this.stage==='chains'&&!this.chainsCut.includes('east')&&inQuayStore(pos)){
+      Object.assign(this.player,QUAY_APPROACH,{perch:null})
       return true
     }
     if(this.stage==='chains'&&!this.chainsCut.includes('crane')&&isCraneYard(pos)){
@@ -1086,6 +1099,8 @@ export class IronholdGame extends Game {
       }
     } else if (winch.kind === 'gangplank') {
       this.gangplankDown = true
+      this.eastStoreCleared=true
+      this.eastCrankTaken=true
       events.push({ type: 'notice', text: 'The gangplank is down.' })
     }
     return true
@@ -1123,6 +1138,8 @@ export class IronholdGame extends Game {
     } else if (id === 'east') {
       this.eastPhase=3
       this.gangplankDown = true
+      this.eastStoreCleared=true
+      this.eastCrankTaken=true
     }
     const count = this.chainsCut.length
     this.tide.setChainsCut(count)
@@ -1387,13 +1404,29 @@ export class IronholdGame extends Game {
     this._addEnemy(createRodbearer(2370, -48))
   }
 
+  crossbowCover(e,tx,ty){
+    return e.eastStoreBow?clipQuayBolt(e,tx,ty):null
+  }
+
+  _canTakeQuayCrank(){
+    return this.stage==='chains'&&this.eastPhase>=1&&this.eastStoreCleared&&
+      !this.eastCrankTaken&&!this.gangplankDown&&!this.player.perch&&
+      !this.enemies.length&&near(this.player,QUAY_CRANK,56)
+  }
+
+  _canLowerGangplank(){
+    return this.stage==='chains'&&this.eastPhase>=1&&this.eastCrankTaken&&
+      !this.gangplankDown&&!this.player.perch&&!this.enemies.length&&
+      near(this.player,GANGPLANK_WINCH,72)
+  }
+
   _updateHoldTasks(dt, input, events) {
     const p = this.player
 
-    // The toll and gangplank still use their original winding action. Crane lines are pulled by movement.
+    // Only the toll still uses continuous winding. The gangplank uses its retrieved crank.
     if (input?.f) {
       for (const w of ALL_WINCHES) {
-        if(w.kind==='crane')continue
+        if(w.kind!=='toll')continue
         if (w.kind === 'toll' && this.stage !== 'causeway') continue
         if ((w.kind === 'crane' || w.kind === 'gangplank') && this.stage !== 'chains') continue
         if (this._isWinchDone(w.id)) continue
@@ -1564,6 +1597,23 @@ export class IronholdGame extends Game {
         }
       }
 
+      // The loading court is a separate, authored encounter before boarding.
+      // Guard clearance survives checkpoints; the loose crank is not a timed hold.
+      if(!this.chainsCut.includes('east')&&this.eastPhase>=1&&!this.gangplankDown&&!this.eastStoreCleared){
+        if(this.eastStoreSpawned&&!this.enemies.some(e=>e.eastStore&&!this._meta(e).dead)){
+          this.eastStoreCleared=true
+          this.eastStoreSpawned=false
+          events.push({type:'checkpoint'})
+        }else if(!this.eastStoreSpawned&&inQuayStore(p)){
+          this.eastStoreSpawned=true
+          this._addEnemy(createCrossbowman(1780,-465),{eastStore:true,eastStoreBow:true})
+          this._addEnemy(createCrossbowman(1950,-290),{eastStore:true,eastStoreBow:true})
+          this._addEnemy(createNetter(1660,-280),{eastStore:true})
+          this._addEnemy(createTarshield(1860,-315),{eastStore:true})
+          events.push({type:'wave',amount:1,x:QUAY_CRANK.x,y:QUAY_CRANK.y})
+        }
+      }
+
       // D3: remember each cleared group at the shore, plank and ship.
       // A death may restage the current group, never previously-cleared waves.
       if(!this.chainsCut.includes('east')&&this.eastPhase<3){
@@ -1681,6 +1731,12 @@ export class IronholdGame extends Game {
         if(w&&this._canGripCrane(w))this.cranePull=w
         break
       }
+      case 'takeQuayCrank':
+        if(this._canTakeQuayCrank())this.eastCrankTaken=true
+        break
+      case 'lowerGangplank':
+        if(this._canLowerGangplank())this._completeWinch(GANGPLANK_WINCH)
+        break
       case 'releaseDockBridge':
         if(this.stage==='causeway'&&this.customsPhase===3&&near(this.player,BRIDGE_LEVER,78)) this.customsBridge=true
         break
@@ -1758,9 +1814,11 @@ export function ironholdInteraction(g) {
   for(const w of CRANE_WINCHES){
     if(g._canGripCrane(w))return {name:w.label,action:'gripCrane',data:{id:w.id}}
   }
-  // Hold-F winches remain interactable even while enemies are active
+  if(g._canTakeQuayCrank())return {name:'Take the windlass crank',action:'takeQuayCrank'}
+  if(g._canLowerGangplank())return {name:GANGPLANK_WINCH.label,action:'lowerGangplank'}
+  // Toll winches remain interactable even while enemies are active
   for (const w of ALL_WINCHES) {
-    if(w.kind==='crane')continue
+    if(w.kind!=='toll')continue
     if (w.kind === 'toll' && g.stage !== 'causeway') continue
     if ((w.kind === 'crane' || w.kind === 'gangplank') && g.stage !== 'chains') continue
     if (g._isWinchDone(w.id)) continue
@@ -1859,7 +1917,14 @@ function siteTaskGoal(g, site) {
   if (site.id === 'east') {
     const foe=g.enemies.find(e=>e.eastWave)
     if(foe)return ['Clear the east quay guards',foe]
-    if (!g.gangplankDown) return ['Lower the gangplank', GANGPLANK_WINCH]
+    const storeFoe=g.enemies.find(e=>e.eastStore)
+    if(storeFoe)return ['Clear the loading court pickets',storeFoe]
+    if (!g.gangplankDown){
+      if(g.eastPhase===0)return ['Clear the east quay', {x:1690,y:50}]
+      if(!g.eastStoreCleared)return ['Enter the loading court', QUAY_CRANK]
+      if(!g.eastCrankTaken)return ['Retrieve the windlass crank',QUAY_CRANK]
+      return ['Fit the crank at the gangplank',GANGPLANK_WINCH]
+    }
     return ['Cut the chain on deck', site]
   }
   return [`Cut the three chains on the sea-lock · ${g.chainsCut.length}/3`, site]
@@ -1892,7 +1957,7 @@ export function ironholdObjective(g) {
       )
       // When standing inside a specific site's zone, guide straight to its active task step.
       const activeSite =
-        p.x > 580 && p.y < -150 && !g.chainsCut.includes('warehouse')
+        p.x > 580 && p.x < 1490 && p.y < -150 && !g.chainsCut.includes('warehouse')
           ? CHAIN_SITES[0]
           : p.x > 580 && p.y > 130 && p.x < 1490 && !g.chainsCut.includes('crane')
             ? CHAIN_SITES[1]

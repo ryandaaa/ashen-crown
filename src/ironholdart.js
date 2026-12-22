@@ -1,6 +1,7 @@
 // Chapter 3 art: draws Ironhold from the sprites in art/ironhold.md, with
 // The Ironhold map painter. The chapter 3 scale-up structures use the sprites of art/ironhold.md.
 import { customsLand,drawCustomsBridge,collectCustoms } from './customsReach.js'
+import { QUAY_CRANK } from './quayStore.js'
 import { pointInPolygon } from './tide.js'
 import { WAREHOUSE_LATCHES,drawStopKey,drawSluiceLink } from './warehouseSluice.js'
 import {
@@ -1283,6 +1284,31 @@ export function makeIronholdArt(imgs, shade) {
         c.drawImage(imgs.ironhold_notice, NOTICE_BOARD.x - NOTICE.ax, NOTICE_BOARD.y - NOTICE.ay)
       },
     })
+
+    // Loading court: the loose windlass handle is physically visible on its
+    // rack, then travels on Kael's belt until fitted to the ship windlass.
+    if(!game.gangplankDown){
+      const {x,y}=QUAY_CRANK
+      list.push({y:y+9,draw(c){
+        c.fillStyle=P.t[1];c.fillRect(x-18,y-17,36,21)
+        c.fillStyle=P.t[4];c.fillRect(x-16,y-20,32,6)
+        c.fillStyle=P.t[2];c.fillRect(x-13,y-14,4,20);c.fillRect(x+9,y-14,4,20)
+        if(!game.eastCrankTaken){
+          c.fillStyle=P.i[4];c.fillRect(x-10,y-24,20,5)
+          c.fillStyle=P.i[6];c.fillRect(x-12,y-27,5,11)
+          c.fillStyle=P.bronze[2];c.fillRect(x+8,y-29,5,12)
+          if(game.eastStoreCleared){
+            c.fillStyle=P.bronze[3];c.fillRect(x-2,y-44,4,4)
+          }
+        }
+      }})
+      if(game.eastCrankTaken&&!p.perch){
+        list.push({y:p.y+1,draw(c){
+          c.fillStyle=P.i[1];c.fillRect(Math.round(p.x+8),Math.round(p.y-23),5,17)
+          c.fillStyle=P.bronze[2];c.fillRect(Math.round(p.x+7),Math.round(p.y-24),11,4)
+        }})
+      }
+    }
 
     // Crates and barrels
     for (const o of crates) {
