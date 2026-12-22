@@ -51,7 +51,8 @@
     "test:market-arcade": "node scripts/check-market-arcade.mjs",
     "test:granary-yard": "node scripts/check-granary-yard.mjs",
     "test:field-redoubt": "node scripts/check-field-redoubt.mjs",
-    "test:mender-yard": "node scripts/check-mender-yard.mjs"
+    "test:mender-yard": "node scripts/check-mender-yard.mjs",
+    "test:watch-bell": "node scripts/check-watch-bell.mjs"
   },
   "type": "module",
   "dependencies": {

@@ -737,6 +737,7 @@ function startCampaignFromFerry() {
 function campaignEvents(events) {
   for (const e of events) {
     if (e.type === 'notice') notify(e.text)
+    if (e.type === 'watchBell') audio.play('bell')
     if (e.type === 'campaignCombat') {
       audio.battle(true)
       audio.play('wave')

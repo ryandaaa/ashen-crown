@@ -31,6 +31,7 @@ npm run test:awnings
 npm run test:nave-screen
 npm run test:ossuary
 npm run test:relay
+npm run test:watch-bell
 npm run test:draft-pass
 npm run test:signal-optic
 npm run test:embers

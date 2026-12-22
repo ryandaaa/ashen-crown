@@ -1,3 +1,4 @@
+import {watchMark} from '../src/watchBell.js'
 import {menderMark} from '../src/menderYard.js'
 import {redoubtMark} from '../src/fieldRedoubt.js'
 import {granaryMark} from '../src/granaryYard.js'
@@ -53,7 +54,8 @@ try {
     let page = await open({ campaign: { chapter, beat: 0 } }, chapter === 11)
     const title = 'Chapter ' + ROMAN[chapter] + ' · ' + data.title
     assert.equal(await page.locator('#mission strong').textContent(), title)
-    const intro = chapter === 8
+    const intro = chapter === 5 ? watchMark({phase:0,bell:0}).name
+      : chapter === 8
       ? redoubtMark({phase:0,lane:0}).name
       : chapter === 10 ? menderMark({phase:0,lane:0}).name
       : chapter === 9 ? granaryMark({phase:0,lane:0}).name

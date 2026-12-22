@@ -1,3 +1,4 @@
+import {WATCH_BLOCKS,WATCH_BELLS,watchWidth} from './watchBell.js'
 import {MENDER_BLOCKS,MENDER_BRIDGE} from './menderYard.js'
 import {REDOUBT_BLOCKS,REDOUBT_GATE,REDOUBT_TRENCH,REDOUBT_CHARGE,redoubtWidth} from './fieldRedoubt.js'
 import {GRANARY_BLOCKS,GRANARY_GATE,GRANARY_ICE,granaryWidth} from './granaryYard.js'
@@ -282,6 +283,7 @@ function paintGround(c, game, bounds, imgs) {
       prop(c, imgs, 'lamp', lx, ly, 0.55)
     }
   }
+  if(game.chapter===5&&!game.memory)paintTwinWatch(c,game,bounds,'static',0)
   if(game.chapter===10&&!game.memory){paintMenderYard(c,game,bounds,'static');paintTextileQuarter(c,game,bounds,imgs,'blocks')}
   if(game.chapter===7&&!game.memory)paintMintTransfer(c,game,bounds,imgs,'static')
   if(game.chapter===12&&!game.memory)paintPublicApproach(c,game,bounds,'static')
@@ -1607,6 +1609,126 @@ function paintAssay(c,game,bounds){
     else if(state.carry!==id)drawAssayWeight(c,slot.x,slot.y-2,w.load)
   }
 }
+// High hill watch: ochre granite, broken slate eaves and two bronze
+// signal bells. Only the authored foundation rectangles obstruct movement.
+function paintTwinWatch(c,game,bounds,part,time){
+  const yAt=x=>pathY(game.data.path,x)
+  const q=(x,o,h=0)=>[x,yAt(x)+o-h]
+  const r=(a,z,l,u,h=0)=>[q(a,l,h),q(z,l,h),q(z,u,h),q(a,u,h)]
+  const visible=(a,z)=>a<bounds.right+120&&z>bounds.left-120
+  const slab=(a,z,l,u,h,top,side)=>{
+    poly(c,r(a,z,l,u),'#272c2e')
+    poly(c,[q(a,u,h),q(z,u,h),q(z,u),q(a,u)],side)
+    poly(c,[q(z,l,h),q(z,u,h),q(z,u),q(z,l)],'#414142')
+    poly(c,r(a,z,l,u,h),top)
+  }
+  if(part==='static'){
+    // Moss and tiny flat slate fragments on the exposed upland footpaths.
+    for(let x=-3520;x<-895;x+=31){
+      if(!visible(x,x+29))continue
+      const o=(seed(x,14,3)>.5?1:-1)*(166+seed(x,8,4)*40)
+      if(Math.abs(o)>watchWidth(x)-12||WATCH_BLOCKS.some(b=>x>b.x0-16&&x<b.x1+16&&o>b.o0-8&&o<b.o1+8))continue
+      const w=6+seed(x,o,5)*13
+      poly(c,[q(x,o),q(x+w,o-3),q(x+w+3,o+4),q(x+2,o+6)],seed(x,o,1)>.49?'#77776a':'#5c675e')
+      if(seed(x,o,9)>.71)poly(c,[q(x+2,o+3),q(x+w,o+1),q(x+w-1,o+3),q(x+4,o+5)],'#929284')
+    }
+    for(const {x0:a,x1:z,o0:l,o1:u,kind} of WATCH_BLOCKS){
+      if(!visible(a,z))continue
+      if(kind==='watchhouse'){
+        slab(a,z,l,u,37,'#777a72','#595c56')
+        // Granite courses and irregular arrow slits, with a collapsed roof.
+        for(let h=4;h<35;h+=10)for(let x=a+(h%20)*2;x<z;x+=25){
+          const v=Math.min(z,x+23),col=['#7e7e6e','#72776b','#656b63','#919179'][Math.floor(seed(x,h,6)*4)]
+          poly(c,[q(x,u,h+8),q(v,u,h+8),q(v,u,h),q(x,u,h)],col)
+          if(seed(x,h,8)>.76)poly(c,[q(x+3,u,h+7),q(v-3,u,h+7),q(v-3,u,h+6),q(x+3,u,h+6)],'#a4a38a')
+        }
+        const mid=(l+u)/2
+        const height=o=>38+30*(1-Math.abs(o-mid)/((u-l)/2))
+        for(let row=0;row<10;row++){
+          const o=l+row*(u-l)/10,oe=l+(row+1)*(u-l)/10
+          for(let x=a-(row%2)*11;x<z;x+=23){
+            const x0=Math.max(a,x),v=Math.min(z,x+22)
+            if(v<=x0)continue
+            const broken=seed(x,row,5)>.88,col=broken?'#303637':['#585e5b','#68726e','#727976','#494e50'][Math.floor(seed(x,row,3)*4)]
+            poly(c,[q(x0,o,height(o)),q(v,o,height(o)),q(v,oe,height(oe)),q(x0,oe,height(oe))],col)
+            poly(c,[q(x0,oe-1,height(oe-1)),q(v,oe-1,height(oe-1)),q(v,oe,height(oe)),q(x0,oe,height(oe))],'#353d3d')
+            if(broken)poly(c,[q(x0+3,o+1,height(o+1)),q(Math.min(v,x0+8),o+2,height(o+2)),q(Math.min(v,x0+6),oe-2,height(oe-2)),q(x0+1,oe-1,height(oe-1))],'#897b65')
+          }
+        }
+        poly(c,r(a,z,mid-3,mid+3,68),'#8f8e7f')
+        for(let x=a+40;x<z-10;x+=82){
+          poly(c,[q(x,u,30),q(x+9,u,30),q(x+9,u,10),q(x,u,10)],'#252b2b')
+          poly(c,[q(x-3,u,31),q(x+12,u,31),q(x+12,u,28),q(x-3,u,28)],'#a4a18c')
+        }
+        const tower=a+70
+        slab(tower-19,tower+23,mid-14,mid+15,81,'#888978','#5d635a')
+        for(let h=40;h<79;h+=8)for(let dx=-17;dx<21;dx+=13){
+          const v=Math.min(tower+21,tower+dx+12)
+          poly(c,[q(tower+dx,mid+15,h+7),q(v,mid+15,h+7),q(v,mid+15,h),q(tower+dx,mid+15,h)],seed(dx,h,8)>.5?'#777d70':'#676e64')
+        }
+        poly(c,r(tower-22,tower+26,mid-17,mid+18,84),'#a5a18b')
+        poly(c,r(tower-16,tower+20,mid-12,mid+13,85),'#353b3b')
+        for(const dx of [-21,-3,15]){
+          slab(tower+dx,tower+dx+9,mid+10,mid+18,93,'#a3a58f','#6d7568')
+          slab(tower+dx,tower+dx+9,mid-17,mid-9,93,'#a3a58f','#6d7568')
+        }
+      }else{
+        const h=kind==='wall'?16:11
+        slab(a,z,l,u,h,'#777d6e','#525b55')
+        for(let o=l+2;o<u-1;o+=15)for(let x=a+(Math.floor(o/15)%2)*8;x<z;x+=19){
+          const x0=Math.max(a,x),v=Math.min(z,x+18)
+          const col=['#6c7568','#8e8c76','#7c8270','#59675e'][Math.floor(seed(x,o,3)*4)]
+          poly(c,r(x0,v,o,Math.min(u,o+13),h),col)
+          if(seed(x,o,4)>.76)poly(c,r(x0+2,Math.max(x0+2,v-3),o+1,Math.min(u,o+3),h+1),'#a6a18a')
+        }
+      }
+    }
+  }
+  for(const b of WATCH_BELLS){
+    if(!visible(b.x-40,b.x+40))continue
+    const x=b.x,o=b.o
+    if(part==='static'){
+      // The narrow trestle does not make a blocking footprint over the rope.
+      poly(c,r(x-37,x+37,o-18,o+16),'#747b6e')
+      for(const dx of [-32,32]){
+        slab(x+dx-5,x+dx+5,o-9,o+8,113,'#9d957d','#625e51')
+        poly(c,r(x+dx-8,x+dx+8,o-12,o+12,5),'#a29a83')
+        for(let h=17;h<105;h+=25)
+          poly(c,[q(x+dx-4,o+8,h),q(x+dx+4,o+8,h),q(x+dx+4,o+8,h+3),q(x+dx-4,o+8,h+3)],'#504d42')
+      }
+      poly(c,r(x-39,x+39,o-12,o+12,115),'#806b52')
+      poly(c,r(x-40,x+40,o-12,o-7,116),'#b19b72')
+      for(const side of [-1,1]){
+        poly(c,[q(x+side*29,o+7,107),q(x+side*9,o+7,91),q(x+side*9,o+7,86),q(x+side*29,o+7,102)],'#5a4d3c')
+      }
+      poly(c,r(x-46,x+46,o-21,o+19,121),'#58625c')
+      poly(c,r(x-46,x+46,o-21,o-16,122),'#939883')
+      for(let dx=-42;dx<44;dx+=14)poly(c,r(x+dx,x+dx+3,o-17,o+14,121),'#3b4947')
+    }else{
+      const age=game.watchBellAt===null?99:game.elapsed-game.watchBellAt
+      const chosen=game.watch.rung&&game.watch.bell===b.side
+      const swing=chosen&&age<1.2&&time>0?Math.sin(age*20)*Math.max(0,1-age/1.2)*7:0
+      const bx=x+swing
+      poly(c,[q(bx-4,o,113),q(bx+4,o,113),q(bx+4,o,108),q(bx-4,o,108)],'#3a3630')
+      poly(c,[q(bx-10,o,108),q(bx+10,o,108),q(bx+16,o,92),q(bx+22,o,86),q(bx+22,o,81),q(bx-22,o,81),q(bx-22,o,86),q(bx-16,o,92)],chosen?'#d1b777':'#af9560')
+      poly(c,[q(bx-7,o,106),q(bx-2,o,106),q(bx-8,o,86),q(bx-15,o,86)],'#ecd49b')
+      poly(c,[q(bx+6,o,105),q(bx+10,o,103),q(bx+19,o,87),q(bx+14,o,86)],'#80734e')
+      poly(c,[q(bx-22,o,84),q(bx+22,o,84),q(bx+22,o,81),q(bx-22,o,81)],'#6d563b')
+      dot(c,bx,yAt(bx)+o-81,22,4,'#39372f')
+      dot(c,bx,yAt(bx)+o-75,5,5,'#9c8151')
+      c.strokeStyle='#75664e';c.lineWidth=3
+      c.beginPath();c.moveTo(bx,yAt(bx)+o-75);c.lineTo(x,yAt(x)+o);c.stroke()
+      c.strokeStyle='#b8a177';c.lineWidth=1
+      c.beginPath();c.moveTo(bx-1,yAt(bx)+o-75);c.lineTo(x-1,yAt(x)+o);c.stroke()
+      dot(c,x,yAt(x)+o,5,3,chosen?'#ddc38b':'#b6a078')
+      if(chosen&&age<1.7&&time>0){
+        c.save();c.globalAlpha=Math.max(0,1-age/1.7)*.38;c.strokeStyle='#e3c382';c.lineWidth=2
+        c.beginPath();c.ellipse(x,yAt(x)+o,24+age*142,12+age*92,0,0,Math.PI*2);c.stroke();c.restore()
+      }
+    }
+  }
+}
+
 // Repair shed: charred plaster, uneven blackened slats and iron rails.
 // The drain and the sliding plank share the collision footprint.
 function paintMenderYard(c,game,bounds,part){
@@ -2713,6 +2835,7 @@ export function drawCampaignTerrain(c, game, bounds, imgs, time) {
   if (game.chapter === 11 && !game.memory) {paintClothArcade(c,game,bounds,imgs,'dynamic');paintMarketCrossing(c,game,bounds,imgs)}
   if (game.chapter === 6 && !game.memory) {paintOuterNave(c,game,bounds,'dynamic');paintOssuary(c,game,bounds,imgs)}
   if (game.chapter === 7 && !game.memory) {paintMintTransfer(c,game,bounds,imgs,'dynamic');paintAssay(c,game,bounds)}
+  if (game.chapter === 5 && !game.memory) paintTwinWatch(c,game,bounds,'dynamic',time)
   if (game.chapter === 10 && !game.memory) {paintMenderYard(c,game,bounds,'dynamic');paintTextileQuarter(c,game,bounds,imgs,'gates');paintCistern(c,game,bounds,imgs,time)}
   if (game.chapter === 9 && !game.memory) {
     paintGranaryYard(c,game,bounds,imgs,'dynamic')
