@@ -1,3 +1,5 @@
+import { drawResident } from './emberfallShelterArt.js'
+import { startShelter } from './emberfallShelter.js'
 import { STAIR_WEIGHTS } from './stairBalance.js'
 import { TRAIL_HORN,drawPilgrimHorn,drawRunnerMark } from './pilgrimTrail.js'
 import { outworkDrawItems,drawOutworkItem } from './outworks.js'
@@ -123,6 +125,8 @@ function measure(p) {
   p.ax = p.name === 'standard' ? Math.round(13 * s) : Math.floor(p.w / 2)
   p.ay = p.h - Math.round((anchors[p.name] || 0) * s)
 }
+
+const shelterBeforeBell = startShelter().residents
 
 export function makeScene(canvas) {
   const drawGuide = makeGuide()
@@ -1247,6 +1251,10 @@ export function makeScene(canvas) {
       }
       list.push({ ...bell, bell: true })
       if (['rescue', 'courier'].includes(game.road)) list.push({ ...courier, courier: true })
+      if (!game.open) {
+        for (const resident of game.shelter?.residents ?? shelterBeforeBell)
+          if (!resident.sheltered) list.push({ ...resident, resident:true })
+      }
       if (active) {
         const { x, y } = bell
         oval(x, y, wardRadius, wardRadius / 1.55, '#2698e730')
@@ -1293,7 +1301,7 @@ export function makeScene(canvas) {
       else if (a.windup > 0) oval(a.x, a.y, 46, 25, '#f8533350')
       list.push({ x: a.x, y: a.y, a })
     }
-    if (!forest) list.push({ ...scout, npc: true })
+    if (!forest) list.push({ ...(game.shelter?.mira ?? scout), npc: true })
     if (!forest && game.finished && game.woodsStage === 'complete') {
       list.push({ ...COAST_ROAD, coastSign: true })
     }
@@ -1335,6 +1343,11 @@ export function makeScene(canvas) {
       if (o.courier) {
         oval(o.x, o.y, 24, 8, '#150c2766')
         c.drawImage(imgs.survivor, o.x - 26, o.y - 47)
+        continue
+      }
+      if (o.resident) {
+        oval(o.x,o.y,15,5,'#1e142c66')
+        drawResident(c,o)
         continue
       }
       if (o.npc) {

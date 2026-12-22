@@ -166,6 +166,9 @@ test('finishing the charge with no raiders unseals the bridge and heals', () => 
   const g = new RoadGame('bell')
   g.takeAction('ring')
   g.pulse = 3
+  // Let the residents reach the real shelter before testing the final charge tick.
+  for (let i = 0; i < 360; i++) g.step(DT, {})
+  assert.ok(g.shelter.residents.every(a => a.sheltered))
   g.charge = chargeTime - 0.05
   g.player.hp = 50
   Object.assign(g.player, { x: bell.x, y: bell.y })

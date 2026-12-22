@@ -627,7 +627,7 @@ function execute(action, data) {
       game.takeAction(action)
       if (action === 'ring') {
         audio.battle(true)
-        notify('Hold the ward. Parry a bolt to send it back.')
+        notify('Hold the ward. Get both villagers inside.')
       } else audio.play('quest')
       break
     case 'pullMarker':
@@ -1185,6 +1185,10 @@ function step() {
     if (e.type === 'break') {
       audio.play('quest')
       notify('Shield broken')
+    }
+    if (e.type === 'residentSheltered') {
+      audio.play('click')
+      notify(e.count === 2 ? 'The last villager is inside.' : 'One villager reaches the bakehouse.')
     }
     if (e.type === 'chime') audio.play('bell')
     if (e.type === 'impact') audio.play('thunder')

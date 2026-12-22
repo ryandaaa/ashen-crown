@@ -1,6 +1,10 @@
-# Ashen Crown — serah terima 22 Desember 2026
+# Ashen Crown — serah terima 23 Desember 2026
 
 Buka [AGENTS.md](AGENTS.md), [DECISIONS.md](DECISIONS.md) dan [GAME_DESIGN.md](GAME_DESIGN.md) sebelum melanjutkan. Jika berpindah harness, cukup minta agen membaca AGENTS.md dari root proyek. Repo ada di GitHub (`ryandaaa/ashen-crown`, privat). Setiap pekerjaan di-commit setelah dicek dengan tes dan screenshot.
+
+## Jalur rilis (23 Desember 2026)
+
+- Bab I, pertahanan Emberfall: dua warga berpakaian kerja terlihat di dekat sumur sebelum lonceng. Saat Kael membunyikan storm bell, warga benar-benar berjalan di jalur selatan yang bebas kolisi sampai ambang rumah roti, berhenti dan merunduk bila ada musuh hidup di dekatnya lalu melanjutkan setelah jalur aman. Mira menempuh jalur yang sama, menunggu warga berlindung dan kembali ke pos, termasuk bila penjaga sempat menahannya. Ward tetap memakai durasi 16 detik dan tiga pack asli serta parry pantulan panah; jembatan baru terbuka apabila ward penuh, musuh habis, dan kedua warga masuk. Tidak ada HP escort, gelombang tambahan, atau timer baru. Save tengah pertahanan kembali ke lonceng; save lama jembatan tetap terbuka. Sprite pixel dua warga memakai palet pakaian berbeda dan siklus langkah dari perpindahan aktual. 344 tes otomatis lulus, termasuk lima tes baru di collision layout desa asli (warga bergerak, penjaga menahan, syarat ward, restore, Mira tertahan) dan enam urutan rantai Bab III. Build mandiri dan browser offline pada build akhir memainkan pertahanan sampai jembatan dengan keyboard serta joystick/tombol sentuh emulasi, checkpoint bell asli dibuka ulang dan bridge asli dipulihkan, screenshot kedua kontrol diperiksa; tes ward lama mouse/sentuh dan parry tetap lulus. Browser offline umum, sembilan entri kampanye, checkpoint IV dan kredit, web nested-path/font/backup ekspor-batal-impor-resume, runner IV–XII tanpa mati, serta checksum kedua ZIP uji lulus. Bukan paket rilis baru; RC5 privat tetap tersedia. Durasi manusia 15 menit per bab dan HP fisik belum terverifikasi. Berikutnya perdalam pertarungan/lingkungan Bab II sesuai sumpah dan jejak Varric, lalu profil visual/performa, tanpa pengulangan wave atau timer pengisi.
 
 ## Jalur rilis (22 Desember 2026)
 

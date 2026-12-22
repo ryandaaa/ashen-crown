@@ -31,6 +31,7 @@
     "test:warehouse-sluice": "node scripts/check-warehouse-sluice.mjs && node scripts/check-warehouse-touch.mjs",
     "test:backwash": "node scripts/check-backwash.mjs",
     "test:ward": "node scripts/check-ward.mjs",
+    "test:emberfall-shelter": "node scripts/check-emberfall-shelter.mjs",
     "test:eastwatch": "node scripts/check-eastwatch.mjs",
     "test:wood-ford": "node scripts/check-wood-ford.mjs",
     "test:varric": "node scripts/check-varric.mjs",

@@ -1,3 +1,4 @@
+import { startShelter, stepShelter, shelterDone, shelterCount, shelterGoal } from './emberfallShelter.js'
 import { BANK_ENTRY,BANK_POST,STORES_ENTRY,STORES_POST,BREACH_ENTRY,BARRIER,BREACH_EXIT,isOutworkStage,outworkBlocks,clipOutworkBolt,canBreach,outworkGoal } from './outworks.js'
 import { EASTWATCH_STAGES, WATCH_POST, GATE, CART_START, cartApproach, cartBlocks, fenceBlocks, pushCart, isEastwatchStage } from './eastwatch.js'
 import { Game } from './engine.js'
@@ -122,6 +123,7 @@ export class RoadGame extends Game {
     Object.assign(this.player, { x, y })
     this.charge = 0
     this.pulse = 0
+    this.shelter = null
   }
   _respawn(events) {
     super._respawn(events)
@@ -172,6 +174,7 @@ export class RoadGame extends Game {
     if (action === 'leaveSword') this.swordLeft = true
     if (action === 'ring') {
       this.road = 'defend'
+      this.shelter = startShelter()
       this.charge = 0
       this.pulse = 0
     }
@@ -198,7 +201,8 @@ export class RoadGame extends Game {
       }
       events.push({ type: 'chime', ...bell })
     }
-    if (this.charge >= chargeTime && this.pulse === 3 && !this.enemies.length) {
+    stepShelter(this, dt, events)
+    if (this.charge >= chargeTime && this.pulse === 3 && !this.enemies.length && shelterDone(this.shelter)) {
       this.road = 'bridge'
       p.mana = 100
       p.hp = Math.min(100, p.hp + 22)
@@ -230,6 +234,7 @@ export class RoadGame extends Game {
         this.charge = Math.min(chargeTime, this.charge + 2.25)
       this._defend(dt, events)
     }
+    else if(this.open && this.shelter && !this.shelter.mira.returned) stepShelter(this, dt, events)
     if(this.road==='eastwatch-bank'||this.road==='eastwatch-stores'){
       const bank=this.road==='eastwatch-bank'
       const post=bank?BANK_POST:STORES_POST
@@ -346,7 +351,10 @@ export function roadGoal(g) {
       return ['Enter the opened watch gate',{x:GATE.x+37,y:GATE.y}]
     case 'defend': {
       const remaining = Math.ceil(chargeTime - g.charge)
-      if (!remaining) return ['Clear the remaining guards · ' + g.enemies.length, g.enemies[0]]
+      if (!remaining) {
+        if (g.enemies.length) return ['Clear the remaining guards · ' + g.enemies.length, g.enemies[0]]
+        if (!shelterDone(g.shelter)) return ['Keep the lane clear · ' + shelterCount(g.shelter) + '/2 sheltered', shelterGoal(g.shelter)]
+      }
       const outside = dist(g.player, bell) > wardRadius
       return [
         (outside ? 'Return to the circle' : 'Hold the circle') + ' · ' + remaining + 's',

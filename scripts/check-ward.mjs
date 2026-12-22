@@ -17,7 +17,7 @@ async function verifyWard(touch) {
     offline: true,
     reducedMotion: 'reduce',
   })
-  page.setDefaultTimeout(9000)
+  page.setDefaultTimeout(Number(process.env.ASHEN_BROWSER_TIMEOUT) || 9000)
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   await page.addInitScript(() => {
@@ -48,7 +48,7 @@ async function verifyWard(touch) {
       .textContent.includes('Ring the storm bell'),
   )
   await page.clock.install()
-  await page.clock.pauseAt(new Date(Date.now() + 80))
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 5000))
   const cdp = touch ? await page.context().newCDPSession(page) : null
   const touchAt = (box) =>
     cdp.send('Input.dispatchTouchEvent', {
