@@ -46,6 +46,7 @@ npm run test:rolling-cargo
 npm run test:public-approach
 npm run test:gate-braces
 npm run test:west-pass
+npm run test:west-duel
 npm run test:royal-stair
 npm run test:pilgrim-trail
 npm run test:wood-ford

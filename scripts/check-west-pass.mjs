@@ -86,16 +86,20 @@ async function move(p, goal, extras = []) {
     dx = goal.x - pos.x,
     dy = goal.y - pos.y
   const keys = [
-    ...(Math.abs(dx) > 3 && Math.abs(dx) >= Math.abs(dy) * 0.48
+    ...(Math.abs(dx) > 3
       ? [dx > 0 ? 'd' : 'a']
       : []),
-    ...(Math.abs(dy) > 3 && Math.abs(dy) >= Math.abs(dx) * 0.48
+    ...(Math.abs(dy) > 3
       ? [dy > 0 ? 's' : 'w']
       : []),
     ...extras,
   ]
   for (const k of keys) await p.keyboard.down(k)
-  await p.clock.runFor(70)
+  // The chain follows the sloped corridor; do not drop the smaller axis
+  // until it exceeds the chain's real lateral tolerance.
+  const ms=Math.abs(dx)>3&&Math.abs(dy)>3
+    ?Math.max(35,Math.min(100,Math.min(Math.abs(dx),Math.abs(dy))*5)):70
+  await p.clock.runFor(ms)
   for (const k of keys) await p.keyboard.up(k)
 }
 async function walk(p, goal, stop = 14, until = () => false) {
@@ -194,16 +198,20 @@ try {
     await p.keyboard.up('d')
     assert.ok((await frame(p)).player.x < WEST_PORTCULLIS)
     await shot(p, 'closed')
-    await walk(p, handle, 14)
+    await walk(p, handle, 6)
     await p.keyboard.press('f')
     await p.clock.runFor(100)
     assert.match(await p.locator('#mission span').textContent(), /Hold Guard/)
-    await walk(
-      p,
-      ratchet,
-      8,
-      async () => (await save(p)).campaign.portcullis === true,
-    )
+    // Follow the physical groove rather than walking diagonally straight
+    // to the end: a keyboard's full-strength Y input would otherwise overshoot
+    // the shallow slope early and legitimately release the handle.
+    for(let i=0;i<240&&!(await save(p)).campaign.portcullis;i++){
+      const pos=(await frame(p)).player
+      const x=Math.max(ratchet.x,pos.x-15)
+      const offset=ratchet.y-yAt(ratchet.x)
+      await move(p,{x,y:yAt(x)+offset})
+      assert.match(await p.locator('#mission span').textContent(),/Hold Guard|Pass under/,JSON.stringify({pos,frame:await frame(p)}))
+    }
     assert.equal(
       (await save(p)).campaign.portcullis,
       true,

@@ -44,7 +44,7 @@ import {
 import { CAMPAIGN, INTERLUDES, ROMAN } from './campaignData.js'
 import { LEGACY_SHIP_BEATS } from './chapterFour.js'
 import { Tide } from './tide.js'
-import { stepWestGateDuel } from './westGateDuel.js'
+import { stepWestGateDuel, musterBlocked } from './westGateDuel.js'
 import { MOVE_STYLES, SETPIECES, circuitKey } from './setpieces.js'
 
 const SPECIAL = {
@@ -271,7 +271,7 @@ export class CampaignGame extends Game {
       this.blocked = (x, y) => old(x,y) || westGeometryBlocked(x, y-pathY(data.path,x),
         this.index < 3 || (this.index === 3 && !this.portcullis)) ||
         royalStairBlocked(x,y-pathY(data.path,x),this.royalPhase)||
-        publicBlocked(x,y-pathY(data.path,x),this.approachPhase)
+        publicBlocked(x,y-pathY(data.path,x),this.approachPhase)||musterBlocked(x,y,px=>pathY(data.path,px))
       this.crossbowCover = (e, x, y) => clipWestShot(e,x,y,
         (px,py) => this.blocked(px,py))
     }
@@ -521,6 +521,7 @@ export class CampaignGame extends Game {
     this.watchSpawned=true
   }
   _updateEnemy(e,m,h,events){
+    if(this.chapter===12&&!this.memory&&e.campaignBoss&&!m.dead&&stepWestGateDuel(this,h,events,e))return
     if(e.watchSentry&&!e.watchAlerted&&!m.dead){
       // These are ordinary attackable foes; notice or damage switches them
       // to the original melee AI. Otherwise they really walk to the bell.
@@ -1411,6 +1412,7 @@ export class CampaignGame extends Game {
     if(this.menderStop?.action==='slide'&&controls.guard)controls={...controls,shift:false,space:false}
     const before = (this.menderStop?.action==='slide'||this.chapter===9&&!this.memory||this.naveEngaged||this.vaultSpan||this.marketCrossing||this.riverStop||this.opticStop) && { x: this.player.x, y: this.player.y }
     const events = super.step(h, controls)
+    if(this.mirrorSweep&&!this.enemies.some(e=>e.campaignBoss&&e.hp>0))this.mirrorSweep=null
     if (events.some((e) => e.type === 'respawn')) return events
     if(this.chapter===9&&!this.memory){
       const drift=stepGranaryGlide(this.granaryGlide,this.player,before,controls,h,x=>pathY(this.data.path,x),(...args)=>this.moveBody(...args))
@@ -1490,7 +1492,6 @@ export class CampaignGame extends Game {
         events.push({ type: 'notice', text: 'The coals went dark. The lee brazier still burns.' })
       return events
     }
-    if (this.chapter === 12 && !this.memory && b.boss) stepWestGateDuel(this, h, events)
     if (events.some((e) => ['thunder', 'bolt', 'storm'].includes(e.type))) this.flare = 0.82
     const d = distance(this.player, point)
     if (b.kind === 'sneak') {

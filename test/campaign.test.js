@@ -463,6 +463,9 @@ test('Aled switches stance and telegraphs a directional counter with a timed par
   game.player.guard = true
   game._s.parryTimer = 0.2
   stepWestGateDuel(game, 1, events)
+  // The end of the tell has not yet struck a remote player.
+  assert.equal(boss.hp,10)
+  for(let i=0;i<30&&game.mirrorSweep;i++)stepWestGateDuel(game,1/60,events)
   assert.equal(boss.hp, 8)
   assert.ok(events.some((e) => e.type === 'parry'))
   assert.equal(game.player.hp, 100)

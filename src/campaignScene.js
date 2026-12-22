@@ -1,3 +1,4 @@
+import { MUSTER_PIERS } from './westGateDuel.js'
 import {WATCH_BLOCKS,WATCH_BELLS,watchWidth} from './watchBell.js'
 import {MENDER_BLOCKS,MENDER_BRIDGE} from './menderYard.js'
 import {REDOUBT_BLOCKS,REDOUBT_GATE,REDOUBT_TRENCH,REDOUBT_CHARGE,redoubtWidth} from './fieldRedoubt.js'
@@ -286,11 +287,47 @@ function paintGround(c, game, bounds, imgs) {
   if(game.chapter===5&&!game.memory)paintTwinWatch(c,game,bounds,'static',0)
   if(game.chapter===10&&!game.memory){paintMenderYard(c,game,bounds,'static');paintTextileQuarter(c,game,bounds,imgs,'blocks')}
   if(game.chapter===7&&!game.memory)paintMintTransfer(c,game,bounds,imgs,'static')
-  if(game.chapter===12&&!game.memory)paintPublicApproach(c,game,bounds,'static')
+  if(game.chapter===12&&!game.memory){paintPublicApproach(c,game,bounds,'static');paintMusterYard(c,game,bounds)}
   if(game.chapter===6&&!game.memory)paintOuterNave(c,game,bounds,'static')
   if(game.chapter===11&&!game.memory)paintClothArcade(c,game,bounds,imgs,'static')
   if(game.chapter===9&&!game.memory)paintGranaryYard(c,game,bounds,imgs,'static')
   if(game.chapter===8&&!game.memory)paintFieldRedoubt(c,game,bounds,imgs,'static')
+}
+// The worn parade markings are set into rain-dark paving, not HUD rings.
+// Both chipped stone rank markers occupy precisely their collision footprint.
+function paintMusterYard(c,game,{left,right}){
+  if(right<1320||left>1750)return
+  const yAt=x=>pathY(game.data.path,x)
+  // Set the drill lanes into the same diamond paving grid as the street.
+  // The broken boundary and two scored ranks are deliberately low contrast.
+  const begin=Math.max(Math.floor(1310/46)*46,Math.floor(left/46)*46-46)
+  const south=yAt(1320)+90,north=yAt(1750)-90
+  for(let y=Math.floor(north/12)*12;y<south+24;y+=12){
+    const off=Math.abs(Math.round(y/12))%2?23:0
+    for(let x0=begin;x0<Math.min(1758,right+46);x0+=46){
+      const x=x0+off,dy=y-yAt(x),r=seed(x,y,12)
+      if(x<1320||x>1750||Math.abs(dy)>83+(r>.87?12:0))continue
+      poly(c,[[x-23,y],[x,y-12],[x+23,y],[x,y+12]],r>.7?'#60616a':r>.3?'#545761':'#50535b')
+      c.fillStyle=r>.6?'#71727a':'#454954'
+      c.fillRect(x-7,y-2,10+Math.floor(r*6),1)
+      if(Math.abs(Math.abs(dy)-56)<8&&r>.27){
+        c.fillStyle='#827d70';c.fillRect(x-8,y-1,12+Math.floor(r*10),2)
+      }
+    }
+  }
+  for(const p of MUSTER_PIERS){
+    const x=p.x-p.w/2,y=yAt(p.x)+p.offset-p.h/2
+    if(x>right+35||x+p.w<left-35)continue
+    c.fillStyle='#333b45';c.fillRect(x,y,p.w,p.h)
+    c.fillStyle='#676d76';c.fillRect(x+2,y,p.w-4,p.h-10)
+    c.fillStyle='#94949a';c.fillRect(x+3,y+2,p.w-7,4)
+    c.fillStyle='#454954';c.fillRect(x+2,y+p.h-9,p.w-4,7)
+    for(let j=8;j<p.w-5;j+=13){
+      c.fillStyle='#444a54';c.fillRect(x+j,y+4,2,p.h-13)
+    }
+    c.fillStyle='#a9a39a';c.fillRect(x+5,y+5,13,2)
+    c.fillStyle='#313843';c.fillRect(x+p.w-9,y,7,6)
+  }
 }
 // The ruined city is rendered as cut-away masonry. Upper wall fragments
 // stay within their collision footprint so narrow lanes remain readable.
@@ -2999,25 +3036,22 @@ export function drawCampaignTerrain(c, game, bounds, imgs, time) {
   if (game.mirrorSweep) {
     const a = game.mirrorSweep,
       nx = -a.dy * a.width,
-      ny = a.dx * a.width
-    const ex = a.x + a.dx * a.range,
+      ny = a.dx * a.width,
+      sx = a.x + a.dx * a.travel,
+      sy = a.y + a.dy * a.travel,
+      ex = a.x + a.dx * a.range,
       ey = a.y + a.dy * a.range
-    poly(
-      c,
-      [
-        [a.x + nx, a.y + ny],
-        [ex + nx, ey + ny],
-        [ex - nx, ey - ny],
-        [a.x - nx, a.y - ny],
-      ],
-      '#b73c4a72',
-    )
+    // A bright, shrinking lane is readable even in rain and without motion
+    // effects. The blade cannot hit behind the travelled segment again.
+    poly(c, [[sx+nx,sy+ny],[ex+nx,ey+ny],[ex-nx,ey-ny],[sx-nx,sy-ny]], '#b73c4a72')
     c.beginPath()
-    c.moveTo(a.x, a.y)
-    c.lineTo(ex, ey)
-    c.strokeStyle = '#ffe0a2'
-    c.lineWidth = 2
-    c.stroke()
+    c.moveTo(sx+nx,sy+ny);c.lineTo(ex+nx,ey+ny)
+    c.lineTo(ex-nx,ey-ny);c.lineTo(sx-nx,sy-ny)
+    c.strokeStyle='#ffd49b';c.lineWidth=2;c.stroke()
+    const progress=a.left>0?1-a.left/a.windup:1
+    const tx=sx+(ex-sx)*progress,ty=sy+(ey-sy)*progress
+    c.beginPath();c.moveTo(sx,sy);c.lineTo(tx,ty)
+    c.strokeStyle='#fff1c6';c.lineWidth=3;c.stroke()
   }
   if (game.warning) {
     const { x, y, radius, life } = game.warning

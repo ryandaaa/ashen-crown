@@ -74,7 +74,7 @@ export function runCampaign(seed = { chapter: 4, memory: 2, beat: 0 }, options={
         const x = p.x + Math.sign(go.x - p.x) * 56
         go = { x, y: pathY(game.data.path, x) }
       }
-      if((game.watchStop||game.menderStop||game.textileStop||game.mintStop||game.approachStop||game.naveStop||game.arcadeStop||game.granaryStop||game.redoubtStop)&&!pushing&&dist(p,go)>28)go=nextWaypoint(p,go,(x,y)=>!game.canStand(x,y,5))
+      if((game.beat.boss==='Aled Fenn'||game.watchStop||game.menderStop||game.textileStop||game.mintStop||game.approachStop||game.naveStop||game.arcadeStop||game.granaryStop||game.redoubtStop)&&!pushing&&dist(p,go)>28)go=nextWaypoint(p,go,(x,y)=>!game.canStand(x,y,5))
       const cutting=game.cisternStop?.action==='cut'||game.textileStop?.action==='cut'
       const guard = game.menderStop?.action==='slide'||game.redoubtStop?.action==='hide'||game.granaryStop?.action==='ice' || !!game.naveEngaged || !!game.fordStop || game.fieldStop&&game.field===4 || !!game.opticStop || !!game.draftStop || game.riverStop && game.river===2 || game.carriedLamp || ['ember', 'vault-floor', 'rolling-cargo', 'portcullis'].includes(game.beat.kind) || game.data.unarmed || (ticks % 24 < 11 && !!e)
       const dx = go.x - p.x,

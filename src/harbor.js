@@ -470,7 +470,7 @@ export function sergeantHit(game, e, damage, events, meta) {
     e.elite = true
   }
   const amount = finite(damage)
-  if (meta?.lightning) return amount
+  if (meta?.lightning || e.mirrorExposed) return amount
   if (isRearHit(game, e, meta)) return amount
 
   const combo = meta?.combo ?? game._s?.combo ?? 0

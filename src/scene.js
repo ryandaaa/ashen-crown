@@ -462,6 +462,7 @@ export function makeScene(canvas) {
         frame = four ? 4 + Math.floor(k * 4) : 3 + Math.floor(k * 5)
       }
     }
+    if (a.mirrorExposed) { row = 2; frame = 7 }
     if (s.back) row = row === 6 ? 7 : row + 3
     if (broken && a.shieldBreak > 0) {
       // the shield breaks: row 8 plays once while he is held still, the same from every side
