@@ -555,6 +555,10 @@ function execute(action, data) {
       beginPassage(east, 'road')
       break
     }
+    case 'gripCrane':
+      game.takeAction(action,data)
+      notify('Hold Guard and walk the line to its cleat.')
+      break
     case 'releaseDockBridge':
       game.takeAction(action,data)
       audio.play('click')

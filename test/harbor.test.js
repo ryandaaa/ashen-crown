@@ -715,7 +715,13 @@ test('perch restricts melee to same elevation via stairs while E hits from below
   g.player.x = 110
   g.player.y = 0
   assert.equal(updatePlayerPerch(g, [perch]), 'loft')
-  assert.equal(g.player.perch, 'loft')
+  assert.equal(g.player.perch,'loft')
+  // Crossing off the far footprint must not leave the player floating at an
+  // apparently ground-level interaction (such as the crane cleat).
+  Object.assign(g.player,{x:280,y:90})
+  assert.equal(updatePlayerPerch(g,[perch]),null)
+
+  assert.equal(g.player.perch,null)
 
   // Ground melee misses perched Crossbowman; same-perch melee hits
   const g2 = new Game(open)

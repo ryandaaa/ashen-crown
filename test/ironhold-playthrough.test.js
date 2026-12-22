@@ -397,7 +397,16 @@ function createBotDriver(g) {
         continue
       }
       t += DT
-      const st = steerToward(goal, stopDist)
+      let st=steerToward(goal,stopDist)
+      // When combat has scattered the player off the grid center, use a checked
+      // continuous route along the quay rather than re-snapping into alternating cells.
+      if(label.startsWith('D3-')&&!st.arrived){
+        const dx=goal.x-g.player.x,dy=goal.y-g.player.y,len=Math.hypot(dx,dy)
+        const n=Math.max(1,Math.ceil(len/7))
+        let clear=true
+        for(let i=1;i<=n;i++)if(!g.canStand(g.player.x+dx*i/n,g.player.y+dy*i/n,5)){clear=false;break}
+        if(clear)st={x:dx/len,y:dy/len,arrived:false}
+      }
       if (st.arrived) return true
       const inp = { x: st.x, y: st.y }
       if (g.player.netted > 0 && g.cooldowns.space <= 0) inp.space = true
@@ -669,6 +678,23 @@ function createBotDriver(g) {
   }
 
   function windWinch(winch) {
+    if(winch.kind==='crane'){
+      const end={x:winch.x,y:winch.endY}
+      for(let attempt=0;attempt<4&&!g._isWinchDone(winch.id);attempt++){
+        assert.ok(moveTo(winch,{stopDist:12,maxSeconds:45,label:'D2-grip-'+winch.id}))
+        if(g.enemies.length)assert.ok(clearEnemies({maxSeconds:220,label:'D2-line-defense'}))
+        assert.ok(moveTo(winch,{stopDist:12,maxSeconds:45,label:'D2-return-'+winch.id}))
+        g.takeAction('gripCrane',{id:winch.id})
+        assert.equal(g.cranePull?.id,winch.id,JSON.stringify({phase:g.cranePhase,p:{x:g.player.x,y:g.player.y,perch:g.player.perch},foes:g.enemies.map(e=>e.craneWave),done:g.craneWinchesDone}))
+        for(let i=0;i<600&&g.cranePull;i++){
+          const dx=end.x-g.player.x,dy=end.y-g.player.y
+          const scale=Math.max(20,Math.hypot(dx,dy))
+          stepFrame({x:dx/scale,y:dy/scale,guard:true},'D2-haul-'+winch.id)
+        }
+      }
+      assert.ok(g._isWinchDone(winch.id),'Failed to haul '+winch.id)
+      return
+    }
     assert.ok(moveTo(winch, { stopDist: 48, maxSeconds: 45, label: `${activeSeg}-to-${winch.id}` }), `Cannot reach ${winch.id}`)
     let t = 0
     while (!g._isWinchDone(winch.id) && t < 45) {
@@ -829,9 +855,9 @@ function createBotDriver(g) {
         assert.ok(cutChainWithAttacks(site), 'Failed to shock warehouse anchor')
       } else if (siteId === 'crane') {
         assert.ok(moveTo({ x: 820, y: 360 }, { stopDist: 30, maxSeconds: 45, label: 'D2-enter' }))
-        assert.ok(g.craneSpawned)
+        assert.ok(g.craneSpawned||g.cranePhase>=1)
         assert.ok(clearEnemies({ maxSeconds: 220, label: 'D2-wave1' }))
-        // Turn both crane winches (hold F 3 s each)
+        // Both travelling lines must be secured; the gantry defenders lie between pulls.
         for (const w of CRANE_WINCHES) windWinch(w)
         assert.ok(g.craneHookReady)
         assert.ok(clearEnemies({ maxSeconds: 220, label: 'D2-wave3' }))
@@ -851,7 +877,7 @@ function createBotDriver(g) {
       // Trigger wave 1 cleanly if not done, then make sure all waves are cleared
       } else if (siteId === 'east') {
         assert.ok(moveTo({ x: 1520, y: 20 }, { stopDist: 30, maxSeconds: 45, label: 'D3-enter' }))
-        assert.ok(g.eastSpawned)
+        assert.ok(g.eastSpawned||g.eastPhase>=1)
         assert.ok(clearEnemies({ maxSeconds: 220, label: 'D3-wave1' }))
         assert.ok(g.sergeantDefeatDone)
         // Lower gangplank (hold F 3 s)
@@ -859,6 +885,12 @@ function createBotDriver(g) {
         assert.equal(g.gangplankDown, true)
         assert.ok(clearEnemies({ maxSeconds: 220, label: 'D3-wave2' }))
         // Board moored ship deck and cut chain
+        // Rejoin the actual quay and plank approach after combat can scatter Kael inland.
+        if(g.player.perch!==SHIP_DECK.id){
+          assert.ok(moveTo({x:1520,y:20},{stopDist:24,maxSeconds:45,label:'D3-return-to-quay'}))
+          assert.ok(moveTo(GANGPLANK_WINCH,{stopDist:20,maxSeconds:45,label:'D3-approach-plank'}))
+          assert.ok(moveTo(SHIP_DECK.stairs[0],{stopDist:12,maxSeconds:45,label:'D3-plank-foot'}))
+        }
         assert.ok(moveTo(SHIP_DECK.stairs[0].to, { stopDist: 20, maxSeconds: 45, label: 'D3-board' }))
         assert.ok(cutChainWithAttacks(site), 'Failed to cut east quay ship chain')
       }
@@ -1047,7 +1079,7 @@ for (const order of ALL_ORDERS) {
         `TOT | ${sumSim.toFixed(1).padStart(7)} | ${(sumSim / 60).toFixed(2).padStart(9)} | ${String(sumDoc).padStart(14)} | ${(sumDoc / 60).toFixed(2).padStart(16)}`,
       )
       console.log(
-        `extras: respawns=${res.respawns} craneMetal=${res.craneMetalUsed} platDrops=${res.platformsDropped} conductNoticed=${res.conductNoticed} waves=(wh:${g.warehouseWave}, cr:${g.craneExtraWave}, ea:${g.eastExtraWave})\n`,
+        `extras: respawns=${res.respawns} craneMetal=${res.craneMetalUsed} platDrops=${res.platformsDropped} conductNoticed=${res.conductNoticed} waves=(wh:${g.warehouseWave}, cr:${g.cranePhase}, ea:${g.eastPhase})\n`,
       )
     } else {
       console.log(
@@ -1224,68 +1256,51 @@ function collectAllHarborWaves() {
     record('warehouse','yard',g)
   }
 
-  // Crane yard (wave 1, wave 3, followup, wave 4..9)
+  // Crane: three authored groups; the two hauling actions gate the latter two.
   {
-    const g = new IronholdGame('chains', [], { tasks: { tollWinches: ['toll-north', 'toll-south'] } })
-    g.player.x = 820
-    g.player.y = 360
-    g.step(DT, {})
-    assert.equal(g.craneSpawned, true)
-    record('crane', 'wave1', g)
-
-    g.enemies.length = 0
-    g.step(DT, {})
-    assert.equal(g.craneWave3Spawned, true)
-    record('crane', 'wave3', g)
-
-    g.enemies.length = 0
-    g.step(DT, {})
-    assert.equal(g.craneWave4Spawned, true)
-    record('crane', 'wave4', g)
-
-    for (let ew = 1; ew <= 5; ew++) {
-      g.enemies.length = 0
-      g.step(DT, {})
-      assert.equal(g.craneExtraWave, ew, `Expected craneExtraWave ${ew}, got ${g.craneExtraWave}`)
-      record('crane', `extra${ew}`, g)
-    }
-
-    g.enemies.length = 0
-    g.craneMetal.used = true
-    g.step(DT, {})
-    assert.equal(g.craneFollowupSpawned, true)
-    record('crane', 'followup', g)
+    const g=new IronholdGame('chains',[])
+    Object.assign(g.player,{x:820,y:360})
+    g.step(DT,{})
+    record('crane','approach',g)
+    g.enemies.length=0
+    g.step(DT,{})
+    assert.equal(g.cranePhase,1)
+    assert.equal(g.enemies.length,0)
+    g.craneWinchesDone=['crane-west']
+    g.step(DT,{})
+    record('crane','gantry',g)
+    g.enemies.length=0
+    g.step(DT,{})
+    assert.equal(g.cranePhase,2)
+    assert.equal(g.enemies.length,0)
+    g.craneWinchesDone=['crane-west','crane-east']
+    g.step(DT,{})
+    record('crane','hook',g)
+    g.enemies.length=0
+    g.step(DT,{})
+    assert.equal(g.cranePhase,3)
+    assert.equal(g.enemies.length,0)
   }
 
-  // East quay (wave 1, wave 2, wave 3, extra 1..6)
+  // East quay: three fixed groups with persisted clearance.
   {
-    const g = new IronholdGame('chains', [], {
-      tasks: { tollWinches: ['toll-north', 'toll-south'], gangplankDown: false },
-    })
-    g.player.x = 1520
-    g.player.y = 20
-    g.step(DT, {})
-    assert.equal(g.eastSpawned, true)
-    assert.equal(g.eastWave2Spawned, false)
-    record('east', 'wave1', g)
-
-    g.enemies.length = 0
-    g.gangplankDown = true
-    g.step(DT, {})
-    assert.equal(g.eastWave2Spawned, true)
-    record('east', 'wave2', g)
-
-    g.enemies.length = 0
-    g.step(DT, {})
-    assert.equal(g.eastWave3Spawned, true)
-    record('east', 'wave3', g)
-
-    for (let ew = 1; ew <= 6; ew++) {
-      g.enemies.length = 0
-      g.step(DT, {})
-      assert.equal(g.eastExtraWave, ew, `Expected eastExtraWave ${ew}, got ${g.eastExtraWave}`)
-      record('east', `extra${ew}`, g)
-    }
+    const g=new IronholdGame('chains',[])
+    Object.assign(g.player,{x:1520,y:20})
+    g.step(DT,{})
+    record('east','shore',g)
+    g.enemies.length=0
+    g.step(DT,{})
+    assert.equal(g.eastPhase,1)
+    g.gangplankDown=true
+    g.step(DT,{})
+    record('east','deck',g)
+    g.enemies.length=0
+    g.step(DT,{})
+    record('east','landing',g)
+    g.enemies.length=0
+    g.step(DT,{})
+    assert.equal(g.eastPhase,3)
+    assert.equal(g.enemies.length,0)
   }
 
   return out
@@ -1327,10 +1342,9 @@ test('warehouse wave 2 waits until wave 1 is defeated instead of checking y < -1
   assert.equal(g.warehouseWave,2,'Loft defenders appear when Kael approaches after releasing the inlet')
 })
 
-test('dying after crane metal use does not immediately spawn followup wave at the chains checkpoint', () => {
+test('restoring after the crane metal is spent does not spawn a new group at the chains checkpoint', () => {
   const g = new IronholdGame('chains', [])
   g.craneMetal.used = true
-  g.craneFollowupSpawned = true
   g.checkpoint()
   g.step(DT, {})
   assert.equal(g.enemies.length, 0, 'crane followup wave spawned while Kael is at checkpoint (540,0)')

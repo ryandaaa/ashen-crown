@@ -8,6 +8,7 @@ import {
 } from './customsReach.js'
 import { Game } from './engine.js'
 import { WAREHOUSE_LATCHES, WAREHOUSE_APPROACH, WAREHOUSE_STAIR_EXIT, WAREHOUSE_LOFT_ENTRY, WAREHOUSE_LOFT_LANDING, isWarehouseZone, readWarehouseTasks, slashCutsLatch } from './warehouseSluice.js'
+import { CRANE_LINES, craneCleat, craneGrip, haulFrame, readCranePhase, isCraneYard } from './craneHaul.js'
 import { stepBackwash, WASH } from './backwash.js'
 import { Tide, pointInPolygon } from './tide.js'
 import {
@@ -152,8 +153,8 @@ export const CRANE_PERCH = createPerch({
   ],
 })
 export const CRANE_WINCHES = Object.freeze([
-  { id: 'crane-west', kind: 'crane', x: 760, y: 410, hold: 3, label: 'Hold to turn the winch' },
-  { id: 'crane-east', kind: 'crane', x: 1365, y: 445, hold: 3, label: 'Hold to turn the winch' },
+  { ...CRANE_LINES[0], kind: 'crane', hold: 1, label: 'Take the west winch line' },
+  { ...CRANE_LINES[1], kind: 'crane', hold: 1, label: 'Take the east winch line' },
 ])
 
 // D3: East quay moored ship & gangplank. The ship lies along the up-left diagonal with its lit
@@ -840,16 +841,13 @@ export class IronholdGame extends Game {
     this.warehouseWave = this.warehousePhase
     this.warehouseSpawned = false
     this.craneSpawned = false
-    this.craneWave3Spawned = false
-    this.craneWave4Spawned = false
-    this.craneExtraWave = 0
-    this.craneFollowupSpawned = false
-    this.eastSpawned = false
-    this.eastWave2Spawned = false
-    this.eastWave3Spawned = false
-    this.eastExtraWave = 0
-    this.sergeantIntroDone = false
-    this.sergeantDefeatDone = false
+    this.cranePhase=readCranePhase(rawTasks?.cranePhase,this.craneWinchesDone,initialChains.includes('crane')||['lock','run','boat','complete'].includes(validStage))
+    this.cranePull=null
+    this.eastSpawned=false
+    this.eastPhase=initialChains.includes('east')||['lock','run','boat','complete'].includes(validStage)?3:
+      Number.isInteger(rawTasks?.eastPhase)?Math.max(0,Math.min(this.gangplankDown?3:1,rawTasks.eastPhase)):0
+    this.sergeantIntroDone=this.eastPhase>=1
+    this.sergeantDefeatDone=this.eastPhase>=1
     this.barkCooldown = 0
     this.barkIndex = 0
 
@@ -874,6 +872,8 @@ export class IronholdGame extends Game {
     this.boatReady = validStage === 'boat'
 
     this.craneMetal = this.tide.metals.find((m) => m.id === CRANE_METAL.id) || null
+    this.craneMetal.used=initialChains.includes('crane')||rawTasks?.craneMetalUsed===true&&this.craneHookReady
+    this._syncCraneMetal()
     this.perches = IRONHOLD_PERCHES
 
     this.checkpoint()
@@ -903,7 +903,10 @@ export class IronholdGame extends Game {
       warehouseLatches: [...this.warehouseLatches],
       warehousePhase: this.warehousePhase,
       craneWinches: [...this.craneWinchesDone],
+      cranePhase:this.cranePhase,
+      craneMetalUsed:!!this.craneMetal?.used,
       gangplankDown: this.gangplankDown,
+      eastPhase:this.eastPhase,
     }
   }
 
@@ -956,14 +959,11 @@ export class IronholdGame extends Game {
       this.warehouseWave = this.warehousePhase
       this.warehouseSpawned = false
       this.craneSpawned = false
-      this.craneWave3Spawned = false
-      this.craneWave4Spawned = false
-      this.craneExtraWave = 0
-      this.craneFollowupSpawned = !!this.craneMetal?.used
-      this.eastSpawned = false
-      this.eastWave2Spawned = false
-      this.eastWave3Spawned = false
-      this.eastExtraWave = 0
+      if(this.cranePull)this.winchProgress[this.cranePull.id]=0
+      this.cranePull=null
+      this.eastSpawned=false
+      this.sergeantIntroDone=this.eastPhase>=1
+      this.sergeantDefeatDone=this.eastPhase>=1
     }
     if (this.stage === 'lock') {
       this.chamberFlooded = false
@@ -992,6 +992,12 @@ export class IronholdGame extends Game {
   restoreWarehouseCheckpoint(pos) {
     if(this.stage==='causeway' && this.tollBarrierOpen) {
       Object.assign(this.player,CUSTOMS_CHECKPOINTS[this.customsPhase],{perch:null})
+      return true
+    }
+    if(this.stage==='chains'&&!this.chainsCut.includes('crane')&&isCraneYard(pos)){
+      const point=this.craneWinchesDone.length===1?
+        craneCleat(CRANE_WINCHES.find(w=>this.craneWinchesDone.includes(w.id))):{x:820,y:360}
+      Object.assign(this.player,point,{perch:null})
       return true
     }
     if(this.stage==='chains' && !this.chainsCut.includes('warehouse') && isWarehouseZone(pos)) {
@@ -1023,6 +1029,33 @@ export class IronholdGame extends Game {
     this.tide.levels[0] = this.tide.levels[0].filter((b) => b.id !== LOCK_CHAMBER_WATER.id)
   }
 
+  _syncCraneMetal() {
+    if(!this.craneMetal)return
+    this.tide.metals=this.tide.metals.filter(m=>m.id!==CRANE_METAL.id)
+    if(this.craneHookReady)this.tide.metals.push(this.craneMetal)
+  }
+
+  _canGripCrane(w){
+    const expected=this.craneWinchesDone.length===0?1:2
+    return this.stage==='chains'&&!this.chainsCut.includes('crane')&&
+      !this._isWinchDone(w.id)&&!this.cranePull&&this.cranePhase>=expected&&
+      !this.enemies.some(e=>e.craneWave&&!this._meta(e).dead)&&craneGrip(w,this.player)
+  }
+
+  _updateCranePull(input,before,events){
+    const w=this.cranePull
+    if(!w)return
+    const step=haulFrame(w,this.player,before,!!input?.guard)
+    this.winchProgress[w.id]=step.progress
+    if(step.released){
+      this.cranePull=null
+      events.push({type:'notice',text:'Line slipped. Retake it and walk with Guard.'})
+    }else if(step.complete){
+      this.cranePull=null
+      this._completeWinch(w,events)
+    }
+  }
+
   _isWinchDone(id) {
     return (
       this.tollWinchesDone.includes(id) ||
@@ -1045,10 +1078,11 @@ export class IronholdGame extends Game {
       }
     } else if (winch.kind === 'crane') {
       this.craneWinchesDone.push(winch.id)
+      this._syncCraneMetal()
       if (this.craneHookReady) {
         events.push({ type: 'notice', text: 'The hook is over the chain.' })
       } else {
-        events.push({ type: 'notice', text: 'Crane halfway swung.' })
+        events.push({ type: 'notice', text: 'The first line is secured. Clear the gantry.' })
       }
     } else if (winch.kind === 'gangplank') {
       this.gangplankDown = true
@@ -1062,10 +1096,10 @@ export class IronholdGame extends Game {
       return this.warehouseSluiceDone && this.warehousePhase >= 3 && !this.enemies.some((e) => e.warehouseWave)
     }
     if (id === 'crane') {
-      return this.craneHookReady && (this.craneExtraWave >= 5 || !this.craneSpawned) && !this.enemies.some((e) => e.craneWave)
+      return this.craneHookReady && this.cranePhase===3 && !this.enemies.some((e) => e.craneWave)
     }
     if (id === 'east') {
-      return this.gangplankDown && (this.eastExtraWave >= 6 || !this.eastSpawned) && !this.enemies.some((e) => e.eastWave)
+      return this.gangplankDown && this.eastPhase===3 && !this.enemies.some((e) => e.eastWave)
     }
     return false
   }
@@ -1083,7 +1117,11 @@ export class IronholdGame extends Game {
       this._addWarehouseWater()
     } else if (id === 'crane') {
       this.craneWinchesDone = CRANE_WINCHES.map((w) => w.id)
+      this.cranePhase=3
+      this.craneMetal.used=true
+      this._syncCraneMetal()
     } else if (id === 'east') {
+      this.eastPhase=3
       this.gangplankDown = true
     }
     const count = this.chainsCut.length
@@ -1352,9 +1390,10 @@ export class IronholdGame extends Game {
   _updateHoldTasks(dt, input, events) {
     const p = this.player
 
-    // Hold F at any active winch (toll post, crane yard, east quay gangplank)
+    // The toll and gangplank still use their original winding action. Crane lines are pulled by movement.
     if (input?.f) {
       for (const w of ALL_WINCHES) {
+        if(w.kind==='crane')continue
         if (w.kind === 'toll' && this.stage !== 'causeway') continue
         if ((w.kind === 'crane' || w.kind === 'gangplank') && this.stage !== 'chains') continue
         if (this._isWinchDone(w.id)) continue
@@ -1493,133 +1532,69 @@ export class IronholdGame extends Game {
         }
       }
 
-      // D2: Crane yard (south)
-      if (!this.craneSpawned && p.x > 600 && p.y > 140) {
-        this.craneSpawned = true
-        const w1 = this._spawnPatrol([
-          [880, 415],
-          [960, 455],
-          [1205, 425],
-          [1265, 365],
-        ])
-        for (const e of w1) e.craneWave = 1
-        this._addEnemy(createHookman(1160, 325), { craneWave: 1 })
-        this._addEnemy(createHookman(1250, 470), { craneWave: 1 })
-      }
-      if (
-        this.craneSpawned &&
-        !this.craneWave3Spawned &&
-        (!this.enemies.some((e) => e.craneWave === 1 && !this._meta(e).dead) ||
-          this.craneWinchesDone.length >= 1)
-      ) {
-        this.craneWave3Spawned = true
-        this._addEnemy(createRodbearer(830, 375), { craneWave: 3 })
-        this._addEnemy(createRodbearer(1290, 415), { craneWave: 3 })
-        this._addEnemy(createCrossbowman(944, 310, CRANE_PERCH.id), { craneWave: 3 })
-        this._addEnemy(createCrossbowman(1004, 342, CRANE_PERCH.id), { craneWave: 3 })
-      }
-      // Follow-up wave when crane chain metal is spent (only while in crane yard)
-      if (this.craneMetal?.used && !this.craneFollowupSpawned && p.x > 600 && p.y > 140) {
-        this.craneFollowupSpawned = true
-        this._spawnPatrol([
-          [870, 355],
-          [965, 495],
-          [1290, 395],
-        ])
-        this._addEnemy(createTarshield(1160, 415))
-        events.push({ type: 'wave', amount: 1, x: CRANE_BASE.x, y: CRANE_BASE.y })
-      }
-      // Extra D2 reinforcement waves once wave 3 is cleared (per scale-up rule: waves, never HP)
-      if (
-        this.craneWave3Spawned &&
-        !this.craneWave4Spawned &&
-        !this.enemies.some((e) => e.craneWave === 3 && !this._meta(e).dead)
-      ) {
-        this.craneWave4Spawned = true
-        const p4 = this._spawnPatrol([
-          [785, 435],
-          [1095, 455],
-          [1265, 420],
-        ])
-        for (const e of p4) e.craneWave = 4
-        this._addEnemy(createRodbearer(1195, 365), { craneWave: 4 })
-        this._addEnemy(createNetter(925, 420), { craneWave: 4 })
-        events.push({ type: 'wave', amount: 1, x: CRANE_BASE.x, y: CRANE_BASE.y })
-      }
-      if (
-        !this.chainsCut.includes('crane') &&
-        this.craneWave4Spawned &&
-        this.craneExtraWave < 5 &&
-        !this.enemies.some((e) => e.craneWave === 4 + this.craneExtraWave && !this._meta(e).dead)
-      ) {
-        this.craneExtraWave += 1
-        const tag = { craneWave: 4 + this.craneExtraWave }
-        this._addEnemy(createRodbearer(810, 380), tag)
-        this._addEnemy(createRodbearer(1290, 440), tag)
-        this._addEnemy(createTarshield(970, 445), tag)
-        this._addEnemy(createTarshield(1180, 430), tag)
-        this._addEnemy(createHookman(1275, 365), tag)
-        this._addEnemy(createCrossbowman(944, 310, CRANE_PERCH.id), tag)
-        this._addEnemy(createCrossbowman(1004, 342, CRANE_PERCH.id), tag)
-      }
-
-      // D3: East quay
-      if (!this.eastSpawned && p.x > 1470 && Math.abs(p.y) < 220) {
-        this.eastSpawned = true
-        this._addEnemy(createSergeant(1690, 50), { eastWave: 1 })
-        this._addEnemy(createTarshield(1620, -25), { eastWave: 1 })
-        this._addEnemy(createTarshield(1620, 115), { eastWave: 1 })
-        const w1 = this._spawnPatrol([
-          [1560, 20],
-          [1740, 10],
-        ])
-        for (const e of w1) e.eastWave = 1
-        if (!this.sergeantIntroDone) {
-          this.sergeantIntroDone = true
-          events.push({ type: 'dialogue', lines: DIALOGUE.sergeantIntro })
+      // D2: fixed defenders at the approach, high gantry, and hook landing.
+      // Each encounter is unlocked by a physical action, not by repeating waves.
+      if(!this.chainsCut.includes('crane')&&this.cranePhase<3){
+        if(this.craneSpawned&&!this.enemies.some(e=>e.craneWave===this.cranePhase+1&&!this._meta(e).dead)){
+          this.cranePhase++
+          this.craneSpawned=false
+          events.push({type:'checkpoint'})
+        }
+        if(!this.craneSpawned&&isCraneYard(p)){
+          let guardGroup=null
+          if(this.cranePhase===0){
+            guardGroup=1
+            for(const e of this._spawnPatrol([[880,415],[960,455],[1205,425]]))e.craneWave=1
+            this._addEnemy(createHookman(1160,325),{craneWave:1})
+          }else if(this.cranePhase===1&&this.craneWinchesDone.length>=1){
+            guardGroup=2
+            this._addEnemy(createRodbearer(830,375),{craneWave:2})
+            this._addEnemy(createNetter(1290,415),{craneWave:2})
+            this._addEnemy(createCrossbowman(944,310,CRANE_PERCH.id),{craneWave:2})
+            this._addEnemy(createCrossbowman(1004,342,CRANE_PERCH.id),{craneWave:2})
+          }else if(this.cranePhase===2&&this.craneHookReady){
+            guardGroup=3
+            for(const e of this._spawnPatrol([[1110,435],[1260,365],[1275,465]]))e.craneWave=3
+            this._addEnemy(createTarshield(1160,415),{craneWave:3})
+          }
+          if(guardGroup){
+            this.craneSpawned=true
+            events.push({type:'wave',amount:1,x:CRANE_BASE.x,y:CRANE_BASE.y})
+          }
         }
       }
-      if (
-        this.eastSpawned &&
-        !this.eastWave2Spawned &&
-        this.gangplankDown
-      ) {
-        this.eastWave2Spawned = true
-        this._addEnemy(createCrossbowman(SHIP_SPOTS.bow.x, SHIP_SPOTS.bow.y, SHIP_DECK.id), { eastWave: 2 })
-        this._addEnemy(createCrossbowman(1850, 344, SHIP_DECK.id), { eastWave: 2 })
-        this._addEnemy(createRodbearer(1590, 145), { eastWave: 2 })
-      }
-      // Extra D3 reinforcement waves once wave 2 is engaged/cleared (per scale-up rule: waves, never HP)
-      if (
-        this.eastWave2Spawned &&
-        !this.eastWave3Spawned &&
-        !this.enemies.some((e) => e.eastWave === 2 && !this._meta(e).dead)
-      ) {
-        this.eastWave3Spawned = true
-        const p3 = this._spawnPatrol([
-          [1580, 75],
-          [1735, 110],
-        ])
-        for (const e of p3) e.eastWave = 3
-        this._addEnemy(createTarshield(1660, 120), { eastWave: 3 })
-        this._addEnemy(createTarshield(1760, 65), { eastWave: 3 })
-        this._addEnemy(createHookman(1625, 15), { eastWave: 3 })
-      }
-      if (
-        !this.chainsCut.includes('east') &&
-        this.eastWave3Spawned &&
-        this.eastExtraWave < 6 &&
-        !this.enemies.some((e) => e.eastWave === 3 + this.eastExtraWave && !this._meta(e).dead)
-      ) {
-        this.eastExtraWave += 1
-        const tag = { eastWave: 3 + this.eastExtraWave }
-        this._addEnemy(createRodbearer(1570, 95), tag)
-        this._addEnemy(createRodbearer(1745, 25), tag)
-        this._addEnemy(createTarshield(1665, 45), tag)
-        this._addEnemy(createTarshield(1765, 115), tag)
-        this._addEnemy(createNetter(1610, -25), tag)
-        this._addEnemy(createCrossbowman(SHIP_SPOTS.bow.x, SHIP_SPOTS.bow.y, SHIP_DECK.id), tag)
-        this._addEnemy(createCrossbowman(1850, 344, SHIP_DECK.id), tag)
+
+      // D3: remember each cleared group at the shore, plank and ship.
+      // A death may restage the current group, never previously-cleared waves.
+      if(!this.chainsCut.includes('east')&&this.eastPhase<3){
+        if(this.eastSpawned&&!this.enemies.some(e=>e.eastWave===this.eastPhase+1&&!this._meta(e).dead)){
+          this.eastPhase++
+          this.eastSpawned=false
+          events.push({type:'checkpoint'})
+        }
+        if(!this.eastSpawned&&p.x>1470){
+          if(this.eastPhase===0&&Math.abs(p.y)<220){
+            this.eastSpawned=true
+            this._addEnemy(createSergeant(1690,50),{eastWave:1})
+            this._addEnemy(createTarshield(1620,-25),{eastWave:1})
+            this._addEnemy(createTarshield(1620,115),{eastWave:1})
+            for(const e of this._spawnPatrol([[1560,20],[1740,10]]))e.eastWave=1
+            if(!this.sergeantIntroDone){
+              this.sergeantIntroDone=true
+              events.push({type:'dialogue',lines:DIALOGUE.sergeantIntro})
+            }
+          }else if(this.eastPhase===1&&this.gangplankDown){
+            this.eastSpawned=true
+            this._addEnemy(createCrossbowman(SHIP_SPOTS.bow.x,SHIP_SPOTS.bow.y,SHIP_DECK.id),{eastWave:2})
+            this._addEnemy(createCrossbowman(1850,344,SHIP_DECK.id),{eastWave:2})
+            this._addEnemy(createRodbearer(1590,145),{eastWave:2})
+          }else if(this.eastPhase===2&&this.gangplankDown){
+            this.eastSpawned=true
+            for(const e of this._spawnPatrol([[1580,75],[1735,110]]))e.eastWave=3
+            this._addEnemy(createTarshield(1660,120),{eastWave:3})
+            this._addEnemy(createHookman(1625,15),{eastWave:3})
+          }
+        }
       }
 
       // Enter sea-lock chamber once all three chains are cut
@@ -1654,12 +1629,16 @@ export class IronholdGame extends Game {
   }
 
   step(dt, input) {
-    const events = super.step(dt, input)
+    const before={x:this.player.x,y:this.player.y}
+    const controls=this.cranePull?{...input,space:false,shift:false}:input
+    const events = super.step(dt, controls)
     if (events.some((e) => e.type === 'respawn')) return events
 
     if(this.stage==='causeway'&&this.tollBarrierOpen&&this.customsPhase===0)
       this.customsCartX=pushSaltCart(this.customsCartX,this.player,input,Math.min(.1,Math.max(0,dt)))
     updatePlayerPerch(this, this.perches)
+    this._updateCranePull(controls,before,events)
+    if(events.some(e=>e.type==='metal'&&e.id===CRANE_METAL.id))events.push({type:'checkpoint'})
     this._updateHoldTasks(Math.max(0, Math.min(0.1, Number.isFinite(dt) ? dt : 0)), input, events)
 
     // First water conduction notice (segment A)
@@ -1697,6 +1676,11 @@ export class IronholdGame extends Game {
 
   takeAction(action, data) {
     switch (action) {
+      case 'gripCrane': {
+        const w=CRANE_WINCHES.find(w=>w.id===data?.id)
+        if(w&&this._canGripCrane(w))this.cranePull=w
+        break
+      }
       case 'releaseDockBridge':
         if(this.stage==='causeway'&&this.customsPhase===3&&near(this.player,BRIDGE_LEVER,78)) this.customsBridge=true
         break
@@ -1771,8 +1755,12 @@ export function ironholdInteraction(g) {
 
   if(g.stage==='causeway'&&g.customsPhase===3&&!g.customsBridge&&near(p,BRIDGE_LEVER,78))
     return {name:'Release the dock bridge',action:'releaseDockBridge'}
+  for(const w of CRANE_WINCHES){
+    if(g._canGripCrane(w))return {name:w.label,action:'gripCrane',data:{id:w.id}}
+  }
   // Hold-F winches remain interactable even while enemies are active
   for (const w of ALL_WINCHES) {
+    if(w.kind==='crane')continue
     if (w.kind === 'toll' && g.stage !== 'causeway') continue
     if ((w.kind === 'crane' || w.kind === 'gangplank') && g.stage !== 'chains') continue
     if (g._isWinchDone(w.id)) continue
@@ -1825,7 +1813,7 @@ export function ironholdInteraction(g) {
   // Lower harbour chain interact fallback once that site's task is done
   if (g.stage === 'chains') {
     for (const site of CHAIN_SITES) {
-      if (!g.chainsCut.includes(site.id) && g._siteTaskReady(site.id) && near(p, site, 72)) {
+      if (!g.chainsCut.includes(site.id) && g._siteTaskReady(site.id) && (site.id!=='east'||p.perch===SHIP_DECK.id) && near(p, site, 72)) {
         return { name: 'Cut the chain', action: 'cutChain', data: { id: site.id } }
       }
     }
@@ -1857,14 +1845,20 @@ function siteTaskGoal(g, site) {
     return ['Shock the flooded yard', site]
   }
   if (site.id === 'crane') {
+    if(g.cranePull)return [g.cranePull.name+' · hold Guard',craneCleat(g.cranePull)]
+    const foe=g.enemies.find(e=>e.craneWave)
+    if(foe)return ['Clear the crane guards',foe]
     if (!g.craneHookReady) {
-      const done = g.craneWinchesDone.length
-      const next = CRANE_WINCHES.find((w) => !g.craneWinchesDone.includes(w.id)) || site
-      return [`Turn the crane winches · ${done}/2`, next]
+      const done=g.craneWinchesDone.length
+      const next=CRANE_WINCHES.find(w=>!g.craneWinchesDone.includes(w.id))||site
+      return [`Take a crane line · ${done}/2`,next]
     }
+    if(g.cranePhase<3)return ['Clear the hook landing',site]
     return ['Climb and strike the crane chain', { x: CRANE_METAL.x, y: CRANE_METAL.y }]
   }
   if (site.id === 'east') {
+    const foe=g.enemies.find(e=>e.eastWave)
+    if(foe)return ['Clear the east quay guards',foe]
     if (!g.gangplankDown) return ['Lower the gangplank', GANGPLANK_WINCH]
     return ['Cut the chain on deck', site]
   }

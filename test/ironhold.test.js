@@ -87,7 +87,7 @@ test('stages and objectives match docs/CHAPTER_3.md', () => {
   assert.equal(ironholdObjective(g3)[0], 'Find the ferryman')
 
   const g4 = new IronholdGame('chains', ['warehouse'])
-  assert.equal(ironholdObjective(g4)[0], 'Turn the crane winches · 0/2')
+  assert.equal(ironholdObjective(g4)[0], 'Take a crane line · 0/2')
 
   const g5 = new IronholdGame('lock', ['warehouse', 'crane', 'east'])
   assert.equal(ironholdObjective(g5)[0], 'Defeat the Lockkeeper')
@@ -131,8 +131,8 @@ test('causeway puddles at level 0 are separate so conduction never crosses', () 
   assert.equal(TIDE_LEVELS[0].length, 3)
 })
 
-test('crane chain single-use metal shocks crane yard once and triggers followup wave', () => {
-  const g = new IronholdGame('chains', [])
+test('crane chain single-use metal shocks the yard once only after both lines are secured', () => {
+  const g = new IronholdGame('chains', [], {tasks:{craneWinches:['crane-west','crane-east'],cranePhase:2}})
   assert.equal(g.craneMetal.singleUse, true)
   assert.equal(g.craneMetal.radius, CRANE_METAL.radius)
   g.player.x = CRANE_METAL.x - 60
@@ -144,9 +144,8 @@ test('crane chain single-use metal shocks crane yard once and triggers followup 
   const second = g.tide.strikeMetal(g.craneMetal, g.enemies, [])
   assert.equal(second.length, 0)
 
-  g.step(DT, {})
-  assert.equal(g.craneFollowupSpawned, true)
-  assert.ok(g.enemies.length >= 4)
+  assert.ok(g.tide.usableMetals().every(m=>m.id!==CRANE_METAL.id))
+  assert.equal(new IronholdGame('chains',[],{tasks:g.savedTasks}).craneMetal.used,true)
 })
 
 test('all 13 memorial wall names offer Read the name and Varric followup fires once', () => {

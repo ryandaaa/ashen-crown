@@ -1094,10 +1094,39 @@ export function makeIronholdArt(imgs, shade) {
       const alpha = fadeFor('crane', behind && p.y < fy - 20, dt)
       pushStrips(list, view, imgs.ironhold_gantry ?? imgs.ironhold_crane, frame * CRANE.w, 0, CRANE.w, CRANE.h, dx, dy, key, alpha)
       for (const w of CRANE_WINCHES) {
+        const done=game.craneWinchesDone?.includes(w.id)
+        const engaged=game.cranePull?.id===w.id
+        list.push({
+          y: Math.min(w.y,w.endY)-5,
+          draw(c){
+            // Trestle haulways have inset rows of iron guide marks rather than HUD meters.
+            c.save()
+            const dir=Math.sign(w.endY-w.y),taut=done||engaged
+            for(let y=w.y+dir*15;dir*(w.endY-y)>7;y+=dir*13){
+              c.fillStyle='#423439'
+              c.fillRect(w.x-14,y-2,28,4)
+              c.fillStyle='#88766a'
+              c.fillRect(w.x-12,y-2,5,1)
+              c.fillRect(w.x+7,y-2,5,1)
+            }
+            c.strokeStyle='#25232d';c.lineWidth=5;c.beginPath()
+            c.moveTo(w.x,w.y-8)
+            if(taut)c.lineTo(engaged?p.x:w.x,engaged?p.y-9:w.endY-6)
+            else c.quadraticCurveTo(w.x+16,w.y+dir*19,w.x-8,w.y+dir*37)
+            c.stroke()
+            c.strokeStyle=done?'#bca78b':'#97724d';c.lineWidth=2;c.stroke()
+            const y=w.endY
+            c.fillStyle='#342832';c.fillRect(w.x-12,y-8,24,10)
+            c.fillStyle='#88766a';c.fillRect(w.x-10,y-11,20,4)
+            c.fillStyle='#b49a75';c.fillRect(w.x-6,y-16,5,11);c.fillRect(w.x+2,y-16,5,11)
+            c.fillStyle=done?'#d4c6a1':'#c49865';c.fillRect(w.x-6,y-17,13,2)
+            c.restore()
+          },
+        })
         list.push({
           y: w.y,
           draw(c) {
-            drawWinch(c, w, game.winchProgress?.[w.id] ?? 0, game.craneWinchesDone?.includes(w.id), time)
+            drawWinch(c, w, game.winchProgress?.[w.id] ?? 0, done, time)
           },
         })
       }

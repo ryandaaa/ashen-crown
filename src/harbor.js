@@ -276,7 +276,7 @@ export function canEnterPerch(actor, perch) {
 }
 
 // Updates player.perch when moving between ground and raised perches.
-// Players may enter or leave a perch only through one of its stair entry points.
+// Stairs are the only ways up; leaving the actual footprint always returns to ground.
 export function updatePlayerPerch(game, perches) {
   const p = game?.player
   if (!p || !Array.isArray(perches)) return p?.perch ?? null
@@ -287,7 +287,7 @@ export function updatePlayerPerch(game, perches) {
       p.perch = null
       return null
     }
-    if (!inPerch(p.x, p.y, cur) && nearPerchStair(p.x, p.y, cur)) {
+    if (!inPerch(p.x, p.y, cur)) {
       p.perch = null
       return null
     }

@@ -14,6 +14,8 @@ npm run test:outworks
 npm run test:eastwatch
 npm run test:customs
 npm run test:warehouse-sluice
+npm run test:crane-haul
+npm run test:east-checkpoint
 npm run test:backwash
 npm run test:grain
 npm run test:north-pass

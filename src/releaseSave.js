@@ -138,8 +138,11 @@ function sanitize(raw) {
         ...(Number.isFinite(tasks.customsCartX)?{customsCartX:Math.max(CART_START.x,Math.min(CART_STOP.x,tasks.customsCartX))}:{}),
         ...(typeof tasks.customsBridge==='boolean'?{customsBridge:tasks.customsBridge}:{}),
         craneWinches: ids(tasks.craneWinches),
+        ...(Number.isInteger(tasks.cranePhase)&&tasks.cranePhase>=0&&tasks.cranePhase<=3?{cranePhase:tasks.cranePhase}:{}),
+        ...(typeof tasks.craneMetalUsed==='boolean'?{craneMetalUsed:tasks.craneMetalUsed}:{}),
         warehouseSluice: tasks.warehouseSluice === true,
         gangplankDown: tasks.gangplankDown === true,
+        ...(Number.isInteger(tasks.eastPhase)&&tasks.eastPhase>=0&&tasks.eastPhase<=3?{eastPhase:tasks.eastPhase}:{}),
         ...(Array.isArray(tasks.warehouseLatches)?{warehouseLatches:ids(tasks.warehouseLatches).filter(id=>id==='inlet'||id==='loft')}:{}),
         ...(Number.isInteger(tasks.warehousePhase)&&tasks.warehousePhase>=0&&tasks.warehousePhase<=3?{warehousePhase:tasks.warehousePhase}:{}),
       }
