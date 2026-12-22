@@ -1,3 +1,4 @@
+import {NAVE_MIN,NAVE_WIDE,NAVE_END,NAVE_PIVOT_PHASE,NAVE_FINISHED,naveWidth,readNave,navePoint,naveCheckpoint,naveBlocked,naveHandleNear,turnNave} from './naveScreen.js'
 import {PUBLIC_MIN,PUBLIC_WIDE,PUBLIC_END,publicWidth,readPublicApproach,publicPoint,publicCheckpoint,publicBlocked} from './publicApproach.js'
 import { MINT_BEAT,MINT_END,MINT_INITIAL,MINT_WIDE,MINT_CART,MINT_RAIL_SQUAD,mintWidth,readMint,mintFinished,mintBlocked,mintSwitchPrompt,mintPoint,mintCheckpoint,mintParked,pushMintCart } from './mintTransfer.js'
 import { TEXTILE_BEAT, TEXTILE_END, textileWidth, textileBlocked, readTextile, textilePoint, textileCheckpoint, textileSide } from './textileQuarter.js'
@@ -98,6 +99,7 @@ export function readCampaignSave(raw) {
   const riverBowDown = data.beats[beat]?.kind === 'frozen-river' && raw.riverBowDown === true
   const royal = data.beats[beat]?.kind === 'royal-stair' ? readRoyalStair(raw.royal) : 0
   const stair = data.beats[beat]?.kind === 'stair-balance' ? readStairBalance(raw.stair) : null
+  const nave=data.beats[beat]?.kind==='nave-screen'?readNave(raw.nave):null
   const approach=data.beats[beat]?.kind==='public-approach'?readPublicApproach(raw.approach,raw.circuit):0
   const mint=data.beats[beat]?.kind==='mint-transfer'?readMint(raw.mint):null
   const mintBranch=raw.chapter===7&&!memory&&beat>MINT_BEAT&&raw.mintBranch===1?1:-1
@@ -122,6 +124,7 @@ export function readCampaignSave(raw) {
     ...(textile?.phase ? { textile } : {}),
     ...(mint?.phase ? { mint } : {}),
     ...(approach?{approach}:{}),
+    ...(nave?.phase?{nave}:{}),
     ...(mintBranch===1?{mintBranch}:{}),
     ...(field ? { field } : {}),
     ...(ford ? { ford } : {}),
@@ -180,10 +183,10 @@ export class CampaignGame extends Game {
     const s = readCampaignSave(raw)
     if (!s) throw new RangeError('Invalid Ashen Crown campaign checkpoint')
     const data = s.memory ? INTERLUDES[s.memory] : CAMPAIGN[s.chapter]
-    const minX = s.chapter===12&&!s.memory?PUBLIC_MIN:s.chapter===8&&!s.memory?FIELD_MIN:data.path[0][0]-192,
+    const minX = s.chapter===6&&!s.memory?NAVE_MIN:s.chapter===12&&!s.memory?PUBLIC_MIN:s.chapter===8&&!s.memory?FIELD_MIN:data.path[0][0]-192,
       maxX = data.path.at(-1)[0] + 168
     const wide = corridorWidth(data.style)
-    const widthAt=s.chapter===12&&!s.memory?publicWidth:s.chapter===10&&!s.memory?textileWidth:s.chapter===7&&!s.memory?mintWidth:()=>wide
+    const widthAt=s.chapter===6&&!s.memory?naveWidth:s.chapter===12&&!s.memory?publicWidth:s.chapter===10&&!s.memory?textileWidth:s.chapter===7&&!s.memory?mintWidth:()=>wide
     super(
       (x, y) => x < minX || x > maxX || Math.abs(y - pathY(data.path, x)) > widthAt(x),
       () => false,
@@ -209,6 +212,8 @@ export class CampaignGame extends Game {
     this.north = s.north || 0
     this.cistern = s.cistern || 0
     this.textile=readTextile(s.textile)
+    this.nave=readNave(s.nave)
+    this.naveEngaged=false
     this.approach=s.approach||0
     this.mint=readMint(s.mint)
     this.mintBranch=s.mintBranch===1?1:-1
@@ -271,7 +276,7 @@ export class CampaignGame extends Game {
     if (s.chapter === 6 && !s.memory) {
       const old = this.blocked
       this.blocked = (x,y) => old(x,y) || ossuaryBlocked(x, y-pathY(data.path,x),
-        this.index < 2 ? 0 : this.index === 2 ? this.ossuary : OSSUARY_STOPS.length)
+        this.index < 2 ? 0 : this.index === 2 ? this.ossuary : OSSUARY_STOPS.length)||naveBlocked(x,y-pathY(data.path,x),this.naveState)
       this.crossbowCover = (e,x,y) => clipWestShot(e,x,y,(px,py)=>this.blocked(px,py))
     }
     if (s.chapter === 11 && !s.memory) {
@@ -304,7 +309,7 @@ export class CampaignGame extends Game {
     this.maxX = maxX
     this.width = wide
     this.widthAt=widthAt
-    this.maxGroundWidth=s.chapter===12&&!s.memory?PUBLIC_WIDE:s.chapter===10&&!s.memory?285:s.chapter===7&&!s.memory?MINT_WIDE:wide
+    this.maxGroundWidth=s.chapter===6&&!s.memory?NAVE_WIDE:s.chapter===12&&!s.memory?PUBLIC_WIDE:s.chapter===10&&!s.memory?285:s.chapter===7&&!s.memory?MINT_WIDE:wide
     this.locked = false
     this.items = new Set()
     for (const beat of data.beats.slice(0, s.beat)) {
@@ -436,6 +441,8 @@ export class CampaignGame extends Game {
     }
     return {...stairPoint(STAIR_PAN,yAt),name:'Balance the gate scale · '+stairWeight(this.stair.mask)+' / '+STAIR_LOAD}
   }
+  get naveState(){return this.index===0?this.nave:NAVE_FINISHED}
+  get naveStop(){return this.beat?.kind==='nave-screen'?navePoint(this.nave,this.naveEngaged,x=>pathY(this.data.path,x)):null}
   get approachPhase(){return this.index===0?this.approach:PUBLIC_END}
   get approachStop(){return this.beat?.kind==='public-approach'?publicPoint(this.approach,x=>pathY(this.data.path,x)):null}
   get carryingTimber(){return !!this.approachStop&&this.approach===4}
@@ -485,6 +492,7 @@ export class CampaignGame extends Game {
     if (this.riverStop) return this.riverStop
     if (this.royalStop) return this.royalStop
     if (this.stairStop) return this.stairStop
+    if (this.naveStop) return this.naveStop
     if (this.approachStop) return this.approachStop
     if (this.mintStop) return this.mintStop
     if (this.textileStop) return this.textileStop
@@ -528,6 +536,7 @@ export class CampaignGame extends Game {
     return this.beat?.boss ?? null
   }
   checkpoint() {
+    if(this.naveStop)return naveCheckpoint(this.nave,x=>pathY(this.data.path,x))
     if(this.approachStop)return publicCheckpoint(this.approach,x=>pathY(this.data.path,x))
     if(this.mintStop&&this.mint.phase)return mintCheckpoint(this.mint,x=>pathY(this.data.path,x))
     if(this.textileStop&&this.textile.phase)return textileCheckpoint(this.textile,x=>pathY(this.data.path,x))
@@ -612,6 +621,7 @@ export class CampaignGame extends Game {
       ...(this.cistern ? { cistern: this.cistern } : {}),
       ...(this.textile.phase ? {textile:{...this.textile}} : {}),
       ...(this.approach?{approach:this.approach}:{}),
+      ...(this.nave.phase?{nave:{...this.nave}}:{}),
       ...(this.mint.phase ? {mint:{...this.mint}} : {}),
       ...(this.mintBranch===1?{mintBranch:1}:{}),
       ...(this.field ? { field:this.field } : {}),
@@ -634,6 +644,7 @@ export class CampaignGame extends Game {
   }
   prompt() {
     if (!this.beat || this.locked) return null
+    if(this.naveStop)return this.nave.phase===NAVE_PIVOT_PHASE?!this.naveEngaged&&naveHandleNear(this.nave,this.player,x=>pathY(this.data.path,x))?{name:this.naveStop.name}:null:this.naveStop.action==='use'&&distance(this.player,this.target)<24?{name:this.target.name}:null
     if(this.fordStop)return this.fordStop.action==='use'&&distance(this.player,this.target)<25?{name:this.target.name}:null
     if(this.fieldStop)return null
     if(this.opticStop)return this.optic<5&&!this.signalLever.engaged&&distance(this.player,this.target)<24?{name:this.target.name}:null
@@ -699,6 +710,7 @@ export class CampaignGame extends Game {
     if (this.riverStop) return [this.river===1&&this.riverBroken?'The ice broke. Follow the stone causeway':p.name,p]
     if (this.royalStop) return [p.name,p]
     if (this.stairStop) return [p.name,p]
+    if (this.naveStop) return [p.name,p]
     if (this.approachStop) return [p.name,p]
     if (this.mintStop) return [p.name,p]
     if (this.textileStop) return [p.name,p]
@@ -733,6 +745,7 @@ export class CampaignGame extends Game {
     return [b.name, p]
   }
   _respawn(events) {
+    this.naveEngaged=false
     super._respawn(events)
     if(this.marketCrossing)this.waterCart=marketCart(this.market)
     Object.assign(this.player, this.checkpoint())
@@ -783,6 +796,8 @@ export class CampaignGame extends Game {
     this.north = 0
     this.cistern = 0
     this.textile=readTextile(null)
+    this.nave=readNave(null)
+    this.naveEngaged=false
     this.approach=0
     this.mint=readMint(null)
     this.stair = readStairBalance(null)
@@ -895,6 +910,13 @@ export class CampaignGame extends Game {
     if(++this.royal>=ROYAL_STOPS.length)this.advance(events)
     else events.push({type:'checkpoint'})
   }
+  nextNave(events){
+    this.squadStarted=false
+    this.warning=null
+    this.naveEngaged=false
+    if(++this.nave.phase>=NAVE_END)this.advance(events)
+    else events.push({type:'checkpoint'})
+  }
   nextApproach(events){
     this.squadStarted=false
     this.warning=null
@@ -966,6 +988,11 @@ export class CampaignGame extends Game {
       if(this.stairOpen) events.push({type:'notice',text:'The beam levels. The stair gate catches overhead.'})
       else if(action.kind==='place')events.push({type:'notice',text:sum>STAIR_LOAD?'Too heavy. Lift a weight off the pan.':'The gate still wants more weight.'})
       events.push({type:'checkpoint'})
+      return events
+    }
+    if(this.naveStop){
+      if(this.nave.phase===NAVE_PIVOT_PHASE){this.naveEngaged=true;events.push({type:'notice',text:'Hold Guard and walk the screen around its hinge.'})}
+      else{this.nextNave(events);events.push({type:'notice',text:'The main grille opens into the nave.'})}
       return events
     }
     if(this.approachStop){
@@ -1176,7 +1203,8 @@ export class CampaignGame extends Game {
       ...controls, shift:false, space:false,
     }
     if(this.opticStop&&this.signalLever.engaged)controls={...controls,space:false,shift:false}
-    const before = (this.vaultSpan||this.marketCrossing||this.riverStop||this.opticStop) && { x: this.player.x, y: this.player.y }
+    if(this.naveEngaged)controls={...controls,shift:false,space:false,attack:false,q:false,e:false,r:false}
+    const before = (this.naveEngaged||this.vaultSpan||this.marketCrossing||this.riverStop||this.opticStop) && { x: this.player.x, y: this.player.y }
     const events = super.step(h, controls)
     if (events.some((e) => e.type === 'respawn')) return events
     if(this.chargeLanes.length){
@@ -1421,6 +1449,25 @@ export class CampaignGame extends Game {
           events.push({type:'checkpoint'},{type:'notice',text:'The gate needs five marks. Read the weights in their sockets.'})
         }
       }else if(this.stair.phase===2&&this.player.x>STAIR_GATE.x+STAIR_GATE.half+8)this.advance(events)
+    } else if(this.naveStop){
+      if(this.nave.phase===NAVE_PIVOT_PHASE&&this.naveEngaged){
+        const prev=this.nave.turn,result=turnNave(this.nave,this.player,before,!!controls.guard,x=>pathY(this.data.path,x))
+        if(result==='latched'){this.nextNave(events);events.push({type:'notice',text:'The leaf rests in the wall recess.'})}
+        else if(result==='released'){this.naveEngaged=false;events.push({type:'checkpoint',},{type:'notice',text:'Take the handle again to turn the screen.'})}
+        else if(Math.floor(prev*8)!==Math.floor(this.nave.turn*8))events.push({type:'checkpoint'})
+      }else if(point.action==='fight'){
+        if(!this.squadStarted&&d<115){
+          this.squadStarted=true
+          for(const [kind,x,offset] of point.squad){
+            const y=pathY(this.data.path,x)+offset
+            if(kind==='bow')this.enemies.push(Object.assign(createCrossbowman(x,y),{groundPicket:true}))
+            else if(SPECIAL[kind])this.enemies.push(SPECIAL[kind](x,y))
+            else this._spawnEnemy(x,y)
+          }
+          events.push({type:'campaignCombat'})
+        }
+        if(this.squadStarted&&!this.enemies.length)this.nextNave(events)
+      }else if(point.action==='walk'&&d<18)this.nextNave(events)
     } else if(this.approachStop){
       if(point.action==='fight'){
         if(!this.squadStarted&&d<115){
@@ -1700,6 +1747,7 @@ export class CampaignGame extends Game {
       b.kind !== 'textile-yard' &&
       b.kind !== 'mint-transfer' &&
       b.kind !== 'public-approach' &&
+      b.kind !== 'nave-screen' &&
       !(b.kind === 'brace-gate' && this.braces === WEST_BRACED) &&
       !this.memory &&
       !this.data.unarmed &&

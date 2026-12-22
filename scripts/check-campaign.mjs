@@ -6,6 +6,7 @@ import { CAMPAIGN, ROMAN } from '../src/campaignData.js'
 import { SETPIECES } from '../src/setpieces.js'
 import { FIELD_STOPS } from '../src/fieldCharge.js'
 import { PUBLIC_STOPS } from '../src/publicApproach.js'
+import { NAVE_STOPS } from '../src/naveScreen.js'
 const executablePath =
   process.env.CHROMIUM_PATH || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined)
 const browser = await chromium.launch({ executablePath })
@@ -43,6 +44,7 @@ try {
     assert.equal(await page.locator('#mission strong').textContent(), title)
     const intro = chapter === 8
       ? FIELD_STOPS[0].name
+      : chapter === 6 ? NAVE_STOPS[0].name
       : chapter === 12 ? PUBLIC_STOPS[0].name
       : SETPIECES[chapter+':0']?.[0].name ?? data.beats[0].name
     assert.equal(await page.locator('#mission span').textContent(), intro)

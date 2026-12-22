@@ -1,3 +1,4 @@
+import {NAVE_BLOCKS,NAVE_PIVOT,NAVE_POSTERN,NAVE_PIVOT_PHASE,naveWidth,naveLeaf,naveGrip} from './naveScreen.js'
 import {PUBLIC_BLOCKS,PUBLIC_DRAIN,PUBLIC_POSTERN,PUBLIC_TIMBER,PUBLIC_SOCKET,publicWidth} from './publicApproach.js'
 import { MINT_BLOCKS,MINT_CART,MINT_SWITCH,MINT_GATE,MINT_EXIT_GATE,mintRailOffset,mintParked,mintSwitchFree } from './mintTransfer.js'
 import { TEXTILE_BLOCKS, TEXTILE_GATES } from './textileQuarter.js'
@@ -280,9 +281,108 @@ function paintGround(c, game, bounds, imgs) {
   if(game.chapter===10&&!game.memory)paintTextileQuarter(c,game,bounds,imgs,'blocks')
   if(game.chapter===7&&!game.memory)paintMintTransfer(c,game,bounds,imgs,'static')
   if(game.chapter===12&&!game.memory)paintPublicApproach(c,game,bounds,'static')
+  if(game.chapter===6&&!game.memory)paintOuterNave(c,game,bounds,'static')
 }
 // The ruined city is rendered as cut-away masonry. Upper wall fragments
 // stay within their collision footprint so narrow lanes remain readable.
+// Choir stalls are carved dark oak with a pale limestone border.
+// The moveable leaf is painted from the same hinge coordinates as collision.
+function paintOuterNave(c,game,bounds,layer){
+  const {left,right}=bounds,state=game.naveState,yAt=x=>pathY(game.data.path,x)
+  if(left>-1730||right<-4380)return
+  const visible=(a,b)=>a<right+65&&b>left-65
+  const rect=(x,o,w,h,color)=>{c.fillStyle=color;c.fillRect(x,yAt(x)+o,w,h)}
+  const g=NAVE_POSTERN,h=NAVE_PIVOT
+  if(layer==='static'){
+    // A narrow, red-veined runner links the broken nave and its aisles.
+    for(let x=Math.max(-4360,Math.floor(left/38)*38);x<Math.min(-1760,right+38);x+=38){
+      if(Math.abs(x-h.x)<24||Math.abs(x-g.x)<24)continue
+      rect(x,-26,38,52,seed(x,0,6)>.6?'#51404a':'#483b46')
+      rect(x,-27,38,2,'#817263')
+      rect(x,25,38,2,'#817263')
+      rect(x,-6,2,12,'#685561')
+      if(seed(x,0,17)>.7)rect(x+4,-18,18,2,'#594952')
+    }
+    for(const b of NAVE_BLOCKS){
+      if(!visible(b.x0,b.x1))continue
+      const {x0,x1,o0,o1}=b,w=x1-x0,d=o1-o0
+      rect(x0+4,o0+7,w,d,'#201d28')
+      if(b.kind==='pillar'){
+        rect(x0,o0,w,d,'#504c57')
+        rect(x0+5,o0+5,w-10,d-10,'#827d81')
+        rect(x0+11,o0+10,w-22,d-20,'#36343f')
+        rect(x0+16,o0+12,w-32,8,'#a6a1a0')
+        for(let o=o0+24;o<o1-13;o+=14)rect(x0+10,o,w-20,2,'#69616a')
+        rect(x0,o1-7,w,7,'#26232e')
+      }else{
+        rect(x0,o0,w,d,'#382b31')
+        rect(x0+3,o0+4,w-6,d-8,'#54404a')
+        for(let x=x0+6;x<x1-15;x+=24){
+          const end=Math.min(x1-6,x+20)
+          rect(x,o0+6,end-x,d-12,'#705147')
+          rect(x+2,o0+9,end-x-4,Math.min(25,d-15),'#49323a')
+          rect(x+3,o0+10,end-x-6,3,'#b08c69')
+          rect(x+2,o1-19,end-x-4,10,'#49373b')
+          rect(x,o0+5,3,d-9,'#987556')
+        }
+        rect(x0,o0,w,5,'#a89379')
+        rect(x0,o1-5,w,5,'#312832')
+      }
+    }
+    if(visible(h.x-210,h.x+32)){
+      const half=naveWidth(h.x)+5
+      for(const [lo,hi] of [[-half,-76],[76,half]]){
+        rect(h.x-12,lo,24,hi-lo,'#615d69')
+        for(let o=lo;o<hi-6;o+=13)rect(h.x-12,o,24,3,'#34303e')
+      }
+      // Small bronze stops on the floor describe the handle path without HUD clutter.
+      for(let t=0;t<=1.001;t+=.125){
+        const q=naveGrip(t,yAt)
+        dot(c,q.x,q.y,5,3,t>.99?'#cfb47b':'#796b5c')
+      }
+      rect(h.x-168,h.offset-13,168,26,'#4a444b')
+      rect(h.x-168,h.offset-13,168,3,'#9d8b73')
+    }
+    if(visible(g.x-32,g.x+32)){
+      const half=naveWidth(g.x)+5
+      // The smaller lay passage is permanently accessible; the central
+      // grille is barred until approached from the other side.
+      for(let o=-half;o<half;o+=8)if(Math.abs(o-g.side)>=g.opening&&Math.abs(o)>=g.main){
+        rect(g.x-g.half,o,g.half*2,8,'#67616a')
+        rect(g.x-g.half,o,g.half*2,2,'#9c9491')
+      }
+      for(const o of [-g.main-8,g.main,g.side-g.opening-8,g.side+g.opening])rect(g.x-20,o,40,8,'#aaa095')
+    }
+    return
+  }
+  if(visible(h.x-210,h.x+32)){
+    const q=naveLeaf(state.turn),x=h.x,y=yAt(x)+h.offset,dx=q.x-x,dy=q.offset-h.offset,
+      len=Math.hypot(dx,dy),nx=-dy/len,ny=dx/len
+    const face=(height,wide)=>[[x+nx*wide,y+ny*wide-height],[x+dx+nx*wide,y+dy+ny*wide-height],[x+dx-nx*wide,y+dy-ny*wide-height],[x-nx*wide,y-ny*wide-height]]
+    poly(c,face(0,h.half),'#25222d')
+    poly(c,[[x,y],[x+dx,y+dy],[x+dx,y+dy-31],[x,y-31]],'#6e4e42')
+    for(let f=.04;f<1;f+=.095){
+      const xx=x+dx*f,yy=y+dy*f
+      c.fillStyle='#ba9b71';c.fillRect(Math.round(xx)-2,Math.round(yy)-29,4,29)
+      c.fillStyle='#47323a';c.fillRect(Math.round(xx)+3,Math.round(yy)-23,3,15)
+    }
+    poly(c,face(31,6),'#aa8c65')
+    dot(c,x,y,12,7,'#b5a18c','#37313c')
+    if(state.phase===NAVE_PIVOT_PHASE){
+      const grip=naveGrip(state.turn,yAt)
+      dot(c,grip.x,grip.y,9,5,game.naveEngaged?'#f3d39d':'#c2a374','#43323b')
+      poly(c,[[x+dx,y+dy-8],[grip.x,grip.y-5],[grip.x,grip.y+1],[x+dx,y+dy-2]],'#c8a476')
+    }
+  }
+  if(visible(g.x-60,g.x+60)){
+    if(state.phase<9){
+      for(let o=-g.main+3;o<g.main;o+=9)rect(g.x-8,o,16,4,'#91816f')
+      rect(g.x-9,-g.main,18,g.main*2,'#664e3d55')
+      rect(g.x-12,-3,24,6,'#ba936e')
+    }else rect(g.x-14,-g.main-7,55,6,'#957a5e')
+    rect(g.x+27,-5,9,10,state.phase<9?'#c7a57a':'#65917f')
+  }
+}
 function paintPublicApproach(c,game,bounds,layer){
   const {left,right}=bounds, yAt=x=>pathY(game.data.path,x), phase=game.approachPhase
   if(left>-760||right<-3730)return
@@ -2100,7 +2200,7 @@ export function drawCampaignTerrain(c, game, bounds, imgs, time) {
     paintRoyalStair(c,game,bounds,imgs)
   }
   if (game.chapter === 11 && !game.memory) paintMarketCrossing(c,game,bounds,imgs)
-  if (game.chapter === 6 && !game.memory) paintOssuary(c,game,bounds,imgs)
+  if (game.chapter === 6 && !game.memory) {paintOuterNave(c,game,bounds,'dynamic');paintOssuary(c,game,bounds,imgs)}
   if (game.chapter === 7 && !game.memory) {paintMintTransfer(c,game,bounds,imgs,'dynamic');paintAssay(c,game,bounds)}
   if (game.chapter === 10 && !game.memory) {paintTextileQuarter(c,game,bounds,imgs,'gates');paintCistern(c,game,bounds,imgs,time)}
   if (game.chapter === 9 && !game.memory) {
@@ -2300,7 +2400,7 @@ export function drawCampaignTerrain(c, game, bounds, imgs, time) {
       lit = game.data.style === 'cathedral' && game.flare > 0
     const lamp=game.cryptLamp
     const center=lamp && !lamp.carried ? lamp : p
-    const radius = lit ? 315 : lamp ? lamp.carried ? 210 : 275 : game.memory ? 225 : 145
+    const radius = lit ? 315 : lamp ? lamp.carried ? 210 : 275 : game.memory ? 225 : game.naveStop ? 245 : 145
     const g = c.createRadialGradient(center.x, center.y - 12, 24, center.x, center.y - 12, radius)
     g.addColorStop(0, '#12152200')
     g.addColorStop(1, game.memory ? '#12152276' : '#10131cc4')

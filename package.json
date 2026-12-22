@@ -46,7 +46,8 @@
     "test:north-pass": "node scripts/check-north-pass.mjs",
     "test:royal-stair": "node scripts/check-royal-stair.mjs",
     "test:west-pass": "node scripts/check-west-pass.mjs",
-    "test:public-approach": "node scripts/check-public-approach.mjs"
+    "test:public-approach": "node scripts/check-public-approach.mjs",
+    "test:nave-screen": "node scripts/check-nave-screen.mjs"
   },
   "type": "module",
   "dependencies": {

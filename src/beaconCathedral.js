@@ -75,7 +75,7 @@ export const CATHEDRAL_CAMPAIGN = define(
   'indoors',
   'cathedral',
   [
-    at(-1760, 112, 'The outer nave', 'reach', 'Find the first stair beneath the nave'),
+    at(-1760, 112, 'The outer cloister', 'nave-screen', 'Find the first stair beneath the nave'),
     at(-1505, 52, 'The outer nave', 'use', 'Lift the fallen lamp'),
     at(-283, -69, 'The ossuary', 'ossuary', 'Bring the lamp through the burial aisles'),
     at(-59, -111, 'The choir stair', 'reach', 'Follow the worn edge of the choir stair'),

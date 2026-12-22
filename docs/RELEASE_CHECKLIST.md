@@ -25,6 +25,7 @@ npm run test:cistern
 npm run test:capstan
 npm run test:market-crossing
 npm run test:awnings
+npm run test:nave-screen
 npm run test:ossuary
 npm run test:relay
 npm run test:draft-pass
