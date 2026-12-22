@@ -54,7 +54,7 @@ try {
     true,
   )
   await page.clock.install()
-  await page.clock.pauseAt(new Date(Date.now() + 80))
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 5000))
   await page.keyboard.down('w')
   await page.clock.runFor(160)
   await page.keyboard.up('w')
@@ -66,7 +66,7 @@ try {
   if (process.env.ASHEN_MARKET_SCREENSHOT)
     await page.screenshot({
       path: process.env.ASHEN_MARKET_SCREENSHOT,
-      timeout: 5000,
+      timeout: 120000,
     })
   for (const row of MARKET_AWNINGS) {
     const target = awningTarget({ ...row, y: pathY(CAMPAIGN[11].path, row.x) })

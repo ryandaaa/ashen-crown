@@ -1,3 +1,4 @@
+import {ARCADE_BLOCKS,ARCADE_GATE,ARCADE_LAMPS,arcadeLamp,arcadeWidth} from './marketArcade.js'
 import {NAVE_BLOCKS,NAVE_PIVOT,NAVE_POSTERN,NAVE_PIVOT_PHASE,naveWidth,naveLeaf,naveGrip} from './naveScreen.js'
 import {PUBLIC_BLOCKS,PUBLIC_DRAIN,PUBLIC_POSTERN,PUBLIC_TIMBER,PUBLIC_SOCKET,publicWidth} from './publicApproach.js'
 import { MINT_BLOCKS,MINT_CART,MINT_SWITCH,MINT_GATE,MINT_EXIT_GATE,mintRailOffset,mintParked,mintSwitchFree } from './mintTransfer.js'
@@ -282,6 +283,7 @@ function paintGround(c, game, bounds, imgs) {
   if(game.chapter===7&&!game.memory)paintMintTransfer(c,game,bounds,imgs,'static')
   if(game.chapter===12&&!game.memory)paintPublicApproach(c,game,bounds,'static')
   if(game.chapter===6&&!game.memory)paintOuterNave(c,game,bounds,'static')
+  if(game.chapter===11&&!game.memory)paintClothArcade(c,game,bounds,imgs,'static')
 }
 // The ruined city is rendered as cut-away masonry. Upper wall fragments
 // stay within their collision footprint so narrow lanes remain readable.
@@ -1050,6 +1052,131 @@ function paintWestPass(c, game, bounds, imgs) {
 // plaques and the sparse lamp brackets identify the space without extra HUD.
 // The two inspection lanterns illuminate the same clipped fan tested by
 // marketSeen. Moving the cart or lowering the dyed cloth changes its shadow.
+// The occupied cloth arcade uses cut-away street furniture rather than
+// decorative obstacles. The inspection pools and physics share ray clipping.
+function paintClothArcade(c,game,bounds,imgs,layer){
+  const {left,right}=bounds,yAt=x=>pathY(game.data.path,x)
+  const inView=(a,b,pad=60)=>a<right+pad&&b>left-pad
+  const q=(x,o,h=0)=>[x,yAt(x)+o-h]
+  const slab=(a,b,lo,hi,height,top,front)=>{
+    poly(c,[q(a,lo),q(b,lo),q(b,hi),q(a,hi)],'#29232e')
+    poly(c,[q(a,hi,height),q(b,hi,height),q(b,hi),q(a,hi)],front)
+    poly(c,[q(a,lo,height),q(b,lo,height),q(b,hi,height),q(a,hi,height)],top)
+  }
+  if(layer==='static'){
+    // Buildings outside the traversable strip frame the market rather than
+    // leaving a void beyond each row. Their masonry never covers a walkable
+    // collision cell; colors stay behind the active lantern and actor.
+    for(let a=-4440;a<-1930;a+=188){
+      const z=Math.min(-1910,a+145+Math.floor(seed(a,3,11)*19))
+      if(!inView(a,z,120))continue
+      const w=arcadeWidth(a),wz=arcadeWidth(z)
+      if(Math.min(w,wz)<195)continue
+      const north=-Math.max(w,wz)-12
+      const h=26+Math.floor(seed(a,11,3)*14)
+      slab(a,z,north-82,north,h,'#3d3542','#49404a')
+      const ridge=north-43
+      poly(c,[q(a,north-82,h),q(z,north-82,h),q(z,ridge,h+29),q(a,ridge,h+29)],'#302d3c')
+      poly(c,[q(a,ridge,h+29),q(z,ridge,h+29),q(z,north,h),q(a,north,h)],'#504452')
+      for(let x=a+7;x<z-8;x+=16)
+        poly(c,[q(x,ridge,h+29),q(x+2,ridge,h+29),q(x+5,north,h),q(x+2,north,h)],'#3b3341')
+      for(let x=a+13;x<z-21;x+=37){
+        poly(c,[q(x,north,h-5),q(x+20,north,h-5),q(x+20,north,3),q(x,north,3)],'#282733')
+        for(let k=3;k<18;k+=5)
+          poly(c,[q(x+k,north,h-6),q(x+k+1,north,h-6),q(x+k+1,north,4),q(x+k,north,4)],'#6b5a59')
+      }
+      if(Math.floor((a+4440)/188)%2===0){
+        const south=Math.max(w,wz)+88
+        slab(a+18,z-12,south,south+64,38,'#403542','#322e39')
+        poly(c,[q(a+18,south,38),q(z-12,south,38),q(z-12,south+27,58),q(a+18,south+27,58)],'#5b4650')
+        for(let x=a+24;x<z-16;x+=19)
+          poly(c,[q(x,south,38),q(x+1,south,38),q(x-2,south+27,58),q(x-3,south+27,58)],'#443642')
+      }
+    }
+    // Stone, tiled shop ridge and folded fabric give each side a distinct
+    // silhouette. Roof and stock stay within their actual footprints.
+    for(const b of ARCADE_BLOCKS){
+      const {x0:a,x1:z,o0:lo,o1:hi,kind}=b
+      if(!inView(a,z))continue
+      if(kind==='shop'){
+        const mid=(lo+hi)/2
+        slab(a,z,lo,hi,27,'#53484d','#625650')
+        poly(c,[q(a,lo,27),q(z,lo,27),q(z,mid,62),q(a,mid,62)],'#483b48')
+        poly(c,[q(a,mid,62),q(z,mid,62),q(z,hi,27),q(a,hi,27)],'#76575e')
+        for(let x=a+8;x<z-8;x+=21){
+          const h=2+Math.floor(seed(x,3,7)*3)
+          poly(c,[q(x,mid,62),q(x+h,mid,62),q(x+6,hi,27),q(x+4,hi,27)],'#513e49')
+          for(let row=0;row<4;row++){
+            const o=mid+(hi-mid)*row/4,base=62-35*row/4
+            const j=Math.floor(seed(x,row,11)*5),w=Math.min(19,z-x-1)
+            poly(c,[q(x+j,o,base),q(x+w,o,base),q(x+w+1,o+1,base),q(x+j,o+1,base)],row%2?'#a38379':'#5d4853')
+          }
+        }
+        poly(c,[q(a,mid,64),q(z,mid,64),q(z,mid+3,62),q(a,mid+3,62)],'#a08a79')
+        for(let x=a+35;x<z-20;x+=78){
+          poly(c,[q(x,hi,24),q(x+43,hi,24),q(x+43,hi,3),q(x,hi,3)],'#302934')
+          for(let t=3;t<42;t+=8)poly(c,[q(x+t,hi,21),q(x+t+2,hi,21),q(x+t+2,hi,5),q(x+t,hi,5)],'#91725e')
+        }
+      }else if(kind==='stock'){
+        slab(a,z,lo,hi,27,'#827363','#514452')
+        for(let x=a+3;x<z-10;x+=20){
+          const h=29+Math.round(seed(x,5,11)*9),w=Math.min(17,z-x-2)
+          slab(x,x+w,lo+2,hi-2,h,x%3===0?'#977c6e':'#687783','#59465a')
+          poly(c,[q(x+4,lo+2,h+1),q(x+7,lo+2,h+1),q(x+7,hi-2,h+1),q(x+4,hi-2,h+1)],'#bc9e79')
+        }
+      }else if(kind==='baskets'){
+        slab(a,z,lo,hi,7,'#76614a','#423631')
+        for(let x=a+12;x<z-8;x+=23){
+          const y=yAt(x)+(lo+hi)/2
+          dot(c,x,y,11,8,'#44362d','#9d7650')
+          for(let k=0;k<5;k++){
+            c.fillStyle=['#9f704f','#be9e69','#778765'][k%3]
+            c.fillRect(x-8+k*4,y-6-Math.floor(seed(x,k,7)*6),5,5)
+          }
+        }
+      }else{
+        slab(a,z,lo,hi,17,'#8c775e','#594953')
+        for(let x=a+5;x<z-5;x+=14)
+          poly(c,[q(x,lo,17),q(x+3,lo,17),q(x+3,hi,17),q(x,hi,17)],'#b29a79')
+      }
+    }
+    const g=ARCADE_GATE,w=arcadeWidth(g.x)+4
+    if(inView(g.x-g.half,g.x+g.half)){
+      slab(g.x-g.half,g.x+g.half,-w,g.gap-g.opening,24,'#8a776a','#4f4447')
+      slab(g.x-g.half,g.x+g.half,g.gap+g.opening,w,24,'#8a776a','#4f4447')
+      for(const o of [g.gap-g.opening,g.gap+g.opening])
+        slab(g.x-17,g.x+17,o-4,o+4,36,'#a18b75','#67534e')
+    }
+    return
+  }
+  for(const raw of ARCADE_LAMPS){
+    if(!inView(raw.x-225,raw.x+225))continue
+    const lamp=arcadeLamp(raw,game.elapsed,yAt),edge=[]
+    for(let i=0;i<=36;i++)edge.push(clipMarketRay(lamp,{x:lamp.x-lamp.half+2*lamp.half*i/36,y:lamp.farY},(x,y)=>game.arcadeOccluded(x,y)))
+    const g=c.createRadialGradient(lamp.x,lamp.y,5,lamp.x,lamp.y,414)
+    g.addColorStop(0,'#e9b85bba');g.addColorStop(.55,'#dca3587a');g.addColorStop(1,'#b57b4e50')
+    poly(c,[[lamp.x,lamp.y],...edge.map(p=>[p.x,p.y])],g)
+    dot(c,lamp.x,lamp.y,17,6,'#29232d')
+    if(imgs.interlude_patrol){
+      c.save();c.translate(Math.round(lamp.x),Math.round(lamp.y));c.scale(lamp.side,1)
+      c.drawImage(imgs.interlude_patrol,0,144,144,144,-72,-110,144,144);c.restore()
+    }else prop(c,imgs,'lamp',lamp.x,lamp.y,.48)
+    dot(c,lamp.x,lamp.y,5,3,'#ffe7a6','#bd8e5a')
+  }
+  const g=ARCADE_GATE
+  if(inView(g.x-90,g.x+90)){
+    const open=game.arcadePhase>=g.opens,lo=g.gap-g.opening,hi=g.gap+g.opening
+    if(!open){
+      slab(g.x-g.half,g.x+g.half,lo,hi,21,'#977c5e','#5f4d46')
+      for(let o=lo+5;o<hi;o+=8)poly(c,[q(g.x-11,o,22),q(g.x+11,o,22),q(g.x+11,o+3,22),q(g.x-11,o+3,22)],'#c0a377')
+    }else slab(g.x+13,g.x+77,lo-7,lo+3,21,'#977c5e','#5f4d46')
+    const x=g.x-42,y=yAt(x)+g.gap
+    dot(c,x,y,10,5,'#29242e')
+    c.fillStyle='#7e6651';c.fillRect(x-3,y-27,6,27)
+    c.fillStyle=open?'#728d83':'#d6b378';c.fillRect(x-8,y-22,16,4)
+  }
+}
+
 function paintMarketCrossing(c,game,bounds,imgs) {
   const {left,right}=bounds,yAt=x=>pathY(game.data.path,x)
   const inView=(x,pad=120)=>x>left-pad&&x<right+pad
@@ -2199,7 +2326,7 @@ export function drawCampaignTerrain(c, game, bounds, imgs, time) {
     paintWestPass(c,game,bounds,imgs)
     paintRoyalStair(c,game,bounds,imgs)
   }
-  if (game.chapter === 11 && !game.memory) paintMarketCrossing(c,game,bounds,imgs)
+  if (game.chapter === 11 && !game.memory) {paintClothArcade(c,game,bounds,imgs,'dynamic');paintMarketCrossing(c,game,bounds,imgs)}
   if (game.chapter === 6 && !game.memory) {paintOuterNave(c,game,bounds,'dynamic');paintOssuary(c,game,bounds,imgs)}
   if (game.chapter === 7 && !game.memory) {paintMintTransfer(c,game,bounds,imgs,'dynamic');paintAssay(c,game,bounds)}
   if (game.chapter === 10 && !game.memory) {paintTextileQuarter(c,game,bounds,imgs,'gates');paintCistern(c,game,bounds,imgs,time)}

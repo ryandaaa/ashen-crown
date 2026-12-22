@@ -1,3 +1,4 @@
+import {arcadeMark} from '../src/marketArcade.js'
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -44,6 +45,7 @@ try {
     assert.equal(await page.locator('#mission strong').textContent(), title)
     const intro = chapter === 8
       ? FIELD_STOPS[0].name
+      : chapter === 11 ? arcadeMark({phase:0,lane:0}).name
       : chapter === 6 ? NAVE_STOPS[0].name
       : chapter === 12 ? PUBLIC_STOPS[0].name
       : SETPIECES[chapter+':0']?.[0].name ?? data.beats[0].name

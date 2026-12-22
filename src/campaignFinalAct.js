@@ -106,7 +106,7 @@ export const MARKET_CAMPAIGN = make(
   'clear',
   'market',
   [
-    n(-1831, -82, 'Cloth market', 'sneak', 'Slip behind the cloth stalls'),
+    n(-1831, -82, 'Cloth arcade', 'market-arcade', 'Enter the shuttered cloth arcade'),
     n(-1592, 34, 'Cloth market', 'use', 'Lift the stall curtain'),
     n(-1337, 82, 'Oil stalls', 'sneak', 'Cross between the oil lamps'),
     n(-1113, -40, 'Oil stalls', 'use', 'Carry the covered oil lamp'),

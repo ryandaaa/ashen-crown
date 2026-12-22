@@ -23,6 +23,7 @@ npm run test:frozen-river
 npm run test:textile-quarter
 npm run test:cistern
 npm run test:capstan
+npm run test:market-arcade
 npm run test:market-crossing
 npm run test:awnings
 npm run test:nave-screen
