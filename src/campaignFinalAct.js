@@ -25,23 +25,18 @@ export const MENDER_CAMPAIGN = make(
   'clear',
   'ash',
   [
-    n(-1665, 142, 'The tailor’s houses', 'use', 'Open the tailor’s empty shop'),
-    n(-1406, 93, 'The tailor’s houses', 'collect', 'Pocket the lining offcut', {
+    n(-3850, 142, 'The tailor’s houses', 'use', 'Open the tailor’s empty shop'),
+    n(-3550, 93, 'The tailor’s houses', 'collect', 'Pocket the lining offcut', {
       item: 'cloth',
     }),
     n(
       -1159,
       -66,
-      'The servant alley',
-      'clash',
-      'Take the alley to the gate house',
-      {
-        squad: ['guard', 'net', 'hook'],
-      },
+      'The textile quarter',
+      'textile-yard',
+      'Cross the textile quarter',
     ),
-    n(-915, -112, 'The servant alley', 'clash', 'Secure the winch passage', {
-      squad: ['tar', 'guard', 'rod'],
-    }),
+    n(-915, -112, 'The servant alley', 'reach', 'Follow the winch passage'),
     n(
       -668,
       -1,

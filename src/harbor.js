@@ -137,6 +137,7 @@ function emitFirstSight(game, kind, events, who = null) {
   game._seenHarborTypes.add(kind)
   // The gantry line is only true where there is a gantry.
   const text =
+    kind==='crossbowman'&&who?.groundPicket?'Crossbows in the yard.':
     kind === 'crossbowman' && !/gantry/.test(who?.perch ?? '') ? CROSSBOW_NOTICE_NEUTRAL : FIRST_SIGHT_NOTICES[kind]
   events.push({ type: 'notice', text, kind })
 }

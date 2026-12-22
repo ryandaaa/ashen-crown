@@ -1,3 +1,4 @@
+import { TEXTILE_BEAT, TEXTILE_END, textileWidth, textileBlocked, readTextile, textilePoint, textileCheckpoint, textileSide } from './textileQuarter.js'
 import { ROYAL_STAIR_BEAT, ROYAL_STOPS, ROYAL_ACTION_NOTES, royalPoint, readRoyalStair, royalStairBlocked, royalTarget } from './royalStair.js'
 import { STAIR_FIGHT, STAIR_PAN, STAIR_LOAD, STAIR_EXIT, STAIR_GATE, stairPoint, stairBlocked, stairWeight, readStairBalance, stairInteraction, useStairBalance } from './stairBalance.js'
 import { FORD_STOPS, FORD_NEAR, FORD_HADDA_END, fordPoint, fordBlocked, fordChannel, fordDrift, stepFordCarrier, readFord } from './bannerFord.js'
@@ -95,6 +96,7 @@ export function readCampaignSave(raw) {
   const riverBowDown = data.beats[beat]?.kind === 'frozen-river' && raw.riverBowDown === true
   const royal = data.beats[beat]?.kind === 'royal-stair' ? readRoyalStair(raw.royal) : 0
   const stair = data.beats[beat]?.kind === 'stair-balance' ? readStairBalance(raw.stair) : null
+  const textile=data.beats[beat]?.kind==='textile-yard'?readTextile(raw.textile):null
   const cistern = data.beats[beat]?.kind === 'cistern' ? readCistern(raw.cistern) : 0
   const north = data.beats[beat]?.kind === 'north-pass' ? readNorthPass(raw.north) : 0
   const cargo =
@@ -112,6 +114,7 @@ export function readCampaignSave(raw) {
     ...(royal ? { royal } : {}),
     ...(stair?.phase ? { stair } : {}),
     ...(cistern ? { cistern } : {}),
+    ...(textile?.phase ? { textile } : {}),
     ...(field ? { field } : {}),
     ...(ford ? { ford } : {}),
     ...(draft ? { draft } : {}),
@@ -172,8 +175,9 @@ export class CampaignGame extends Game {
     const minX = s.chapter===8&&!s.memory?FIELD_MIN:data.path[0][0]-192,
       maxX = data.path.at(-1)[0] + 168
     const wide = corridorWidth(data.style)
+    const widthAt=s.chapter===10&&!s.memory?textileWidth:()=>wide
     super(
-      (x, y) => x < minX || x > maxX || Math.abs(y - pathY(data.path, x)) > wide,
+      (x, y) => x < minX || x > maxX || Math.abs(y - pathY(data.path, x)) > widthAt(x),
       () => false,
       {
         sky:
@@ -196,6 +200,7 @@ export class CampaignGame extends Game {
     this.cargo = s.cargo || 0
     this.north = s.north || 0
     this.cistern = s.cistern || 0
+    this.textile=readTextile(s.textile)
     this.stair = readStairBalance(s.stair)
     this.royal = s.royal || 0
     this.river = s.river || 0
@@ -229,7 +234,8 @@ export class CampaignGame extends Game {
     }
     if (s.chapter === 10 && !s.memory) {
       const old=this.blocked
-      this.blocked=(x,y)=>old(x,y)||cisternBlocked(x,y-pathY(data.path,x),this.index<8?0:this.index===8?this.cistern:CISTERN_STOPS.length)
+      this.blocked=(x,y)=>old(x,y)||textileBlocked(x,y-pathY(data.path,x),this.textilePhase)||cisternBlocked(x,y-pathY(data.path,x),this.index<8?0:this.index===8?this.cistern:CISTERN_STOPS.length)
+      this.crossbowCover=(e,x,y)=>clipWestShot(e,x,y,(px,py)=>this.blocked(px,py))
     }
     if(s.chapter===7&&!s.memory){
       const old=this.blocked
@@ -284,6 +290,8 @@ export class CampaignGame extends Game {
     this.minX = minX
     this.maxX = maxX
     this.width = wide
+    this.widthAt=widthAt
+    this.maxGroundWidth=s.chapter===10&&!s.memory?285:wide
     this.locked = false
     this.items = new Set()
     for (const beat of data.beats.slice(0, s.beat)) {
@@ -415,6 +423,12 @@ export class CampaignGame extends Game {
     }
     return {...stairPoint(STAIR_PAN,yAt),name:'Balance the gate scale · '+stairWeight(this.stair.mask)+' / '+STAIR_LOAD}
   }
+  get textilePhase(){return this.index<TEXTILE_BEAT?0:this.index===TEXTILE_BEAT?this.textile.phase:TEXTILE_END}
+  get textileStop(){
+    if(this.beat?.kind!=='textile-yard')return null
+    const yAt=x=>pathY(this.data.path,x)
+    return textilePoint(this.textile,textileSide(this.player,yAt),yAt)
+  }
   get cisternStop() {
     return this.beat?.kind === 'cistern' ? cisternPoint(this.cistern,x=>pathY(this.data.path,x)) : null
   }
@@ -448,6 +462,7 @@ export class CampaignGame extends Game {
     if (this.riverStop) return this.riverStop
     if (this.royalStop) return this.royalStop
     if (this.stairStop) return this.stairStop
+    if (this.textileStop) return this.textileStop
     if (this.cisternStop) return this.cisternStop
     if (this.marketCrossing) return this.marketCrossing
     if (this.ossuaryStop) return this.ossuaryStop
@@ -488,6 +503,7 @@ export class CampaignGame extends Game {
     return this.beat?.boss ?? null
   }
   checkpoint() {
+    if(this.textileStop&&this.textile.phase)return textileCheckpoint(this.textile,x=>pathY(this.data.path,x))
     if(this.fordStop&&this.ford){
       const {x,y}=fordPoint(FORD_STOPS[this.ford-1],x=>pathY(this.data.path,x))
       return {x,y}
@@ -567,6 +583,7 @@ export class CampaignGame extends Game {
       ...(this.royal ? { royal:this.royal } : {}),
       ...(this.stair.phase ? { stair:{...this.stair} } : {}),
       ...(this.cistern ? { cistern: this.cistern } : {}),
+      ...(this.textile.phase ? {textile:{...this.textile}} : {}),
       ...(this.field ? { field:this.field } : {}),
       ...(this.ford ? { ford:this.ford } : {}),
       ...(this.draft ? { draft: this.draft } : {}),
@@ -594,6 +611,7 @@ export class CampaignGame extends Game {
     if(this.riverStop)return null
     if(this.royalStop)return this.royalStop.use&&distance(this.player,this.royalStop)<25?{name:this.royalStop.name}:null
     if(this.stairStop)return stairInteraction(this.stair,this.player,x=>pathY(this.data.path,x))
+    if(this.textileStop)return this.textileStop.action==='use'&&distance(this.player,this.target)<26?{name:this.target.name}:null
     if(this.cisternStop)return this.cisternStop.action==='turn'&&distance(this.player,this.target)<24?{name:this.target.name}:null
     if (this.marketCrossing) {
       if ((this.market===0&&!this.waterCart.engaged||this.market===3)&&distance(this.player,this.target)<23)
@@ -648,6 +666,7 @@ export class CampaignGame extends Game {
     if (this.riverStop) return [this.river===1&&this.riverBroken?'The ice broke. Follow the stone causeway':p.name,p]
     if (this.royalStop) return [p.name,p]
     if (this.stairStop) return [p.name,p]
+    if (this.textileStop) return [p.name,p]
     if (this.cisternStop) return [p.name,p]
     if (this.marketCrossing) return [p.name,p]
     if (this.ossuaryStop) return [p.name,p]
@@ -727,6 +746,7 @@ export class CampaignGame extends Game {
     this.cargo = 0
     this.north = 0
     this.cistern = 0
+    this.textile=readTextile(null)
     this.stair = readStairBalance(null)
     this.royal = 0
     this.river=0
@@ -837,6 +857,12 @@ export class CampaignGame extends Game {
     if(++this.royal>=ROYAL_STOPS.length)this.advance(events)
     else events.push({type:'checkpoint'})
   }
+  nextTextile(events){
+    this.squadStarted=false
+    this.warning=null
+    if(++this.textile.phase>=TEXTILE_END)this.advance(events)
+    else events.push({type:'checkpoint'})
+  }
   nextCistern(events) {
     this.squadStarted=false
     this.warning=null
@@ -890,6 +916,11 @@ export class CampaignGame extends Game {
       if(this.stairOpen) events.push({type:'notice',text:'The beam levels. The stair gate catches overhead.'})
       else if(action.kind==='place')events.push({type:'notice',text:sum>STAIR_LOAD?'Too heavy. Lift a weight off the pan.':'The gate still wants more weight.'})
       events.push({type:'checkpoint'})
+      return events
+    }
+    if(this.textileStop){
+      this.nextTextile(events)
+      events.push({type:'notice',text:'The bar catches in the raised shutter.'})
       return events
     }
     if(this.cisternStop){
@@ -1323,6 +1354,29 @@ export class CampaignGame extends Game {
           events.push({type:'checkpoint'},{type:'notice',text:'The gate needs five marks. Read the weights in their sockets.'})
         }
       }else if(this.stair.phase===2&&this.player.x>STAIR_GATE.x+STAIR_GATE.half+8)this.advance(events)
+    } else if(this.textileStop){
+      if(point.action==='choose'&&d<22){
+        const side=textileSide(this.player,x=>pathY(this.data.path,x))
+        if(this.textile.phase===0)this.textile.lane=side
+        else this.textile.dyeLane=side
+        this.nextTextile(events)
+      }else if(point.action==='fight'){
+        if(!this.squadStarted&&d<115){
+          this.squadStarted=true
+          for(const [kind,x,offset] of point.squad){
+            const y=pathY(this.data.path,x)+offset
+            if(kind==='bow')this.enemies.push(Object.assign(createCrossbowman(x,y),{groundPicket:true}))
+            else if(SPECIAL[kind])this.enemies.push(SPECIAL[kind](x,y))
+            else this._spawnEnemy(x,y)
+          }
+          events.push({type:'campaignCombat'})
+        }
+        if(this.squadStarted&&!this.enemies.length)this.nextTextile(events)
+      }else if(point.action==='walk'&&d<18)this.nextTextile(events)
+      else if(point.action==='cut'&&events.some(e=>ropeCut(e,point))){
+        this.nextTextile(events)
+        events.push({type:'notice',text:'The loaded sling falls; the drying shutter lifts.'})
+      }
     } else if(this.cisternStop){
       if(point.action==='fight'){
         if(!this.squadStarted&&d<106){
@@ -1523,6 +1577,7 @@ export class CampaignGame extends Game {
       b.kind !== 'field-line' &&
       !(this.chapter === 8 && !this.memory && this.index === 12) &&
       b.kind !== 'draft-pass' &&
+      b.kind !== 'textile-yard' &&
       !(b.kind === 'brace-gate' && this.braces === WEST_BRACED) &&
       !this.memory &&
       !this.data.unarmed &&

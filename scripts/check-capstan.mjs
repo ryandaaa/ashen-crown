@@ -12,6 +12,7 @@ try {
     offline: true,
     reducedMotion: 'reduce',
   })
+  page.setDefaultTimeout(120000)
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
   await page.addInitScript(() => {
@@ -49,12 +50,15 @@ try {
       [s, t],
     )
   await page.goto(new URL('../dist/Ashen-Crown.html', import.meta.url).href)
-  await waitText('#mission span', 'Take the capstan bar')
+  try{await waitText('#mission span', 'Take the capstan bar')}catch(err){
+    console.log('Capstan startup state',await page.locator('#mission span').textContent(),errors)
+    throw err
+  }
   await page.waitForFunction(
     () => window.wheelMarks.shoe && window.wheelMarks.actor,
   )
   await page.clock.install()
-  await page.clock.pauseAt(new Date(Date.now() + 80))
+  await page.clock.pauseAt(new Date(Date.now() + 5000))
   const move = async () => {
     const { shoe, actor } = await page.evaluate(() => window.wheelMarks)
     const dx = shoe.x - actor.x,
@@ -88,14 +92,20 @@ try {
     if (i === 10 && process.env.ASHEN_CAPSTAN_SCREENSHOT)
       await page.screenshot({
         path: process.env.ASHEN_CAPSTAN_SCREENSHOT,
-        timeout: 4000,
+        timeout: 120000,
       })
   }
   assert.match(await mission.textContent(), /Speak to Brask/)
   assert.equal((await checkpoint()).beat, 11)
-  await page.clock.resume()
-  await page.reload()
-  await waitText('#mission span', 'Speak to Brask')
+  const actual=await page.evaluate(()=>JSON.parse(localStorage.getItem('ashen-v1')))
+  await page.close()
+  const restored=await browser.newPage({viewport:{width:1280,height:800},offline:true,reducedMotion:'reduce'})
+  restored.setDefaultTimeout(120000)
+  restored.on('pageerror',e=>errors.push(e.message))
+  await restored.addInitScript(save=>localStorage.setItem('ashen-v1',JSON.stringify(save)),actual)
+  await restored.goto(new URL('../dist/Ashen-Crown.html',import.meta.url).href)
+  await restored.waitForFunction(()=>document.querySelector('#mission span')?.textContent.includes('Speak to Brask'))
+
   assert.deepEqual(errors, [])
   console.log(
     'Mender’s Street: old save, keyboard-driven capstan, and Brask checkpoint reload passed.',

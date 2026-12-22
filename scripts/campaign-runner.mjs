@@ -1,14 +1,17 @@
+import { textilePoint } from '../src/textileQuarter.js'
+import { nextWaypoint } from '../src/guidance.js'
 import { STAIR_WEIGHTS, stairPoint } from '../src/stairBalance.js'
 import { CampaignGame, nextCampaignSegment, pathY } from '../src/campaign.js'
 import { pathToFileURL } from 'node:url'
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
 const between = (a, b) => Math.max(-1, Math.min(1, (b - a) / 34))
-export function runCampaign(seed = { chapter: 4, memory: 2, beat: 0 }) {
+export function runCampaign(seed = { chapter: 4, memory: 2, beat: 0 }, options={}) {
   const segments = []
   let state = seed
   for (let index = 0; state; index++) {
     const game = new CampaignGame(state)
+    const actualTextileSides=[0,0]
     let ticks = 0,
       deaths = 0,
       bound = 0,
@@ -17,7 +20,8 @@ export function runCampaign(seed = { chapter: 4, memory: 2, beat: 0 }) {
       const p = game.player,
         pick=game.stairStop&&game.stair.phase===1&&game.stair.carry<0
           ? STAIR_WEIGHTS[(game.stair.mask&1)?1:0] : null,
-        t = pick ? stairPoint(pick,x=>pathY(game.data.path,x)) : game.sled ? game.objective()[1] : game.target
+        selectedSide=game.textileStop?.action==='choose'?options.textileSides?.[game.textile.phase===0?0:1]:null,
+        t = selectedSide?textilePoint(game.textile,selectedSide,x=>pathY(game.data.path,x)):pick ? stairPoint(pick,x=>pathY(game.data.path,x)) : game.sled ? game.objective()[1] : game.target
       if (game.index !== last) {
         bound = 0
         last = game.index
@@ -48,10 +52,12 @@ export function runCampaign(seed = { chapter: 4, memory: 2, beat: 0 }) {
         go = { x: e.x + (e.tarshield ? 22 : 0), y: e.y }
       }
       // Follow the authored centre line around corners, then move away from its edge to interact.
-      if (!e && !['north-pass','west-passage','portcullis','ossuary','market-crossing','cistern','frozen-river','draft-pass','signal-optic','field-line','banner-ford','stair-balance','royal-stair'].includes(game.beat.kind) && Math.abs(p.x - go.x) > 95) {
+      if (!e && !['north-pass','west-passage','portcullis','ossuary','market-crossing','cistern','frozen-river','draft-pass','signal-optic','field-line','banner-ford','stair-balance','royal-stair','textile-yard'].includes(game.beat.kind) && Math.abs(p.x - go.x) > 95) {
         const x = p.x + Math.sign(go.x - p.x) * 56
         go = { x, y: pathY(game.data.path, x) }
       }
+      if(game.textileStop&&dist(p,go)>28)go=nextWaypoint(p,go,(x,y)=>!game.canStand(x,y,5))
+      const cutting=game.cisternStop?.action==='cut'||game.textileStop?.action==='cut'
       const guard = !!game.fordStop || game.fieldStop&&game.field===4 || !!game.opticStop || !!game.draftStop || game.riverStop && game.river===2 || game.carriedLamp || ['ember', 'vault-floor', 'rolling-cargo', 'portcullis'].includes(game.beat.kind) || game.data.unarmed || (ticks % 24 < 11 && !!e)
       const dx = go.x - p.x,
         dy = go.y - p.y
@@ -59,9 +65,9 @@ export function runCampaign(seed = { chapter: 4, memory: 2, beat: 0 }) {
         x: between(p.x, go.x),
         y: between(p.y, go.y),
         guard,
-        attack: !!e || game.cisternStop?.action==='cut',
-        aimX: e?.x ?? (game.cisternStop?.action==='cut'?t.x:undefined),
-        aimY: e?.y ?? (game.cisternStop?.action==='cut'?t.y:undefined),
+        attack: !!e || cutting,
+        aimX: e?.x ?? (cutting?t.x:undefined),
+        aimY: e?.y ?? (cutting?t.y:undefined),
         q: (!!e || game.beat.kind === 'conductor') && ticks % 9 === 0,
         e: !!e && ticks % 11 === 0,
         r: !!e && ticks % 13 === 0,
@@ -71,6 +77,10 @@ export function runCampaign(seed = { chapter: 4, memory: 2, beat: 0 }) {
         if (Math.abs(dy) < 21) input.y = 0
       }
       const events = game.step(1 / 60, input)
+      if(game.textileStop){
+        if(game.textile.lane)actualTextileSides[0]=game.textile.lane
+        if(game.textile.dyeLane)actualTextileSides[1]=game.textile.dyeLane
+      }
       deaths += events.filter((e) => e.type === 'respawn').length
     }
     if (game.beat) throw Error(game.segmentTitle + ': did not complete')
@@ -80,8 +90,10 @@ export function runCampaign(seed = { chapter: 4, memory: 2, beat: 0 }) {
       memory: game.memory,
       seconds: Number((ticks / 60).toFixed(1)),
       deaths,
+      ...(options.textileSides&&game.chapter===10&&!game.memory?{textileSides:actualTextileSides}:{}),
     }
     segments.push(row)
+    if(options.stopAfterChapter===game.chapter&&!game.memory)break
     state = nextCampaignSegment(game.checkpointState())
     if (index >= 30) throw Error('Campaign transition loop.')
   }

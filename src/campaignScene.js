@@ -1,3 +1,4 @@
+import { TEXTILE_BLOCKS, TEXTILE_GATES } from './textileQuarter.js'
 import { ROYAL_SPANS, ROYAL_STOPS, royalPoint, royalSpanDown } from './royalStair.js'
 import { STAIR_GATE, STAIR_LOAD, STAIR_WEIGHTS, STAIR_PAN, stairPoint, stairWeight } from './stairBalance.js'
 import { FORD_CHANNELS,FORD_NEAR,FORD_FAR,fordPoint } from './bannerFord.js'
@@ -153,7 +154,7 @@ function paintGround(c, game, bounds, imgs) {
     for (let x0 = xx0; x0 < right + 46; x0 += 46) {
       const x = x0 + off
       const dy = y - pathY(path, x)
-      if (x < game.minX - 22 || x > game.maxX + 22 || Math.abs(dy) > game.width + 13) {
+      if (x < game.minX - 22 || x > game.maxX + 22 || Math.abs(dy) > (game.widthAt?.(x)??game.width) + 13) {
         if (seed(x, y, salt) > 0.82) {
           c.fillStyle = ground
           c.fillRect(x - 13, y, 8 + Math.round(seed(x, y, 3) * 15), 1)
@@ -248,7 +249,8 @@ function paintGround(c, game, bounds, imgs) {
     const [x, y] = path[i]
     if (x < left - 260 || x > right + 260) continue
     const side = i % 3 === 1 ? 1 : -1
-    const fy = y + side * (game.data.style === 'ship' && i > 0 ? game.width - 19 : game.width + 12)
+    const wide=game.widthAt?.(x)??game.width
+    const fy = y + side * (game.data.style === 'ship' && i > 0 ? wide - 19 : wide + 12)
     const ship = game.data.style === 'ship'
     if (ship && !game.memory && i === 12) continue // leave the moving loads readable
     // Keep the inner winch readable: the usual tower roof covers both the gate and the feet of its defenders.
@@ -261,10 +263,10 @@ function paintGround(c, game, bounds, imgs) {
     const scale = large === 'ironhold_boat' ? 0.5 : 0.55 + seed(i, i, salt) * 0.22
     dot(c, x + 19, fy, 43, 10, '#12131b62')
     prop(c, imgs, large, x - 13, fy, scale)
-    prop(c, imgs, minor, x + 67, y - side * (game.width + (ship ? -24 : 20)), 0.39)
+    prop(c, imgs, minor, x + 67, y - side * (wide + (ship ? -24 : 20)), 0.39)
     if (i === 0 || i === path.length - 1 || i % 3 === 1) {
       const lx = x + 46,
-        ly = y + side * (game.width - 11)
+        ly = y + side * (wide - 11)
       const g = c.createRadialGradient(lx, ly - 18, 1, lx, ly - 18, 74)
       g.addColorStop(0, lamp + '60')
       g.addColorStop(1, lamp + '00')
@@ -273,6 +275,7 @@ function paintGround(c, game, bounds, imgs) {
       prop(c, imgs, 'lamp', lx, ly, 0.55)
     }
   }
+  if(game.chapter===10&&!game.memory)paintTextileQuarter(c,game,bounds,imgs,'blocks')
 }
 function paintCapstan(c, wheel) {
   const { x, y, turn, engaged, cleared } = wheel
@@ -1071,6 +1074,175 @@ function paintAssay(c,game,bounds){
     else if(state.carry!==id)drawAssayWeight(c,slot.x,slot.y-2,w.load)
   }
 }
+// The textile quarter is painted from the exact footprint data. Low woven
+// partitions and the dye trough read differently from the soot-blackened
+// loom house. Their obstructing bases, not decorative edges, define cover.
+function paintTextileQuarter(c,game,bounds,imgs,part){
+  const yAt=x=>pathY(game.data.path,x),phase=game.textilePhase
+  const q=(x,o,h=0)=>[x,yAt(x)+o-h]
+  const visible=(a,b)=>a<bounds.right+100&&b>bounds.left-100
+  const quad=(a,b,l,r,h=0)=>[q(a,l,h),q(b,l,h),q(b,r,h),q(a,r,h)]
+  function slab(a,b,l,r,h,top,side){
+    poly(c,quad(a,b,l,r),'#241f26')
+    poly(c,[q(a,r,h),q(b,r,h),q(b,r),q(a,r)],side)
+    poly(c,[q(b,l,h),q(b,r,h),q(b,r),q(b,l)],'#393139')
+    poly(c,quad(a,b,l,r,h),top)
+  }
+  if(part==='blocks'){
+  // The worn cart wheels and dye-stained stones distinguish usable routes
+  // without putting new signs or map labels in the HUD.
+  for(const [start,end,side] of [[-3365,-2805,-1],[-3365,-2805,1],[-2125,-1535,-1],[-2125,-1535,1]]){
+    if(!visible(start,end))continue
+    for(let x=start;x<end;x+=32){
+      if(!visible(x,x+32))continue
+      const o=side*165+(seed(x,side,23)-.5)*8
+      poly(c,[q(x,o-9),q(x+26,o-8),q(x+31,o+6),q(x+3,o+9)],seed(x,side,3)>.58?'#544e55':'#4c474f')
+      if(seed(x,side,5)>.44)poly(c,[q(x+3,o-6),q(x+22,o-5),q(x+19,o-3),q(x+4,o-4)],'#615a61')
+      if(side===1&&seed(x,side,8)>.43)poly(c,[q(x+1,o+12),q(x+29,o+10),q(x+30,o+12),q(x+1,o+15)],'#3f3a41')
+    }
+  }
+  for(const b of TEXTILE_BLOCKS){
+    const {x0:a,x1:z,o0:l,o1:r,kind}=b
+    if(!visible(a,z))continue
+    if(kind==='loom'){
+      // Loom-house walls, beams and long pitch-black roof with broken tiles.
+      slab(a,z,l,r,32,'#524852','#392f35')
+      const mid=(l+r)/2
+      poly(c,[q(a,l,34),q(z,l,34),q(z,mid,66),q(a,mid,66)],'#55464a')
+      poly(c,[q(a,mid,66),q(z,mid,66),q(z,r,34),q(a,r,34)],'#342a33')
+      const height=o=>34+32*(1-Math.abs(o-mid)/((r-l)/2))
+      const slate=['#67575b','#51464e','#5b4b52','#413843','#766667']
+      // Individual worn tiles follow the two roof slopes; the staggered
+      // seams and small areas of missing slate reveal the charred timber.
+      for(let row=0;row<12;row++){
+        const o=l+row*(r-l)/12,oe=l+(row+1)*(r-l)/12
+        for(let x=a-(row%2)*10;x<z;x+=20){
+          const u=Math.max(a,x),v=Math.min(z,x+19)
+          if(v<=u||!visible(u,v))continue
+          const broken=seed(x,row,17)>.93
+          const color=broken?'#28252d':slate[Math.floor(seed(x,row,12)*slate.length)]
+          poly(c,[q(u,o,height(o)),q(v,o,height(o)),q(v,oe,height(oe)),q(u,oe,height(oe))],color)
+          poly(c,[q(u,oe-1,height(oe-1)),q(v,oe-1,height(oe-1)),q(v,oe,height(oe)),q(u,oe,height(oe))],'#342d36')
+          if(broken)poly(c,[q(u+3,o+2,height(o+2)),q(Math.min(v,u+9),o+2,height(o+2)),q(Math.min(v,u+6),oe-1,height(oe-1)),q(u+3,oe-1,height(oe-1))],'#97806b')
+        }
+      }
+      poly(c,[q(a,mid-3,65),q(z,mid-3,65),q(z,mid+3,65),q(a,mid+3,65)],'#a08a7a')
+      // Two unequal vents and a capped chimney break the long roof silhouette.
+      for(const [x,o,h] of [[a+93,mid-19,78],[z-96,mid+11,89]]){
+        poly(c,[q(x-8,o-8,h),q(x+12,o-8,h),q(x+12,o+9,h),q(x-8,o+9,h)],'#8d7266')
+        poly(c,[q(x-8,o+9,h),q(x+12,o+9,h),q(x+12,o+9,height(o+9)),q(x-8,o+9,height(o+9))],'#58464a')
+        poly(c,[q(x+12,o-8,h),q(x+12,o+9,h),q(x+12,o+9,height(o+9)),q(x+12,o-8,height(o-8))],'#392f39')
+        poly(c,[q(x-10,o-10,h+3),q(x+14,o-10,h+3),q(x+14,o+11,h+3),q(x-10,o+11,h+3)],'#b19a86')
+      }
+      // Sooty plaster and uneven timber braces along the south wall.
+      for(let x=a+9;x<z-5;x+=25){
+        const col=seed(x,r,6)>.52?'#6e5b58':'#5a484b'
+        poly(c,[q(x,r,30),q(Math.min(z,x+21),r,30),q(Math.min(z,x+21),r,4),q(x,r,4)],col)
+        if(seed(x,r,8)>.62)poly(c,[q(x+3,r,6),q(x+12,r,8),q(x+16,r,4),q(x+4,r,2)],'#9c8674')
+      }
+      for(let x=a+22;x<z-10;x+=47){
+        poly(c,[q(x,r,31),q(x+5,r,31),q(x+5,r,0),q(x,r,0)],'#3c3035')
+        poly(c,[q(x+5,r,29),q(x+8,r,29),q(x+8,r,3),q(x+5,r,3)],'#95806a')
+      }
+      // Burnt windows, uneven seams and the copper gutter at the eave.
+      for(let x=a+45;x<z-20;x+=88){
+        poly(c,[q(x,r,23),q(x+26,r,23),q(x+26,r,8),q(x,r,8)],'#1b1c25')
+        poly(c,[q(x+2,r,20),q(x+24,r,20),q(x+24,r,17),q(x+2,r,17)],'#a77b55')
+      }
+      poly(c,[q(a,r,34),q(z,r,34),q(z,r,31),q(a,r,31)],'#857069')
+    }else if(kind==='trough'){
+      slab(a,z,l,r,12,'#78695d','#463b3c')
+      // Three vats share a heavy stone surround. The dyes have settled to
+      // different colours, with a dark scum line and broken ripples.
+      const colors=['#344d59','#503844','#2f4e4b']
+      const span=(z-a-28)/3
+      for(let i=0;i<3;i++){
+        const x0=a+12+i*span,x1=x0+span-9,col=colors[i]
+        poly(c,quad(x0,x1,l+12,r-12,9),'#25262b')
+        poly(c,quad(x0+3,x1-3,l+16,r-16,8),col)
+        poly(c,[q(x0+3,l+16,8),q(x1-3,l+16,8),q(x1-3,l+20,8),q(x0+3,l+20,8)],'#1e3036')
+        for(let x=x0+9;x<x1-8;x+=15){
+          const o=l+23+seed(x,l,2)*(r-l-46),w=5+seed(x,i,9)*11
+          poly(c,[q(x,o,8),q(x+w,o-2,8),q(x+w+3,o,8),q(x+3,o+2,8)],i===1?'#77545e':'#57777b')
+        }
+        if(i<2)poly(c,quad(x1+2,x1+8,l+8,r-8,12),'#a1907b')
+      }
+      for(let x=a+14;x<z-7;x+=22){
+        const col=seed(x,r,8)>.5?'#8a7869':'#6c5b54'
+        poly(c,quad(x,Math.min(z-2,x+20),r-11,r-1,12),col)
+        poly(c,quad(x,Math.min(z-2,x+20),l+1,l+10,12),'#88796b')
+      }
+      poly(c,[q(a+4,r-5,12),q(z-4,r-5,12),q(z-4,r-2,12),q(a+4,r-2,12)],'#b29a80')
+    }else if(kind==='screen'){
+      // The heavy dyed rolls are laid across a low wooden frame. The
+      // top-face layers remain readable from either bank.
+      slab(a,z,l,r,8,'#655348','#403337')
+      const colors=['#81545b','#9c755d','#527475','#72617e']
+      for(let o=l;o<r;o+=24){
+        const hi=Math.min(r,o+21),h=28+Math.floor(seed(a,o,7)*5)
+        const col=colors[Math.abs(Math.floor(o/24))%4]
+        poly(c,quad(a+2,z-2,o,hi,h),col)
+        poly(c,[q(a+2,hi,h),q(z-2,hi,h),q(z-2,hi,8),q(a+2,hi,8)],'#4d3f45')
+        poly(c,[q(z-2,o,h),q(z-2,hi,h),q(z-2,hi,8),q(z-2,o,8)],'#5e494a')
+        poly(c,quad(a+4,z-4,o+2,Math.min(hi,o+4),h+1),'#c4a185')
+        poly(c,quad(a+8,a+10,o+1,hi-1,h+1),'#b39a84')
+        if(Math.abs(Math.floor(o/24))%3===0){
+          poly(c,quad(a,z,o,o+4,h+2),'#a38a70')
+          poly(c,[q(a,o,h+2),q(a+3,o,h+2),q(a+3,o,0),q(a,o,0)],'#4b3a38')
+        }
+      }
+    }else{
+      slab(a,z,l,r,18,'#74635b','#4f4144')
+      const colors=['#a28162','#6d5c69','#766e58']
+      for(let x=a+6;x<z-6;x+=19){
+        const col=colors[Math.abs(Math.round(x/19))%3]
+        poly(c,quad(x,x+14,l+3,r-3,20),col)
+        poly(c,[q(x+4,l+3,21),q(x+7,l+3,21),q(x+7,r-3,21),q(x+4,r-3,21)],'#bda78a')
+        poly(c,[q(x,r-3,20),q(x+14,r-3,20),q(x+14,r-3,4),q(x,r-3,4)],'#53433f')
+        poly(c,[q(x+2,r-3,17),q(x+11,r-3,17),q(x+11,r-3,6),q(x+2,r-3,6)],col)
+        poly(c,[q(x+4,r-3,15),q(x+9,r-3,15),q(x+9,r-3,9),q(x+4,r-3,9)],'#3b3034')
+        poly(c,[q(x+5,r-3,14),q(x+8,r-3,14),q(x+8,r-3,10),q(x+5,r-3,10)],'#b29b7e')
+        poly(c,[q(x+4,l+3,21),q(x+6,l+3,21),q(x+6,r-3,21),q(x+4,r-3,21)],'#d4b995')
+      }
+    }
+  }
+  }
+  if(part==='gates')for(const g of TEXTILE_GATES){
+    if(!visible(g.x-100,g.x+100))continue
+    const a=g.x-g.half,b=g.x+g.half,w=game.widthAt(g.x)+7,lo=g.gap-g.opening,hi=g.gap+g.opening,open=phase>=g.opens
+    for(const [l,r] of [[-w,lo],[hi,w]]){
+      for(let o=l;o<r;o+=19){
+        const end=Math.min(r,o+19)
+        slab(a,b,o,end,24,seed(g.x,o,2)>.5?'#806b5f':'#6b5750','#504145')
+        poly(c,quad(a+2,b-2,o+2,Math.min(end,o+4),25),'#a18a75')
+      }
+    }
+    for(const o of [lo,hi]){
+      slab(a-3,b+3,o-4,o+4,40,'#8e755d','#544139')
+    }
+    poly(c,[q(a,lo,42),q(b,lo,42),q(b,hi,42),q(a,hi,42)],'#96795d')
+    if(!open){
+      for(let o=lo+4;o<hi;o+=9){
+        poly(c,quad(a+3,b-3,o,Math.min(hi,o+7),35),seed(g.x,o,3)>.5?'#c5a27a':'#9c775a')
+        poly(c,[q(a+3,o,35),q(b-3,o,35),q(b-3,o,0),q(a+3,o,0)],'#6e4c3d')
+      }
+      poly(c,[q(a,lo,12),q(b,lo,12),q(b,hi,12),q(a,hi,12)],'#675142')
+    }else poly(c,[q(a+1,lo,35),q(b-1,lo,35),q(b-1,hi,35),q(a+1,hi,35)],'#7f6553')
+    if(g.kind==='counterweight'){
+      const x=g.x-38,o=g.gap,y=yAt(x)+o
+      c.fillStyle='#45373a';c.fillRect(x-11,y-49,6,51);c.fillRect(x+12,y-49,6,51)
+      c.fillStyle='#9b7c60';c.fillRect(x-11,y-51,29,5)
+      if(!open){c.fillStyle='#dab991';c.fillRect(x-1,y-48,3,36);c.fillStyle='#9a6b55';c.fillRect(x-8,y-33,17,18)}
+      else {c.fillStyle='#9a6b55';c.fillRect(x-8,y-9,17,9)}
+    }
+    if(g.kind==='shutter'){
+      const x=g.x-70,y=yAt(x)
+      c.fillStyle='#4b3b36';c.fillRect(x-7,y-21,14,23)
+      c.fillStyle='#bb9668';c.fillRect(x-10,y-(open?25:12),20,4)
+    }
+  }
+}
+
 function paintCistern(c,game,bounds,imgs,time) {
   const phase=game.index<8?0:game.index===8?game.cistern:CISTERN_STOPS.length
   const yAt=x=>pathY(game.data.path,x)
@@ -1602,8 +1774,8 @@ export function drawCampaignTerrain(c, game, bounds, imgs, time) {
   c.fillRect(left, top, right - left, bottom - top)
   // Cache visible strips only; the expanded ship does not allocate one long canvas.
   if (groundCache?.data !== game.data) groundCache = { data: game.data, tiles: new Map() }
-  const y = Math.min(...game.data.path.map((p) => p[1])) - game.width - 350
-  const b = Math.max(...game.data.path.map((p) => p[1])) + game.width + 220
+  const y = Math.min(...game.data.path.map((p) => p[1])) - (game.maxGroundWidth??game.width) - 350
+  const b = Math.max(...game.data.path.map((p) => p[1])) + (game.maxGroundWidth??game.width) + 220
   for (let col = Math.floor(left / TILE_W); col <= Math.floor(right / TILE_W); col++) {
     const x = col * TILE_W
     let tile = groundCache.tiles.get(col)
@@ -1628,7 +1800,7 @@ export function drawCampaignTerrain(c, game, bounds, imgs, time) {
   if (game.chapter === 11 && !game.memory) paintMarketCrossing(c,game,bounds,imgs)
   if (game.chapter === 6 && !game.memory) paintOssuary(c,game,bounds,imgs)
   if (game.chapter === 7 && !game.memory) paintAssay(c,game,bounds)
-  if (game.chapter === 10 && !game.memory) paintCistern(c,game,bounds,imgs,time)
+  if (game.chapter === 10 && !game.memory) {paintTextileQuarter(c,game,bounds,imgs,'gates');paintCistern(c,game,bounds,imgs,time)}
   if (game.chapter === 9 && !game.memory) {
     paintNorthPass(c,game,bounds,imgs)
     paintFrozenRiver(c,game,bounds,imgs,time)
