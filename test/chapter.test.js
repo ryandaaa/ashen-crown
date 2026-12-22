@@ -110,3 +110,26 @@ test('losing the duel preserves the oath and allows a fresh challenge', () => {
   game.challenge()
   assert.equal(game.enemies[0].hp, 32)
 })
+
+test('the court objective points to the actual recovery earned by a late wake parry',()=>{
+  const g=new WoodsGame('awakened')
+  Object.assign(g.player,{x:850,y:0,mana:25})
+  g.challenge()
+  const boss=g.enemies[0]
+  boss.hp=16
+  let sawTravel=false
+  const events=[]
+  for(let i=0;i<180;i++){
+    const w=boss.warning
+    const late=typeof w?.travel==='number'&&w.travel>0.35
+    if(late)sawTravel=true
+    events.push(...g.step(1/60,{guard:late}))
+    if(events.some(e=>e.type==='parry'))break
+  }
+  assert.ok(sawTravel)
+  assert.ok(events.some(e=>e.type==='parry'))
+  assert.equal(g.player.hp,100)
+  assert.equal(objective(g)[0],'Strike while Varric recovers')
+  assert.equal(g.stage,'duel')
+  assert.equal(g.savedStage,'awakened')
+})

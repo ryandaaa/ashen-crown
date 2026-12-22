@@ -12,7 +12,7 @@ try {
     offline: true,
     reducedMotion: 'reduce',
   })
-  page.setDefaultTimeout(9000)
+  page.setDefaultTimeout(Number(process.env.ASHEN_BROWSER_TIMEOUT) || 9000)
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
   await page.addInitScript(() => {

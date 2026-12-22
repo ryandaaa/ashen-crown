@@ -284,9 +284,11 @@ export function objective(g) {
           ? 'Break his shield with lightning'
           : 'Strike while his shield is down'
         : closest.boss
-          ? closest.warning?.kind === 'line'
-            ? 'Step aside or parry the cut'
-            : 'Dodge or parry the blast'
+          ? g._meta(closest).stagger > 0
+            ? 'Strike while Varric recovers'
+            : closest.warning?.kind === 'line'
+              ? 'Step aside or parry the cut'
+              : 'Dodge or parry the blast'
           : 'Defeat the guards · ' + g.enemies.length + ' left',
       closest,
     ]

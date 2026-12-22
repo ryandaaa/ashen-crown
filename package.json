@@ -35,6 +35,7 @@
     "test:eastwatch": "node scripts/check-eastwatch.mjs",
     "test:wood-ford": "node scripts/check-wood-ford.mjs",
     "test:varric": "node scripts/check-varric.mjs",
+    "test:varric-wake": "node scripts/check-varric-wake.mjs",
     "perf": "node scripts/perf.mjs",
     "test:campaign": "node scripts/check-campaign.mjs",
     "pack:release": "python3 scripts/package-release.py",

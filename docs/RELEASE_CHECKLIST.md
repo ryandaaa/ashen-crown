@@ -53,6 +53,7 @@ npm run test:pilgrim-trail
 npm run test:wood-ford
 ASHEN_FORD_ROUTE=bridge npm run test:wood-ford
 npm run test:varric
+npm run test:varric-wake
 npm run test:campaign
 npm run test:release
 npm run test:route

@@ -23,36 +23,53 @@ const OATH_CUT = {
   halfWidth: 24,
   windup: 0.78,
   damage: 20,
+  travel: 0.38,
 }
 
-function cutLine(e, p) {
+function cutLine(game, e, p) {
   const dx = p.x - e.x,
     dy = (p.y - e.y) * ISO
   const length = Math.hypot(dx, dy)
   const ux = length > 1e-6 ? dx / length : 1
   const uy = length > 1e-6 ? dy / length : 0
+  // The sword's wake stops at the first solid lip across its marked width.
+  // Check the same isometric half-width that the contact and paint use.
+  let range = OATH_CUT.range
+  if (game.blocked) {
+    for (let d = 4; d <= range; d += 4) {
+      if ([-OATH_CUT.halfWidth, 0, OATH_CUT.halfWidth].some(side =>
+        game.blocked(e.x + ux * d - uy * side, e.y + (uy * d + ux * side) / ISO)
+      )) {
+        range = Math.max(0, d - 4)
+        break
+      }
+    }
+  }
   return {
     kind: 'line',
     x: e.x - ux * 12,
     y: e.y - (uy * 12) / ISO,
-    tx: e.x + ux * OATH_CUT.range,
-    ty: e.y + (uy * OATH_CUT.range) / ISO,
+    tx: e.x + ux * range,
+    ty: e.y + (uy * range) / ISO,
     halfWidth: OATH_CUT.halfWidth,
   }
 }
 
-function inCut(p, w) {
-  const dx = w.tx - w.x,
-    dy = (w.ty - w.y) * ISO
+// A contact is the intersection of the player's actual swept movement and
+// the moving front, not membership of the entire warning rectangle.
+function cutContact(previous, player, w, from, to) {
+  const dx = w.tx - w.x, dy = (w.ty - w.y) * ISO
   const len = Math.hypot(dx, dy)
-  const px = p.x - w.x,
-    py = (p.y - w.y) * ISO
-  const along = (px * dx + py * dy) / len
-  return (
-    along >= 0 &&
-    along <= len &&
-    Math.abs((dx * py - dy * px) / len) <= w.halfWidth
-  )
+  if (!len) return false
+  const project = p => {
+    const px = p.x - w.x, py = (p.y - w.y) * ISO
+    return { along: (px * dx + py * dy) / len, side: (dx * py - dy * px) / len }
+  }
+  const a = project(previous), b = project(player)
+  const sa = a.along - from * len, sb = b.along - to * len
+  if ((sa > 0 && sb > 0) || (sa < 0 && sb < 0)) return false
+  const t = sa === sb ? 0 : sa / (sa - sb)
+  return Math.abs(a.side + (b.side - a.side) * t) <= w.halfWidth
 }
 
 const finite = (v, fallback = 0) => (Number.isFinite(v) ? v : fallback)
@@ -82,7 +99,7 @@ function startSpecial(game, e, m) {
   const sequence = m.enraged ? [OATH_CUT, FIRE, SMASH] : [SMASH, FIRE]
   const spec = sequence[(m.moveIndex ?? 0) % sequence.length]
   m.moveIndex = ((m.moveIndex ?? 0) + 1) % sequence.length
-  if (spec === OATH_CUT) m.cut = cutLine(e, p)
+  if (spec === OATH_CUT) m.cut = cutLine(game, e, p)
   m.spec = spec
   m.state = 'windup'
   m.windupTotal =
@@ -93,47 +110,78 @@ function startSpecial(game, e, m) {
   e.warning = warningFor(e, m, spec, 0)
 }
 
-function resolveImpact(game, e, m, events) {
-  const p = game.player
-  const s = game._s
-  const spec = m.spec
-  const center = spec === FIRE ? m.lock : { x: e.x, y: e.y }
-
-  m.state = 'chase'
-  m.cool = m.enraged ? ENRAGE_RECOVERY : RECOVERY
-  e.attack = SWING_TIME
-  e.windup = 0
-  e.warning = null
-  if (spec === OATH_CUT) events.push({ ...m.cut, type: 'oathCut' })
-  else
-    events.push({
-      type: 'impact',
-      x: center.x,
-      y: center.y,
-      radius: spec.radius,
-    })
-
-  if (
-    spec === OATH_CUT
-      ? !inCut(p, m.cut)
-      : isoDist(center.x, center.y, p.x, p.y) > spec.radius
-  )
-    return
-  if (p.invuln > 0) return
-
+function strikePlayer(game, e, m, damage, events, travelling = false) {
+  const p = game.player, s = game._s
+  if (p.invuln > 0) return false
   if (s.parryTimer > 0) {
     s.parryTimer = 0
     p.mana = Math.min(100, p.mana + PARRY_MANA)
     m.stagger = PARRY_STAGGER
     m.cool = PARRY_RECOVERY
-    events.push({ type: 'parry', x: e.x, y: e.y })
+    e.attack = 0
+    if (travelling) {
+      e.hit = 0.15
+      events.push({ type: 'parry', x: p.x, y: p.y, tx: e.x, ty: e.y })
+    } else events.push({ type: 'parry', x: e.x, y: e.y })
+    return true
+  }
+  game._hurtPlayer(p.guard ? Math.round(damage * GUARD_MULT) : damage, events)
+  return false
+}
+
+function finishCut(e, m, events, parried = false) {
+  m.state = 'chase'
+  if (!parried) m.cool = ENRAGE_RECOVERY
+  e.warning = null
+  e.windup = 0
+  // Keep an explicit end event for verifying the entire stroke, including
+  // a missed cut or a front stopped early by a parry.
+  events.push({ type: 'oathCutEnd', x: e.x, y: e.y, parried })
+}
+
+function stepCut(game, e, m, h, events) {
+  const p = game.player
+  const before = m.cutProgress
+  const len = isoDist(m.cut.x, m.cut.y, m.cut.tx, m.cut.ty)
+  // Shortened wakes end sooner at the stone, with the same travel speed.
+  const duration = OATH_CUT.travel * len / (OATH_CUT.range + 12)
+  const after = Math.min(1, before + h / Math.max(duration, 0.01))
+  m.cutProgress = after
+  e.warning = { ...m.cut, progress: 1, travel: after }
+  if (!m.cutTouched && cutContact(m.cutPlayer, p, m.cut, before, after)) {
+    m.cutTouched = true
+    if (strikePlayer(game, e, m, OATH_CUT.damage, events, true)) {
+      finishCut(e, m, events, true)
+      return
+    }
+  }
+  m.cutPlayer = { x: p.x, y: p.y }
+  if (after === 1) finishCut(e, m, events)
+}
+
+function resolveImpact(game, e, m, events) {
+  const p = game.player
+  const spec = m.spec
+  e.attack = SWING_TIME
+  e.windup = 0
+  if (spec === OATH_CUT) {
+    // Varric is planted like a fencing instructor. Unlike Aled's body
+    // charge, only this visible sword wake travels down the locked lane.
+    m.state = 'cut-travel'
+    m.cutProgress = 0
+    m.cutTouched = false
+    m.cutPlayer = { x: p.x, y: p.y }
+    e.warning = { ...m.cut, progress: 1, travel: 0 }
+    events.push({ ...m.cut, type: 'oathCut', travelling: true })
     return
   }
-
-  game._hurtPlayer(
-    p.guard ? Math.round(spec.damage * GUARD_MULT) : spec.damage,
-    events,
-  )
+  const center = spec === FIRE ? m.lock : { x: e.x, y: e.y }
+  m.state = 'chase'
+  m.cool = m.enraged ? ENRAGE_RECOVERY : RECOVERY
+  e.warning = null
+  events.push({ type: 'impact', x: center.x, y: center.y, radius: spec.radius })
+  if (isoDist(center.x, center.y, p.x, p.y) <= spec.radius)
+    strikePlayer(game, e, m, spec.damage, events)
 }
 
 export function updateBoss(game, e, m, dt, events) {
@@ -160,6 +208,11 @@ export function updateBoss(game, e, m, dt, events) {
     m.windupLeft = 0
     e.windup = 0
     e.warning = null
+    return
+  }
+
+  if (m.state === 'cut-travel') {
+    stepCut(game, e, m, h, events)
     return
   }
 

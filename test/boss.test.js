@@ -166,7 +166,7 @@ test('the second stance locks a visible lane from outside smash reach', () => {
   tick(ctx)
   assert.deepEqual([ctx.e.warning.tx, ctx.e.warning.ty], [tx, ty])
   assert.ok(ctx.e.warning.progress > 0)
-  assert.ok(runUntil(ctx, 'oathCut').some((event) => event.type === 'oathCut'))
+  assert.ok(runUntil(ctx, 'oathCutEnd').some((event) => event.type === 'oathCutEnd'))
   assert.deepEqual(ctx.game.hurts, [])
 })
 
@@ -178,7 +178,7 @@ test('the locked lane hits across the visible width and respects guard and parry
     ctx.game.player.y = offset
     ctx.game.player.guard = guard
     ctx.game._s.parryTimer = parry ? 1 : 0
-    return { ctx, events: runUntil(ctx, 'oathCut') }
+    return { ctx, events: runUntil(ctx, 'oathCutEnd') }
   }
   assert.deepEqual(result(15).ctx.game.hurts, [20])
   assert.deepEqual(result(16).ctx.game.hurts, [])
@@ -198,4 +198,93 @@ test('a first-stance windup is never replaced when the boss crosses half health'
   runUntil(ctx, 'impact')
   for (let i = 0; i < 150 && !ctx.e.warning; i++) tick(ctx)
   assert.equal(ctx.e.warning?.kind, 'line')
+})
+
+
+test('the sword wake advances while Varric remains planted, striking only when it reaches the hero', () => {
+  const ctx = setup(110, 0)
+  ctx.e.hp = 16
+  tick(ctx)
+  const locked = { ...ctx.e.warning }
+  runUntil(ctx, 'oathCut')
+  assert.equal(ctx.e.warning.travel, 0)
+  assert.equal(ctx.game.hurts.length, 0)
+  assert.equal(ctx.e.x, 0)
+  for (let i = 0; i < 8; i++) tick(ctx)
+  assert.ok(ctx.e.warning.travel > 0 && ctx.e.warning.travel < 0.6)
+  assert.equal(ctx.game.hurts.length, 0)
+  assert.deepEqual([ctx.e.warning.x, ctx.e.warning.tx, ctx.e.warning.halfWidth], [locked.x, locked.tx, locked.halfWidth])
+  runUntil(ctx, 'oathCutEnd')
+  assert.deepEqual(ctx.game.hurts, [20])
+  assert.equal(ctx.e.x, 0)
+  assert.equal(ctx.e.warning, null)
+})
+
+test('entering the already passed lane is safe; crossing the moving front consumes the one contact', () => {
+  const safe = setup(100, 0)
+  safe.e.hp = 16
+  tick(safe)
+  safe.game.player.y = 40
+  runUntil(safe, 'oathCut')
+  for (let i = 0; i < 15; i++) tick(safe)
+  safe.game.player.x = 20
+  tick(safe) // moving west outside the lane
+  safe.game.player.y = 0
+  runUntil(safe, 'oathCutEnd')
+  assert.deepEqual(safe.game.hurts, [])
+
+  const strike = setup(100, 0)
+  strike.e.hp = 16
+  tick(strike)
+  runUntil(strike, 'oathCut')
+  for (let i = 0; i < 8; i++) tick(strike)
+  strike.game.player.x = 15 // passes through the advancing edge
+  tick(strike)
+  assert.deepEqual(strike.game.hurts, [20])
+  strike.game.player.x = 150
+  runUntil(strike, 'oathCutEnd')
+  assert.deepEqual(strike.game.hurts, [20])
+})
+
+test('a late parry at the moving edge ends the wake and opens a real recovery window', () => {
+  const ctx = setup(110, 0)
+  ctx.game.player.mana = 20
+  ctx.e.hp = 16
+  tick(ctx)
+  runUntil(ctx, 'oathCut')
+  for (let i = 0; i < 12; i++) tick(ctx)
+  assert.equal(ctx.game.hurts.length, 0)
+  ctx.game._s.parryTimer = 0.25
+  const events = runUntil(ctx, 'oathCutEnd')
+  assert.ok(events.some(e => e.type === 'parry'))
+  assert.ok(events.some(e => e.type === 'oathCutEnd' && e.parried))
+  assert.equal(ctx.game.player.mana, 30)
+  assert.equal(ctx.e.warning, null)
+  assert.ok(ctx.m.stagger > 0)
+  assert.deepEqual(ctx.game.hurts, [])
+})
+
+test('a solid lip clips the visible full-width lane and prevents a strike through it', () => {
+  const ctx = setup(110, 0)
+  ctx.game.blocked = (x,y) => x >= 72 && x <= 80 && y >= 12 && y <= 18
+  ctx.e.hp = 16
+  tick(ctx)
+  assert.ok(ctx.e.warning.tx < 72)
+  assert.equal(ctx.e.warning.halfWidth, 24)
+  runUntil(ctx, 'oathCutEnd')
+  assert.deepEqual(ctx.game.hurts, [])
+})
+
+test('dash invulnerability is consumed as one contact and cannot become a late hit in the same stroke', () => {
+  const ctx = setup(100, 0)
+  ctx.e.hp = 16
+  tick(ctx)
+  runUntil(ctx, 'oathCut')
+  ctx.game.player.invuln = 1
+  for(let i=0;i<16;i++)tick(ctx)
+  assert.equal(ctx.m.cutTouched,true)
+  ctx.game.player.invuln = 0
+  ctx.game.player.x = 150
+  runUntil(ctx,'oathCutEnd')
+  assert.deepEqual(ctx.game.hurts,[])
 })

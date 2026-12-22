@@ -624,20 +624,35 @@ export function makeScene(canvas) {
     if (len < 1) return
     const nx = -gy / len,
       ny = dx / len,
-      hw = 14
+      hw = w.halfWidth ?? 14
     const ox = nx * hw,
       oy = (ny * hw) / 1.55
-    const band = (k, fill) => {
+    const band = (k, fill, start = 0) => {
+      const sx = w.x + dx * start, sy = w.y + dy * start
       const ex = w.x + dx * k,
         ey = w.y + dy * k
       c.beginPath()
-      c.moveTo(w.x - ox, w.y - oy)
+      c.moveTo(sx - ox, sy - oy)
       c.lineTo(ex - ox, ey - oy)
       c.lineTo(ex + ox, ey + oy)
-      c.lineTo(w.x + ox, w.y + oy)
+      c.lineTo(sx + ox, sy + oy)
       c.closePath()
       c.fillStyle = fill
       c.fill()
+    }
+    if (typeof w.travel === 'number') {
+      // Remaining danger stays outlined; the bright edge is the contact.
+      // The cut already passed behind it, so that area is no longer red.
+      band(1, '#a62c3f55', w.travel)
+      band(w.travel, '#ef8e533f', Math.max(0, w.travel - 0.2))
+      const x = w.x + dx * w.travel, y = w.y + dy * w.travel
+      c.beginPath()
+      c.moveTo(x - ox, y - oy)
+      c.lineTo(x + ox, y + oy)
+      c.strokeStyle = '#ffe7b1'
+      c.lineWidth = 4
+      c.stroke()
+      return
     }
     band(1, w.halfWidth ? '#a62c3fbb' : '#bd281955')
     band(Math.min(1, w.progress), '#ff650e88')
@@ -711,7 +726,7 @@ export function makeScene(canvas) {
         rodOverload: 1.5,
       }[type]
       if (type === 'rodAbsorb' && e.id) rodFx.set(e.id, t)
-      if (!life || !Number.isFinite(x + y)) continue
+      if (!life || !Number.isFinite(x + y) || (type === 'oathCut' && e.travelling)) continue
       effects.push({ ...e, life, age: 0 })
       if (['impact', 'spark', 'parry', 'death', 'hurt', 'thunder', 'storm'].includes(type)) {
         if (!reduce) shake = Math.max(shake, type === 'storm' ? 7 : type === 'spark' ? 1.5 : 3)
