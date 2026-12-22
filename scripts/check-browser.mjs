@@ -68,6 +68,8 @@ try {
   assert.ok(creditsBody.includes('ryandaaa'))
   assert.ok(creditsBody.includes('Suno'))
   assert.ok(creditsBody.includes('ElevenLabs'))
+  assert.ok(creditsBody.includes('Synthesized soundtrack and sound effects'))
+  assert.ok(creditsBody.includes('Optional recordings (not included in release packages)'))
   await page.locator('#creditsClose').click()
   await page.waitForSelector('#menu[open]')
   await page.locator('#resume').click()

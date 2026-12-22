@@ -1,3 +1,4 @@
+import {GRANARY_MIN,GRANARY_WIDE,GRANARY_END,granaryWidth,granaryBlocked,readGranary,granaryPoint,granarySide,granaryCheckpoint,newGranaryGlide,stepGranaryGlide} from './granaryYard.js'
 import {ARCADE_MIN,ARCADE_WIDE,ARCADE_END,arcadeWidth,arcadeBlocked,arcadeSeen,readArcade,arcadePoint,arcadeSide,arcadeCheckpoint} from './marketArcade.js'
 import {NAVE_MIN,NAVE_WIDE,NAVE_END,NAVE_PIVOT_PHASE,NAVE_FINISHED,naveWidth,readNave,navePoint,naveCheckpoint,naveBlocked,naveHandleNear,turnNave} from './naveScreen.js'
 import {PUBLIC_MIN,PUBLIC_WIDE,PUBLIC_END,publicWidth,readPublicApproach,publicPoint,publicCheckpoint,publicBlocked} from './publicApproach.js'
@@ -100,6 +101,7 @@ export function readCampaignSave(raw) {
   const riverBowDown = data.beats[beat]?.kind === 'frozen-river' && raw.riverBowDown === true
   const royal = data.beats[beat]?.kind === 'royal-stair' ? readRoyalStair(raw.royal) : 0
   const stair = data.beats[beat]?.kind === 'stair-balance' ? readStairBalance(raw.stair) : null
+  const granary=raw.chapter===9&&!memory&&beat===0?readGranary(raw.granary):null
   const arcade=data.beats[beat]?.kind==='market-arcade'?readArcade(raw.arcade):null
   const nave=data.beats[beat]?.kind==='nave-screen'?readNave(raw.nave):null
   const approach=data.beats[beat]?.kind==='public-approach'?readPublicApproach(raw.approach,raw.circuit):0
@@ -128,6 +130,7 @@ export function readCampaignSave(raw) {
     ...(approach?{approach}:{}),
     ...(nave?.phase?{nave}:{}),
     ...(arcade?.phase?{arcade}:{}),
+    ...(granary?.phase?{granary}:{}),
     ...(mintBranch===1?{mintBranch}:{}),
     ...(field ? { field } : {}),
     ...(ford ? { ford } : {}),
@@ -186,10 +189,10 @@ export class CampaignGame extends Game {
     const s = readCampaignSave(raw)
     if (!s) throw new RangeError('Invalid Ashen Crown campaign checkpoint')
     const data = s.memory ? INTERLUDES[s.memory] : CAMPAIGN[s.chapter]
-    const minX = s.chapter===11&&!s.memory?ARCADE_MIN:s.chapter===6&&!s.memory?NAVE_MIN:s.chapter===12&&!s.memory?PUBLIC_MIN:s.chapter===8&&!s.memory?FIELD_MIN:data.path[0][0]-192,
+    const minX = s.chapter===9&&!s.memory?GRANARY_MIN:s.chapter===11&&!s.memory?ARCADE_MIN:s.chapter===6&&!s.memory?NAVE_MIN:s.chapter===12&&!s.memory?PUBLIC_MIN:s.chapter===8&&!s.memory?FIELD_MIN:data.path[0][0]-192,
       maxX = data.path.at(-1)[0] + 168
     const wide = corridorWidth(data.style)
-    const widthAt=s.chapter===11&&!s.memory?arcadeWidth:s.chapter===6&&!s.memory?naveWidth:s.chapter===12&&!s.memory?publicWidth:s.chapter===10&&!s.memory?textileWidth:s.chapter===7&&!s.memory?mintWidth:()=>wide
+    const widthAt=s.chapter===9&&!s.memory?granaryWidth:s.chapter===11&&!s.memory?arcadeWidth:s.chapter===6&&!s.memory?naveWidth:s.chapter===12&&!s.memory?publicWidth:s.chapter===10&&!s.memory?textileWidth:s.chapter===7&&!s.memory?mintWidth:()=>wide
     super(
       (x, y) => x < minX || x > maxX || Math.abs(y - pathY(data.path, x)) > widthAt(x),
       () => false,
@@ -215,6 +218,8 @@ export class CampaignGame extends Game {
     this.north = s.north || 0
     this.cistern = s.cistern || 0
     this.textile=readTextile(s.textile)
+    this.granary=readGranary(s.granary)
+    this.granaryGlide=newGranaryGlide()
     this.arcade=readArcade(s.arcade)
     this.arcadeNotice=0
     this.nave=readNave(s.nave)
@@ -276,7 +281,8 @@ export class CampaignGame extends Game {
     }
     if (s.chapter === 9 && !s.memory) {
       const old = this.blocked
-      this.blocked = (x,y) => old(x,y) || northBlocked(x, y - pathY(data.path,x), this.index <= 1) || riverBlocked(x,y-pathY(data.path,x),this.riverBroken)
+      this.blocked = (x,y) => old(x,y) || northBlocked(x, y - pathY(data.path,x), this.index <= 1) || riverBlocked(x,y-pathY(data.path,x),this.riverBroken)||granaryBlocked(x,y-pathY(data.path,x),this.granaryPhase)
+      this.crossbowCover=(e,x,y)=>e.x<-1440||x<-1440?clipWestShot(e,x,y,(px,py)=>this.blocked(px,py)):null
     }
     if (s.chapter === 6 && !s.memory) {
       const old = this.blocked
@@ -314,7 +320,7 @@ export class CampaignGame extends Game {
     this.maxX = maxX
     this.width = wide
     this.widthAt=widthAt
-    this.maxGroundWidth=s.chapter===11&&!s.memory?ARCADE_WIDE:s.chapter===6&&!s.memory?NAVE_WIDE:s.chapter===12&&!s.memory?PUBLIC_WIDE:s.chapter===10&&!s.memory?285:s.chapter===7&&!s.memory?MINT_WIDE:wide
+    this.maxGroundWidth=s.chapter===9&&!s.memory?GRANARY_WIDE:s.chapter===11&&!s.memory?ARCADE_WIDE:s.chapter===6&&!s.memory?NAVE_WIDE:s.chapter===12&&!s.memory?PUBLIC_WIDE:s.chapter===10&&!s.memory?285:s.chapter===7&&!s.memory?MINT_WIDE:wide
     this.locked = false
     this.items = new Set()
     for (const beat of data.beats.slice(0, s.beat)) {
@@ -446,6 +452,12 @@ export class CampaignGame extends Game {
     }
     return {...stairPoint(STAIR_PAN,yAt),name:'Balance the gate scale · '+stairWeight(this.stair.mask)+' / '+STAIR_LOAD}
   }
+  get granaryPhase(){return this.index===0?this.granary.phase:GRANARY_END}
+  get granaryStop(){
+    if(this.chapter!==9||this.memory||this.index!==0)return null
+    const yAt=x=>pathY(this.data.path,x)
+    return granaryPoint(this.granary,granarySide(this.player,yAt),yAt)
+  }
   get arcadePhase(){return this.index===0?this.arcade.phase:ARCADE_END}
   get arcadeStop(){
     if(this.beat?.kind!=='market-arcade')return null
@@ -504,6 +516,7 @@ export class CampaignGame extends Game {
     if (this.riverStop) return this.riverStop
     if (this.royalStop) return this.royalStop
     if (this.stairStop) return this.stairStop
+    if (this.granaryStop) return this.granaryStop
     if (this.arcadeStop) return this.arcadeStop
     if (this.naveStop) return this.naveStop
     if (this.approachStop) return this.approachStop
@@ -549,6 +562,7 @@ export class CampaignGame extends Game {
     return this.beat?.boss ?? null
   }
   checkpoint() {
+    if(this.granaryStop)return granaryCheckpoint(this.granary,x=>pathY(this.data.path,x))
     if(this.arcadeStop)return arcadeCheckpoint(this.arcade,x=>pathY(this.data.path,x))
     if(this.naveStop)return naveCheckpoint(this.nave,x=>pathY(this.data.path,x))
     if(this.approachStop)return publicCheckpoint(this.approach,x=>pathY(this.data.path,x))
@@ -637,6 +651,7 @@ export class CampaignGame extends Game {
       ...(this.approach?{approach:this.approach}:{}),
       ...(this.nave.phase?{nave:{...this.nave}}:{}),
       ...(this.arcade.phase?{arcade:{...this.arcade}}:{}),
+      ...(this.granary.phase?{granary:{...this.granary}}:{}),
       ...(this.mint.phase ? {mint:{...this.mint}} : {}),
       ...(this.mintBranch===1?{mintBranch:1}:{}),
       ...(this.field ? { field:this.field } : {}),
@@ -659,6 +674,7 @@ export class CampaignGame extends Game {
   }
   prompt() {
     if (!this.beat || this.locked) return null
+    if(this.granaryStop)return ['use','collect'].includes(this.granaryStop.action)&&distance(this.player,this.target)<24?{name:this.target.name}:null
     if(this.arcadeStop)return this.arcadeStop.action==='use'&&distance(this.player,this.target)<24?{name:this.target.name}:null
     if(this.naveStop)return this.nave.phase===NAVE_PIVOT_PHASE?!this.naveEngaged&&naveHandleNear(this.nave,this.player,x=>pathY(this.data.path,x))?{name:this.naveStop.name}:null:this.naveStop.action==='use'&&distance(this.player,this.target)<24?{name:this.target.name}:null
     if(this.fordStop)return this.fordStop.action==='use'&&distance(this.player,this.target)<25?{name:this.target.name}:null
@@ -726,6 +742,7 @@ export class CampaignGame extends Game {
     if (this.riverStop) return [this.river===1&&this.riverBroken?'The ice broke. Follow the stone causeway':p.name,p]
     if (this.royalStop) return [p.name,p]
     if (this.stairStop) return [p.name,p]
+    if (this.granaryStop) return [p.name,p]
     if (this.arcadeStop) return [p.name,p]
     if (this.naveStop) return [p.name,p]
     if (this.approachStop) return [p.name,p]
@@ -762,6 +779,7 @@ export class CampaignGame extends Game {
     return [b.name, p]
   }
   _respawn(events) {
+    this.granaryGlide=newGranaryGlide()
     this.naveEngaged=false
     super._respawn(events)
     if(this.marketCrossing)this.waterCart=marketCart(this.market)
@@ -813,6 +831,8 @@ export class CampaignGame extends Game {
     this.north = 0
     this.cistern = 0
     this.textile=readTextile(null)
+    this.granary=readGranary(null)
+    this.granaryGlide=newGranaryGlide()
     this.arcade=readArcade(null)
     this.nave=readNave(null)
     this.naveEngaged=false
@@ -928,6 +948,12 @@ export class CampaignGame extends Game {
     if(++this.royal>=ROYAL_STOPS.length)this.advance(events)
     else events.push({type:'checkpoint'})
   }
+  nextGranary(events){
+    this.squadStarted=false
+    this.warning=null
+    if(++this.granary.phase>=GRANARY_END){this.items.add('flour');this.advance(events)}
+    else events.push({type:'checkpoint'})
+  }
   nextArcade(events){
     if(++this.arcade.phase>=ARCADE_END)this.advance(events)
     else events.push({type:'checkpoint'})
@@ -1010,6 +1036,11 @@ export class CampaignGame extends Game {
       if(this.stairOpen) events.push({type:'notice',text:'The beam levels. The stair gate catches overhead.'})
       else if(action.kind==='place')events.push({type:'notice',text:sum>STAIR_LOAD?'Too heavy. Lift a weight off the pan.':'The gate still wants more weight.'})
       events.push({type:'checkpoint'})
+      return events
+    }
+    if(this.granaryStop){
+      if(this.granaryStop.action==='use')events.push({type:'notice',text:'The bar lifts clear of its icy socket.'})
+      this.nextGranary(events)
       return events
     }
     if(this.arcadeStop){
@@ -1230,9 +1261,13 @@ export class CampaignGame extends Game {
     }
     if(this.opticStop&&this.signalLever.engaged)controls={...controls,space:false,shift:false}
     if(this.naveEngaged)controls={...controls,shift:false,space:false,attack:false,q:false,e:false,r:false}
-    const before = (this.naveEngaged||this.vaultSpan||this.marketCrossing||this.riverStop||this.opticStop) && { x: this.player.x, y: this.player.y }
+    const before = (this.chapter===9&&!this.memory||this.naveEngaged||this.vaultSpan||this.marketCrossing||this.riverStop||this.opticStop) && { x: this.player.x, y: this.player.y }
     const events = super.step(h, controls)
     if (events.some((e) => e.type === 'respawn')) return events
+    if(this.chapter===9&&!this.memory){
+      const drift=stepGranaryGlide(this.granaryGlide,this.player,before,controls,h,x=>pathY(this.data.path,x),(...args)=>this.moveBody(...args))
+      if(drift>.05)this.player.moving=true
+    }
     if(this.chargeLanes.length){
       this.stepFieldCharges(h,events)
       if(events.some(e=>e.type==='respawn'))return events
@@ -1475,6 +1510,23 @@ export class CampaignGame extends Game {
           events.push({type:'checkpoint'},{type:'notice',text:'The gate needs five marks. Read the weights in their sockets.'})
         }
       }else if(this.stair.phase===2&&this.player.x>STAIR_GATE.x+STAIR_GATE.half+8)this.advance(events)
+    } else if(this.granaryStop){
+      if(point.action==='fight'){
+        if(!this.squadStarted&&d<112){
+          this.squadStarted=true
+          for(const [kind,x,offset] of point.squad){
+            const y=pathY(this.data.path,x)+offset
+            if(kind==='bow')this.enemies.push(Object.assign(createCrossbowman(x,y),{groundPicket:true}))
+            else if(SPECIAL[kind])this.enemies.push(SPECIAL[kind](x,y))
+            else this._spawnEnemy(x,y)
+          }
+          events.push({type:'campaignCombat'})
+        }
+        if(this.squadStarted&&!this.enemies.length)this.nextGranary(events)
+      }else if(['walk','choose','ice'].includes(point.action)&&d<18){
+        if(point.action==='choose')this.granary.lane=granarySide(this.player,x=>pathY(this.data.path,x))
+        this.nextGranary(events)
+      }
     } else if(this.arcadeStop){
       const yAt=x=>pathY(this.data.path,x)
       if(arcadeSeen(this.player,this.elapsed,yAt,(x,y)=>this.arcadeOccluded(x,y))){
@@ -1786,6 +1838,7 @@ export class CampaignGame extends Game {
       b.kind !== 'mint-transfer' &&
       b.kind !== 'public-approach' &&
       b.kind !== 'nave-screen' &&
+      !this.granaryStop &&
       !(b.kind === 'brace-gate' && this.braces === WEST_BRACED) &&
       !this.memory &&
       !this.data.unarmed &&

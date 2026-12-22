@@ -307,6 +307,8 @@ test('CREDITS_TEXT matches docs/CREDITS.md fenced text block verbatim', () => {
   assert.ok(CREDITS_TEXT.includes('ryandaaa'))
   assert.ok(CREDITS_TEXT.includes('Suno'))
   assert.ok(CREDITS_TEXT.includes('ElevenLabs'))
+  assert.match(CREDITS_TEXT,/Audio in this build\n  Synthesized soundtrack and sound effects/)
+  assert.match(CREDITS_TEXT,/Optional recordings \(not included in release packages\)/)
   const blocks = parseCredits(CREDITS_TEXT)
   assert.equal(blocks[0].isTitle, true)
   assert.equal(blocks[0].lines[0].text, 'ASHEN CROWN')

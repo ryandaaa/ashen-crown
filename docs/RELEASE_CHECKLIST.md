@@ -18,6 +18,7 @@ npm run test:crane-haul
 npm run test:east-checkpoint
 npm run test:backwash
 npm run test:grain
+npm run test:granary-yard
 npm run test:north-pass
 npm run test:frozen-river
 npm run test:textile-quarter
@@ -60,7 +61,7 @@ For constrained machines use a working Chromium path with `CHROMIUM_PATH`; for s
 - Play Chapters I–XII on desktop and spot-check touch on a physical phone, including losing focus, switching input, death, reload and ending credits.
 - Log active play excluding dialogue, title cards, pause, idle and menus. Journey counts input-active simulation steps, including Guard held without movement; it is a cross-check only, not evidence of meaningful gameplay. Use [the playtest record](PLAYTEST_LOG.md). Log manually from first playable control to last playable objective, excluding dialogue, title cards, menus, pause and genuine idle. Record build SHA, device/browser, start/end checkpoint, elapsed, excluded time, net play, Journey delta and friction notes. Do not treat a bot, scene seed, or menu-to-menu wall clock as a human measurement. Target: at least 15 minutes of meaningful play per chapter, without padding.
 - Keep the screen readable during motion and storms; verify the Aled telegraph, Ironhold water and backwash boundary, lantern stealth, and the bilge-to-mast transition. Ensure the existing late-stage visual fixtures remain distinct.
-- Ship default synthesized audio unless the rights for each optional recording are documented. Packages exclude optional recordings. Credit third-party fonts and AI assistance in game and distribution as applicable; keep the freely downloadable release non-commercial under the owner's current constraints.
+- Ship default synthesized audio unless the rights for each optional recording are documented. Packages exclude optional recordings. Label shipped synthesized audio accurately and distinguish optional recordings that are absent from both ZIPs. Credit third-party fonts and AI assistance in game and distribution as applicable; keep the freely downloadable release non-commercial under the owner's current constraints.
 - The release package and human log must identify the exact tested source (short Git SHA in archive label, full SHA in PLAY.txt or manifest); verify the checksum and source provenance. Do not claim a source SHA for a dirty or otherwise unverified snapshot.
 - Extract both archives and validate them. The web ZIP contains index.html at its root and can be uploaded as a browser game. Offline ZIP loads its own HTML, pixel art and fonts without network. No archive or app is uploaded by the build.
 

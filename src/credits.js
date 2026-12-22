@@ -15,8 +15,12 @@ Made with AI
   Campaign continuation and verification
     ChatGPT Dot (OpenAI)
 
-Music made with Suno (suno.com)
-Sound effects made with ElevenLabs (elevenlabs.io)
+Audio in this build
+  Synthesized soundtrack and sound effects
+
+Optional recordings (not included in release packages)
+  Music made with Suno (suno.com)
+  Sound effects made with ElevenLabs (elevenlabs.io)
 
 Fonts
   Onest and Pixelify Sans, SIL Open Font License

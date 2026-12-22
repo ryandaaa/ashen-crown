@@ -20,8 +20,12 @@ Made with AI
   Campaign continuation and verification
     ChatGPT Dot (OpenAI)
 
-Music made with Suno (suno.com)
-Sound effects made with ElevenLabs (elevenlabs.io)
+Audio in this build
+  Synthesized soundtrack and sound effects
+
+Optional recordings (not included in release packages)
+  Music made with Suno (suno.com)
+  Sound effects made with ElevenLabs (elevenlabs.io)
 
 Fonts
   Onest and Pixelify Sans, SIL Open Font License
@@ -31,6 +35,6 @@ Built with Vite and the HTML canvas
 
 ## Catatan
 
-- Semua kode, gambar piksel, musik, dan efek suara dibuat dengan bantuan AI, di bawah arahan pemilik. Di itch.io, game ini ditandai AI Generated.
-- Musik (Suno paket gratis) dan efek suara (ElevenLabs paket gratis) hanya boleh dipakai non-komersial. Lihat `DECISIONS.md`.
-- Pemilik yang memutuskan arah cerita dan desain, misalnya Kael sebagai ksatria yang kehilangan kerajaannya, Mira sebagai mata-mata raja, kampanye 12 bab, target 15 menit per bab, dan musuh jenis baru alih-alih HP lebih tinggi. Pemilik juga yang memainkan dan mengukur tiap bab.
+- Kode, gambar piksel, musik sintetis, dan efek suara sintetis dibuat dengan bantuan AI, di bawah arahan pemilik. Di itch.io, game ini ditandai AI Generated.
+- Rekaman opsional (Suno dan ElevenLabs paket gratis) tidak disertakan pada paket rilis. Jika kelak dipakai, tetap hanya untuk non-komersial dan kreditnya dipertahankan. Lihat `DECISIONS.md`.
+- Pemilik yang memutuskan arah cerita dan desain, misalnya Kael sebagai ksatria yang kehilangan kerajaannya, Mira sebagai mata-mata raja, kampanye 12 bab, target 15 menit per bab, dan musuh jenis baru alih-alih HP lebih tinggi. Pemilik telah memainkan versi awal Bab I–II; pengukuran waktu aktif manusia untuk seluruh bab dan uji HP fisik masih perlu dicatat dalam lembar playtest.

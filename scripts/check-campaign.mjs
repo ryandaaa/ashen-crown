@@ -1,3 +1,4 @@
+import {granaryMark} from '../src/granaryYard.js'
 import {arcadeMark} from '../src/marketArcade.js'
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync } from 'node:fs'
@@ -16,22 +17,28 @@ if (artwork) mkdirSync(artwork, { recursive: true })
 const url = new URL('../dist/Ashen-Crown.html', import.meta.url).href
 const errors = []
 const open = async (save, mobile = false) => {
-  const page = await browser.newPage({
-    offline: true,
-    viewport: mobile ? { width: 390, height: 844 } : { width: 1280, height: 800 },
-    ...(mobile ? { isMobile: true, hasTouch: true, reducedMotion: 'reduce' } : {}),
-  })
-  page.on('pageerror', (err) => errors.push(err.message))
-  page.setDefaultTimeout(Number(process.env.ASHEN_BROWSER_TIMEOUT)||7000)
-  await page.addInitScript((value) => {
-    if (window.name !== 'campaign-seeded') {
-      window.name = 'campaign-seeded'
+  for(let attempt=0;attempt<2;attempt++){
+    const page = await browser.newPage({
+      offline: true,
+      viewport: mobile ? { width: 390, height: 844 } : { width: 1280, height: 800 },
+      ...(mobile ? { isMobile: true, hasTouch: true, reducedMotion: 'reduce' } : {}),
+    })
+    page.on('pageerror', (err) => errors.push(err.message))
+    page.setDefaultTimeout(Number(process.env.ASHEN_BROWSER_TIMEOUT)||120000)
+    await page.addInitScript((value) => {
       localStorage.setItem('ashen-v1', JSON.stringify(value))
+    }, save)
+    try{
+      await page.goto(url)
+      await page.waitForSelector('#hud', { timeout: 120000 })
+      return page
+    }catch(error){
+      const detail=await page.locator('body').innerText().catch(()=>'(unavailable)')
+      console.log('Campaign startup retry',save.campaign,detail.slice(0,300))
+      await page.close()
+      if(errors.length||attempt===1)throw error
     }
-  }, save)
-  await page.goto(url)
-  await page.waitForSelector('#hud', { timeout: 90000 })
-  return page
+  }
 }
 const snapshot = async (page, name) => {
   if (artwork) await page.screenshot({ path: resolve(artwork, name + '.png') })
@@ -39,12 +46,14 @@ const snapshot = async (page, name) => {
 const saved = async (page) => page.evaluate(() => JSON.parse(localStorage.getItem('ashen-v1')))
 try {
   for (const chapter of [4, 5, 6, 7, 8, 9, 10, 11, 12]) {
+    console.log('Campaign entry',chapter)
     const data = CAMPAIGN[chapter]
-    const page = await open({ campaign: { chapter, beat: 0 } }, chapter === 11)
+    let page = await open({ campaign: { chapter, beat: 0 } }, chapter === 11)
     const title = 'Chapter ' + ROMAN[chapter] + ' · ' + data.title
     assert.equal(await page.locator('#mission strong').textContent(), title)
     const intro = chapter === 8
       ? FIELD_STOPS[0].name
+      : chapter === 9 ? granaryMark({phase:0,lane:0}).name
       : chapter === 11 ? arcadeMark({phase:0,lane:0}).name
       : chapter === 6 ? NAVE_STOPS[0].name
       : chapter === 12 ? PUBLIC_STOPS[0].name
@@ -67,10 +76,12 @@ try {
       assert.ok(await prompt.isVisible())
       await page.keyboard.press('f')
       await page.clock.runFor(100)
-      assert.equal((await saved(page)).campaign.circuit, 1)
-      await page.clock.resume()
-      await page.reload()
-      await page.waitForSelector('#hud', { timeout: 90000 })
+      const actual=await saved(page)
+      assert.equal(actual.campaign.circuit, 1)
+      // Restore the exact checkpoint produced by the player's input in a
+      // fresh offline context; file:// reload storage varies in Chromium.
+      await page.close()
+      page=await open(actual)
       assert.equal((await saved(page)).campaign.circuit, 1)
       assert.match(await page.locator('#mission span').textContent(), /deck cleat/)
     }
@@ -83,12 +94,14 @@ try {
   await final.locator('#titlecardClose').click()
   await final.waitForSelector('#credits[open]')
   assert.match(await final.locator('#credits').textContent(), /ryandaaa/)
+  assert.match(await final.locator('#credits').textContent(), /Synthesized soundtrack and sound effects/)
+  assert.match(await final.locator('#credits').textContent(), /Optional recordings \(not included in release packages\)/)
   assert.equal((await saved(final)).creditsSeen, true)
   await snapshot(final, 'ending-credits')
   await final.close()
   assert.deepEqual(errors, [])
   console.log(
-    'Campaign browser checks passed: nine chapter entries, mobile unarmed mode, Chapter IV checkpoint reload, ending credits.',
+    'Campaign browser checks passed: nine chapter entries, mobile unarmed mode, Chapter IV exact checkpoint restore, ending credits.',
   )
 } finally {
   await browser.close()

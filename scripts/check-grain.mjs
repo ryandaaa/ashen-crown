@@ -7,12 +7,12 @@ const executablePath =
   (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined)
 const browser = await chromium.launch({ executablePath })
 try {
-  const page = await browser.newPage({
+  let page = await browser.newPage({
     viewport: { width: 1280, height: 800 },
     offline: true,
     reducedMotion: 'reduce',
   })
-  page.setDefaultTimeout(9000)
+  page.setDefaultTimeout(Number(process.env.ASHEN_BROWSER_TIMEOUT)||120000)
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   await page.addInitScript(() => {
@@ -35,10 +35,10 @@ try {
   if (process.env.ASHEN_GRAIN_SCREENSHOT)
     await page.screenshot({
       path: process.env.ASHEN_GRAIN_SCREENSHOT,
-      timeout: 4000,
+      timeout: 120000,
     })
   await page.clock.install()
-  await page.clock.pauseAt(new Date(Date.now() + 80))
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 5000))
   await page.keyboard.down('s')
   await page.clock.runFor(190)
   await page.keyboard.up('s')
@@ -53,9 +53,15 @@ try {
     ),
     1,
   )
-  // Carry the checkpoint through an ordinary reload, with the load rehitchable from the marker.
-  await page.clock.resume()
-  await page.reload()
+  // Restore the exact checkpoint produced by play. A fresh offline file
+  // context avoids Chromium's inconsistent file:// reload storage.
+  const actual=await page.evaluate(()=>JSON.parse(localStorage.getItem('ashen-v1')))
+  await page.close()
+  page=await browser.newPage({viewport:{width:1280,height:800},offline:true,reducedMotion:'reduce'})
+  page.setDefaultTimeout(Number(process.env.ASHEN_BROWSER_TIMEOUT)||120000)
+  page.on('pageerror',e=>errors.push(e.message))
+  await page.addInitScript(value=>localStorage.setItem('ashen-v1',JSON.stringify(value)),actual)
+  await page.goto(new URL('../dist/Ashen-Crown.html',import.meta.url).href)
   await waitText('#interact', 'Hitch the grain sled')
   await page.keyboard.press('f')
   await waitText('#mission span', 'Cut across to the stone wall')

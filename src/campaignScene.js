@@ -1,3 +1,4 @@
+import {GRANARY_BLOCKS,GRANARY_GATE,GRANARY_ICE,granaryWidth} from './granaryYard.js'
 import {ARCADE_BLOCKS,ARCADE_GATE,ARCADE_LAMPS,arcadeLamp,arcadeWidth} from './marketArcade.js'
 import {NAVE_BLOCKS,NAVE_PIVOT,NAVE_POSTERN,NAVE_PIVOT_PHASE,naveWidth,naveLeaf,naveGrip} from './naveScreen.js'
 import {PUBLIC_BLOCKS,PUBLIC_DRAIN,PUBLIC_POSTERN,PUBLIC_TIMBER,PUBLIC_SOCKET,publicWidth} from './publicApproach.js'
@@ -284,6 +285,7 @@ function paintGround(c, game, bounds, imgs) {
   if(game.chapter===12&&!game.memory)paintPublicApproach(c,game,bounds,'static')
   if(game.chapter===6&&!game.memory)paintOuterNave(c,game,bounds,'static')
   if(game.chapter===11&&!game.memory)paintClothArcade(c,game,bounds,imgs,'static')
+  if(game.chapter===9&&!game.memory)paintGranaryYard(c,game,bounds,imgs,'static')
 }
 // The ruined city is rendered as cut-away masonry. Upper wall fragments
 // stay within their collision footprint so narrow lanes remain readable.
@@ -1949,6 +1951,126 @@ function paintFrozenRiver(c,game,bounds,imgs,time) {
   }
 }
 
+// Snow-laden roofs, glazed loading stones and the closed grain gate are
+// derived from the same footprints used for collision and sliding.
+function paintGranaryYard(c,game,bounds,imgs,layer){
+  const {left,right}=bounds,yAt=x=>pathY(game.data.path,x)
+  if(left>-1400||right<-4400)return
+  const visible=(a,b,pad=80)=>a<right+pad&&b>left-pad
+  const q=(x,o,h=0)=>[x,yAt(x)+o-h]
+  const slab=(a,b,lo,hi,h,top,front)=>{
+    poly(c,[q(a,lo),q(b,lo),q(b,hi),q(a,hi)],'#455460')
+    poly(c,[q(a,hi,h),q(b,hi,h),q(b,hi),q(a,hi)],front)
+    poly(c,[q(a,lo,h),q(b,lo,h),q(b,hi,h),q(a,hi,h)],top)
+  }
+  if(layer==='static'){
+    const ice=GRANARY_ICE
+    if(visible(ice.left,ice.right)){
+      // A frosted loading surface: not a bottomless river. Its packed
+      // outer strips remain grippy and the interior retains momentum.
+      poly(c,[q(ice.left,-ice.half),q(ice.right,-ice.half),q(ice.right,ice.half),q(ice.left,ice.half)],'#607f8d')
+      for(let x=ice.left;x<ice.right;x+=36){
+        const z=Math.min(ice.right,x+36)
+        for(let o=-ice.half;o<ice.half;o+=17){
+          const b=Math.min(ice.half,o+17)
+          const shade=seed(x,o,13),top=shade>.65?'#8eaab1':shade>.3?'#76949e':'#6c8997'
+          poly(c,[q(x,o),q(z-1,o+2),q(z,b-1),q(x+2,b)],top)
+          if(seed(x,o,5)>.61){
+            const off=o+Math.floor(seed(x,o,9)*9)
+            poly(c,[q(x+3,off),q(z-7,off-1),q(z-6,off+1),q(x+4,off+2)],'#b6d0d2')
+          }
+        }
+        for(const side of [-1,1]){
+          const a=side*ice.half,b=a+side*(10+Math.round(seed(x,side,12)*8))
+          poly(c,[q(x,a),q(z,a),q(z,b),q(x,b)],'#bdc9cc')
+        }
+      }
+    }
+    // Low exterior roofs, pines and snowbanks outside the actual playable
+    // strip frame the settlement without hiding the walkable edges.
+    for(let x=-4260;x<-1630;x+=182){
+      if(!visible(x,x+95))continue
+      const w=granaryWidth(x)
+      if(w<195)continue
+      const side=Math.floor((x+4260)/182)%3
+      if(side===0){
+        // Existing pixel-art cottage silhouettes, muted for an abandoned
+        // winter village. Their entire footprint is outside the road.
+        c.save();c.filter='saturate(48%) brightness(86%)'
+        prop(c,imgs,'cottage',x+48,yAt(x)-w-28,.51+seed(x,1,9)*.08)
+        c.restore()
+        poly(c,[q(x-5,-w-13),q(x+93,-w-17),q(x+78,-w-10),q(x+3,-w-10)],'#a9b9bf')
+      }else{
+        dot(c,x,yAt(x)-w-21,27,6,'#72858e')
+        prop(c,imgs,'pine',x,yAt(x)-w-26,.47+seed(x,3,7)*.16)
+      }
+      if(side===1)prop(c,imgs,'pine',x+71,yAt(x)+w+112,.48)
+    }
+    for(const {x0:a,x1:z,o0:lo,o1:hi,kind} of GRANARY_BLOCKS){
+      if(!visible(a,z))continue
+      if(kind==='granary'){
+        const mid=(lo+hi)/2
+        slab(a,z,lo,hi,28,'#8f9b99','#665a54')
+        poly(c,[q(a,lo,28),q(z,lo,28),q(z,mid,67),q(a,mid,67)],'#c0cdd0')
+        poly(c,[q(a,mid,67),q(z,mid,67),q(z,hi,28),q(a,hi,28)],'#9eb3b9')
+        for(let x=a+9;x<z-5;x+=23){
+          const off=seed(x,4,9)*7
+          poly(c,[q(x,mid,67),q(x+2,mid,67),q(x+7,hi-off,28+off/2),q(x+4,hi-off,28+off/2)],'#7f9ba3')
+          for(let row=0;row<4;row++){
+            const o=mid+(hi-mid)*row/4,roof=67-39*row/4
+            const j=3+Math.floor(seed(x,row,7)*5),end=Math.min(z-2,x+21)
+            poly(c,[q(x+j,o,roof),q(end,o,roof),q(end,o+2,roof),q(x+j-2,o+2,roof)],row%2?'#d0dadb':'#859da6')
+          }
+          if(seed(x,2,7)>.45)poly(c,[q(x,hi-5,31),q(x+17,hi-5,31),q(x+16,hi,28),q(x,hi,28)],'#e5e9e2')
+        }
+        poly(c,[q(a,mid-1,69),q(z,mid-1,69),q(z,mid+4,67),q(a,mid+4,67)],'#dce5e4')
+        for(let x=a+27;x<z-40;x+=78){
+          poly(c,[q(x,hi,24),q(x+42,hi,24),q(x+42,hi,3),q(x,hi,3)],'#393a3e')
+          for(let u=4;u<41;u+=9)poly(c,[q(x+u,hi,23),q(x+u+2,hi,23),q(x+u+2,hi,5),q(x+u,hi,5)],'#82776b')
+        }
+      }else if(kind==='sacks'){
+        slab(a,z,lo,hi,8,'#888477','#5b5750')
+        for(let x=a+10;x<z-3;x+=16){
+          for(let o=lo+7;o<hi-3;o+=15){
+            const h=4+Math.floor(seed(x,o,7)*7)
+            dot(c,x,yAt(x)+o-h,9,6,'#9f9784','#716e68')
+            c.fillStyle='#d4d4c7';c.fillRect(x-5,yAt(x)+o-h-4,9,2)
+          }
+        }
+      }else{
+        slab(a,z,lo,hi,24,'#9caeb3','#50616c')
+        for(let x=a+4;x<z-5;x+=19){
+          for(let o=lo+3;o<hi-4;o+=20){
+            const e=Math.min(z-2,x+17),f=Math.min(hi-2,o+18),h=22+Math.floor(seed(x,o,3)*4)
+            slab(x,e,o,f,h,'#9daeb3','#687b83')
+            poly(c,[q(x+1,o+1,h+1),q(e-1,o+1,h+1),q(e-2,o+5,h+1),q(x+2,o+4,h+1)],'#cfdcdd')
+          }
+        }
+      }
+    }
+    const g=GRANARY_GATE,w=granaryWidth(g.x)+5
+    if(visible(g.x-g.half,g.x+g.half)){
+      slab(g.x-g.half,g.x+g.half,-w,g.gap-g.opening,25,'#a7b5b6','#596b72')
+      slab(g.x-g.half,g.x+g.half,g.gap+g.opening,w,25,'#a7b5b6','#596b72')
+      for(const o of [g.gap-g.opening,g.gap+g.opening])
+        slab(g.x-18,g.x+18,o-5,o+5,37,'#c6d0d0','#718184')
+    }
+    return
+  }
+  const g=GRANARY_GATE
+  if(visible(g.x-70,g.x+70)){
+    const open=game.granaryPhase>=g.opens,lo=g.gap-g.opening,hi=g.gap+g.opening
+    if(!open){
+      slab(g.x-g.half,g.x+g.half,lo,hi,26,'#aaa89a','#645950')
+      for(let o=lo+4;o<hi;o+=9)poly(c,[q(g.x-11,o,26),q(g.x+11,o,26),q(g.x+11,o+3,26),q(g.x-11,o+3,26)],'#c2bdac')
+      poly(c,[q(g.x-14,lo,14),q(g.x-14,hi,14),q(g.x-14,hi,19),q(g.x-14,lo,19)],'#746856')
+    }else slab(g.x+13,g.x+79,lo-5,lo+5,26,'#aaa89a','#645950')
+    const x=g.x-47,y=yAt(x)+g.gap
+    dot(c,x,y,10,5,'#465561');c.fillStyle='#827568';c.fillRect(x-3,y-25,6,25)
+    c.fillStyle=open?'#82988a':'#e0c398';c.fillRect(x-8,y-21,16,4)
+  }
+}
+
 function paintNorthPass(c, game, bounds, imgs) {
   const yAt = x => pathY(game.data.path,x)
   for (const cut of NORTH_CUTS) {
@@ -2331,6 +2453,7 @@ export function drawCampaignTerrain(c, game, bounds, imgs, time) {
   if (game.chapter === 7 && !game.memory) {paintMintTransfer(c,game,bounds,imgs,'dynamic');paintAssay(c,game,bounds)}
   if (game.chapter === 10 && !game.memory) {paintTextileQuarter(c,game,bounds,imgs,'gates');paintCistern(c,game,bounds,imgs,time)}
   if (game.chapter === 9 && !game.memory) {
+    paintGranaryYard(c,game,bounds,imgs,'dynamic')
     paintNorthPass(c,game,bounds,imgs)
     paintFrozenRiver(c,game,bounds,imgs,time)
   }

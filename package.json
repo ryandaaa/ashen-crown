@@ -48,7 +48,8 @@
     "test:west-pass": "node scripts/check-west-pass.mjs",
     "test:public-approach": "node scripts/check-public-approach.mjs",
     "test:nave-screen": "node scripts/check-nave-screen.mjs",
-    "test:market-arcade": "node scripts/check-market-arcade.mjs"
+    "test:market-arcade": "node scripts/check-market-arcade.mjs",
+    "test:granary-yard": "node scripts/check-granary-yard.mjs"
   },
   "type": "module",
   "dependencies": {
