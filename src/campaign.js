@@ -1,3 +1,4 @@
+import { ROYAL_STAIR_BEAT, ROYAL_STOPS, ROYAL_ACTION_NOTES, royalPoint, readRoyalStair, royalStairBlocked, royalTarget } from './royalStair.js'
 import { STAIR_FIGHT, STAIR_PAN, STAIR_LOAD, STAIR_EXIT, STAIR_GATE, stairPoint, stairBlocked, stairWeight, readStairBalance, stairInteraction, useStairBalance } from './stairBalance.js'
 import { FORD_STOPS, FORD_NEAR, FORD_HADDA_END, fordPoint, fordBlocked, fordChannel, fordDrift, stepFordCarrier, readFord } from './bannerFord.js'
 import { FIELD_ENTRY, FIELD_MIN, FIELD_STOPS, OPENING_CHARGES, CAPTAIN_CHARGES, fieldPoint, fieldBlocked, readField, chargeFrame, chargeContact } from './fieldCharge.js'
@@ -92,6 +93,7 @@ export function readCampaignSave(raw) {
   const river = data.beats[beat]?.kind === 'frozen-river' ? readRiver(raw.river) : 0
   const riverBroken = raw.chapter === 9 && !memory && beat >= 10 && raw.riverBroken === true
   const riverBowDown = data.beats[beat]?.kind === 'frozen-river' && raw.riverBowDown === true
+  const royal = data.beats[beat]?.kind === 'royal-stair' ? readRoyalStair(raw.royal) : 0
   const stair = data.beats[beat]?.kind === 'stair-balance' ? readStairBalance(raw.stair) : null
   const cistern = data.beats[beat]?.kind === 'cistern' ? readCistern(raw.cistern) : 0
   const north = data.beats[beat]?.kind === 'north-pass' ? readNorthPass(raw.north) : 0
@@ -107,6 +109,7 @@ export function readCampaignSave(raw) {
     ...(circuit ? { circuit } : {}),
     ...(cargo ? { cargo } : {}),
     ...(north ? { north } : {}),
+    ...(royal ? { royal } : {}),
     ...(stair?.phase ? { stair } : {}),
     ...(cistern ? { cistern } : {}),
     ...(field ? { field } : {}),
@@ -194,6 +197,7 @@ export class CampaignGame extends Game {
     this.north = s.north || 0
     this.cistern = s.cistern || 0
     this.stair = readStairBalance(s.stair)
+    this.royal = s.royal || 0
     this.river = s.river || 0
     this.draft=s.draft||0
     this.field=s.field||0
@@ -218,7 +222,8 @@ export class CampaignGame extends Game {
     if (s.chapter === 12 && !s.memory) {
       const old = this.blocked
       this.blocked = (x, y) => old(x,y) || westGeometryBlocked(x, y-pathY(data.path,x),
-        this.index < 3 || (this.index === 3 && !this.portcullis))
+        this.index < 3 || (this.index === 3 && !this.portcullis)) ||
+        royalStairBlocked(x,y-pathY(data.path,x),this.royalPhase)
       this.crossbowCover = (e, x, y) => clipWestShot(e,x,y,
         (px,py) => this.blocked(px,py))
     }
@@ -390,6 +395,13 @@ export class CampaignGame extends Game {
   get riverStop() {
     return this.beat?.kind==='frozen-river'?riverPoint(this.river,this.player,this.riverBroken,x=>pathY(this.data.path,x)):null
   }
+  get royalPhase() {
+    return this.index > ROYAL_STAIR_BEAT ? ROYAL_STOPS.length : this.index === ROYAL_STAIR_BEAT ? this.royal : 0
+  }
+  get royalStop() {
+    return this.beat?.kind === 'royal-stair'
+      ? royalTarget(this.royal,this.player,x=>pathY(this.data.path,x)) : null
+  }
   get stairOpen() { return this.index > 3 || this.index === 3 && this.stair.phase === 2 }
   get stairStop() {
     if(this.beat?.kind !== 'stair-balance')return null
@@ -434,6 +446,7 @@ export class CampaignGame extends Game {
     if (this.opticStop) return this.opticStop
     if (this.draftStop) return this.draftStop
     if (this.riverStop) return this.riverStop
+    if (this.royalStop) return this.royalStop
     if (this.stairStop) return this.stairStop
     if (this.cisternStop) return this.cisternStop
     if (this.marketCrossing) return this.marketCrossing
@@ -492,6 +505,10 @@ export class CampaignGame extends Game {
       return {x,y}
     }
     if(this.riverStop&&this.river)return riverCheckpoint(this.river,this.riverBroken,x=>pathY(this.data.path,x))
+    if(this.beat?.kind==='royal-stair'&&this.royal){
+      const {x,y}=royalPoint(ROYAL_STOPS[this.royal-1],x=>pathY(this.data.path,x))
+      return {x,y}
+    }
     if(this.beat?.kind==='stair-balance'&&this.stair.phase){
       const p=stairPoint(STAIR_PAN,x=>pathY(this.data.path,x))
       return {x:p.x-35,y:p.y}
@@ -547,6 +564,7 @@ export class CampaignGame extends Game {
       ...(this.circuitIndex ? { circuit: this.circuitIndex } : {}),
       ...(this.cargo ? { cargo: this.cargo } : {}),
       ...(this.north ? { north: this.north } : {}),
+      ...(this.royal ? { royal:this.royal } : {}),
       ...(this.stair.phase ? { stair:{...this.stair} } : {}),
       ...(this.cistern ? { cistern: this.cistern } : {}),
       ...(this.field ? { field:this.field } : {}),
@@ -574,6 +592,7 @@ export class CampaignGame extends Game {
     if(this.opticStop)return this.optic<5&&!this.signalLever.engaged&&distance(this.player,this.target)<24?{name:this.target.name}:null
     if(this.draftStop)return this.draftStop.action==='latch'&&distance(this.player,this.target)<24?{name:this.target.name}:null
     if(this.riverStop)return null
+    if(this.royalStop)return this.royalStop.use&&distance(this.player,this.royalStop)<25?{name:this.royalStop.name}:null
     if(this.stairStop)return stairInteraction(this.stair,this.player,x=>pathY(this.data.path,x))
     if(this.cisternStop)return this.cisternStop.action==='turn'&&distance(this.player,this.target)<24?{name:this.target.name}:null
     if (this.marketCrossing) {
@@ -627,6 +646,7 @@ export class CampaignGame extends Game {
     if (this.opticStop) return [p.name,p]
     if (this.draftStop) return [p.name,p]
     if (this.riverStop) return [this.river===1&&this.riverBroken?'The ice broke. Follow the stone causeway':p.name,p]
+    if (this.royalStop) return [p.name,p]
     if (this.stairStop) return [p.name,p]
     if (this.cisternStop) return [p.name,p]
     if (this.marketCrossing) return [p.name,p]
@@ -708,6 +728,7 @@ export class CampaignGame extends Game {
     this.north = 0
     this.cistern = 0
     this.stair = readStairBalance(null)
+    this.royal = 0
     this.river=0
     this.draft=0
     this.field=0
@@ -812,6 +833,10 @@ export class CampaignGame extends Game {
     if(this.river>=RIVER_POINTS.length)this.advance(events)
     else events.push({type:'checkpoint'})
   }
+  nextRoyal(events) {
+    if(++this.royal>=ROYAL_STOPS.length)this.advance(events)
+    else events.push({type:'checkpoint'})
+  }
   nextCistern(events) {
     this.squadStarted=false
     this.warning=null
@@ -851,6 +876,11 @@ export class CampaignGame extends Game {
     if(this.draftStop){
       this.nextDraft(events)
       events.push({type:'notice',text:this.draft===DRAFT_OPEN?'The pinned hood breaks the wind. The east descent is open.':'The lower hinge is free. Seat the upper pin.'})
+      return events
+    }
+    if(this.royalStop){
+      events.push({type:'notice',text:ROYAL_ACTION_NOTES[this.royal]})
+      this.nextRoyal(events)
       return events
     }
     if(this.stairStop){
@@ -1274,6 +1304,8 @@ export class CampaignGame extends Game {
         this.nextRiver(events,this.riverBroken||point.offset>0?3:2)
       }else if(this.river===2&&d<18)this.nextRiver(events,8)
       else if(this.river!==1&&this.river!==2&&d<15)this.nextRiver(events)
+    } else if(this.royalStop){
+      if(!point.use&&!point.align&&d<16)this.nextRoyal(events)
     } else if(this.stairStop){
       if(this.stair.phase===0){
         if(!this.squadStarted&&d<115){

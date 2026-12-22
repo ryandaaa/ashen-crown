@@ -40,6 +40,7 @@
     "test:pilgrim-trail": "node scripts/check-pilgrim-trail.mjs && node scripts/check-pilgrim-touch.mjs",
     "test:frozen-river": "node scripts/check-frozen-river.mjs",
     "test:north-pass": "node scripts/check-north-pass.mjs",
+    "test:royal-stair": "node scripts/check-royal-stair.mjs",
     "test:west-pass": "node scripts/check-west-pass.mjs"
   },
   "type": "module",

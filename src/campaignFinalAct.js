@@ -245,14 +245,14 @@ export const WEST_GATE_CAMPAIGN = make(
       'Go past the empty chapel landing',
     ),
     n(
-      2418,
-      118,
+      2904,
+      92,
       'The royal stair',
-      'use',
-      'Release the stair latch from inside',
+      'royal-stair',
+      'Open the public stair to the king',
     ),
-    n(2669, 105, 'The royal stair', 'reach', 'Climb to the king’s door'),
-    n(2933, -21, 'The king’s door', 'talk', 'Knock three times', {
+    n(3155, 105, 'The royal stair', 'reach', 'Climb to the king’s door'),
+    n(3425, -21, 'The king’s door', 'talk', 'Knock three times', {
       lines: [
         [
           'King Edrean',

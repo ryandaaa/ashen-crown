@@ -1,3 +1,4 @@
+import { ROYAL_SPANS, ROYAL_STOPS, royalPoint, royalSpanDown } from './royalStair.js'
 import { STAIR_GATE, STAIR_LOAD, STAIR_WEIGHTS, STAIR_PAN, stairPoint, stairWeight } from './stairBalance.js'
 import { FORD_CHANNELS,FORD_NEAR,FORD_FAR,fordPoint } from './bannerFord.js'
 import { FIELD_BANKS, OPENING_CHARGES, CAPTAIN_CHARGES, CHARGE_WARNING, chargeFrame } from './fieldCharge.js'
@@ -654,6 +655,64 @@ function paintEmberPass(c, game, imgs, time) {
 // foot of the stones visible; dark water marks the only usable plank crossing.
 // Ruined rooms sit between the two guard lanes. The footprint used by the
 // collision boundary is also the footprint of the fallen masonry.
+function paintRoyalStair(c,game,bounds,imgs){
+  if(bounds.right<2300||bounds.left>2940)return
+  const yAt=x=>pathY(game.data.path,x)
+  const phase=game.royalPhase
+  const q=(x,offset,h=0)=>[x,yAt(x)+offset-h]
+  const rect=(l,r,a,b,color,h=0)=>poly(c,[q(l,a,h),q(r,a,h),q(r,b,h),q(l,b,h)],color)
+  for(const [i,s] of ROYAL_SPANS.entries()){
+    const {left:l,right:r,offset:o,halfWidth:w}=s
+    if(bounds.right<l-84||bounds.left>r+84)continue
+    const down=royalSpanDown(i,phase),edge=game.width+14
+    rect(l,r,-edge,edge,'#1c222d')
+    rect(l+8,r-9,-edge+6,edge-8,'#151b26')
+    for(let off=-edge;off<edge;off+=17){
+      const end=Math.min(edge,off+16)
+      poly(c,[q(l-8,off),q(l,off+2),q(l+5,end),q(l-9,end)],'#57545b')
+      poly(c,[q(r-9,off+2),q(r+8,off),q(r+7,end),q(r-5,end)],'#737074')
+      if(seed(l,off,8)>.45)rect(r-8,r-2,off+3,end-2,'#858181')
+    }
+    const a=o-w,b=o+w
+    const end=down?r+3:l+14, rise=down?0:57
+    // Raised boards pivot to the near ledge; the opening remains visibly empty.
+    const deck=(off0,off1)=>[q(l-4,off0),q(end,off0,rise),q(end,off1,rise),q(l-4,off1)]
+    poly(c,[q(l-4,b),q(end,b,rise),q(end,b,rise-8),q(l-4,b,-8)],'#3c3034')
+    for(let off=a;off<b;off+=8){
+      poly(c,deck(off,Math.min(b,off+7)),down?'#958168':'#785f51')
+      if(down)rect(l+2,r-2,off+2,off+3,'#a9967a')
+    }
+    for(const off of [a+3,b-4]){
+      poly(c,deck(off,off+4),'#554650')
+      for(const x of down?[l+6,r-8]:[l+3,end-2]){
+        const [px,py]=q(x,off,x===end-2?rise-3:0)
+        c.fillStyle='#cfab78';c.fillRect(px,py-2,3,3)
+      }
+    }
+    for(const off of [a-7,b+7]){
+      const [x,y]=q(l-9,off)
+      c.fillStyle='#53434a';c.fillRect(x-3,y-24,7,24)
+      c.fillStyle='#a17d69';c.fillRect(x-4,y-26,9,4)
+    }
+  }
+  // The controls are local fixtures at the actual interaction coordinates.
+  // The final prop stays seated; it does not relatch after Kael leaves.
+  for(const n of [0,2,4]){
+    const {x,y}=royalPoint(ROYAL_STOPS[n],yAt)
+    if(x<bounds.left-60||x>bounds.right+60)continue
+    const engaged=phase>n
+    dot(c,x,y+4,26,8,'#23212e')
+    c.fillStyle='#594955';c.fillRect(x-13,y-10,27,14)
+    c.fillStyle='#9c8886';c.fillRect(x-13,y-12,25,4)
+    c.fillStyle='#513a38';c.fillRect(x-5,y-29,10,17)
+    const grip=x+(engaged?13:-11)
+    poly(c,[[x-2,y-20],[x+2,y-17],[grip+3,y-36],[grip-1,y-39]],'#ba9068')
+    c.fillStyle='#d4b98a';c.fillRect(grip-4,y-39,8,4)
+    if(n===4&&engaged)poly(c,[[x-18,y+1],[x-3,y-19],[x+8,y-15],[x+1,y+3]],'#b29674')
+    prop(c,imgs,'lamp',x+26,y+10,.41)
+  }
+}
+
 function paintWestPass(c, game, bounds, imgs) {
   const yAt=x=>pathY(game.data.path,x)
   const {left,right}=bounds
@@ -1562,7 +1621,10 @@ export function drawCampaignTerrain(c, game, bounds, imgs, time) {
     c.drawImage(tile, x, y)
   }
   while (groundCache.tiles.size > 4) groundCache.tiles.delete(groundCache.tiles.keys().next().value)
-  if (game.chapter === 12 && !game.memory) paintWestPass(c,game,bounds,imgs)
+  if (game.chapter === 12 && !game.memory) {
+    paintWestPass(c,game,bounds,imgs)
+    paintRoyalStair(c,game,bounds,imgs)
+  }
   if (game.chapter === 11 && !game.memory) paintMarketCrossing(c,game,bounds,imgs)
   if (game.chapter === 6 && !game.memory) paintOssuary(c,game,bounds,imgs)
   if (game.chapter === 7 && !game.memory) paintAssay(c,game,bounds)

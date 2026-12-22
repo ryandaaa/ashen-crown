@@ -35,6 +35,7 @@ npm run test:banner
 npm run test:rolling-cargo
 npm run test:gate-braces
 npm run test:west-pass
+npm run test:royal-stair
 npm run test:pilgrim-trail
 npm run test:wood-ford
 ASHEN_FORD_ROUTE=bridge npm run test:wood-ford
