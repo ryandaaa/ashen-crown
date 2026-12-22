@@ -1,3 +1,4 @@
+import { MINT_SWITCH,mintSwitchFree,mintParked,mintContact,mintRailOffset } from '../src/mintTransfer.js'
 import { textilePoint } from '../src/textileQuarter.js'
 import { nextWaypoint } from '../src/guidance.js'
 import { STAIR_WEIGHTS, stairPoint } from '../src/stairBalance.js'
@@ -20,8 +21,10 @@ export function runCampaign(seed = { chapter: 4, memory: 2, beat: 0 }, options={
       const p = game.player,
         pick=game.stairStop&&game.stair.phase===1&&game.stair.carry<0
           ? STAIR_WEIGHTS[(game.stair.mask&1)?1:0] : null,
+        rail=game.mintStop?.action==='rail'&&!mintParked(game.mint),
+        wantSwitch=rail&&mintSwitchFree(game.mint)&&options.mintBranch&&game.mint.branch!==options.mintBranch,
         selectedSide=game.textileStop?.action==='choose'?options.textileSides?.[game.textile.phase===0?0:1]:null,
-        t = selectedSide?textilePoint(game.textile,selectedSide,x=>pathY(game.data.path,x)):pick ? stairPoint(pick,x=>pathY(game.data.path,x)) : game.sled ? game.objective()[1] : game.target
+        t = wantSwitch?{x:MINT_SWITCH.x,y:pathY(game.data.path,MINT_SWITCH.x)+MINT_SWITCH.offset}:selectedSide?textilePoint(game.textile,selectedSide,x=>pathY(game.data.path,x)):pick ? stairPoint(pick,x=>pathY(game.data.path,x)) : game.sled ? game.objective()[1] : game.target
       if (game.index !== last) {
         bound = 0
         last = game.index
@@ -37,7 +40,7 @@ export function runCampaign(seed = { chapter: 4, memory: 2, beat: 0 }, options={
             's; player=' +
             JSON.stringify({ x: p.x, y: p.y, t, enemy: game.enemies.map((e) => [e.x, e.y, e.hp]) }),
         )
-      if (game.prompt()&&(!game.stairStop||dist(p,t)<21)) {
+      if (game.prompt()&&(!game.stairStop||dist(p,t)<21)&&(!rail||wantSwitch)) {
         if (game.speak()) game.advance([])
         else game.act()
         continue
@@ -46,17 +49,21 @@ export function runCampaign(seed = { chapter: 4, memory: 2, beat: 0 }, options={
         (best, one) => (!best || dist(p, one) < dist(p, best) ? one : best),
         null,
       )
-      let go = t
+      let go = t,pushing=false
       if (e && game.beat.kind === 'hold' && game.held < game.beat.seconds && dist(p, t) > 45) go = t
       else if (e) {
         go = { x: e.x + (e.tarshield ? 22 : 0), y: e.y }
       }
+      if(!e&&rail&&!wantSwitch&&mintContact(game.mint,p,x=>pathY(game.data.path,x),1)){
+        pushing=true
+        go={x:game.mint.cartX+40,y:pathY(game.data.path,p.x)+mintRailOffset(game.mint.cartX,game.mint.branch)}
+      }
       // Follow the authored centre line around corners, then move away from its edge to interact.
-      if (!e && !['north-pass','west-passage','portcullis','ossuary','market-crossing','cistern','frozen-river','draft-pass','signal-optic','field-line','banner-ford','stair-balance','royal-stair','textile-yard'].includes(game.beat.kind) && Math.abs(p.x - go.x) > 95) {
+      if (!e && !['north-pass','west-passage','portcullis','ossuary','market-crossing','cistern','frozen-river','draft-pass','signal-optic','field-line','banner-ford','stair-balance','royal-stair','textile-yard','mint-transfer'].includes(game.beat.kind) && Math.abs(p.x - go.x) > 95) {
         const x = p.x + Math.sign(go.x - p.x) * 56
         go = { x, y: pathY(game.data.path, x) }
       }
-      if(game.textileStop&&dist(p,go)>28)go=nextWaypoint(p,go,(x,y)=>!game.canStand(x,y,5))
+      if((game.textileStop||game.mintStop)&&!pushing&&dist(p,go)>28)go=nextWaypoint(p,go,(x,y)=>!game.canStand(x,y,5))
       const cutting=game.cisternStop?.action==='cut'||game.textileStop?.action==='cut'
       const guard = !!game.fordStop || game.fieldStop&&game.field===4 || !!game.opticStop || !!game.draftStop || game.riverStop && game.river===2 || game.carriedLamp || ['ember', 'vault-floor', 'rolling-cargo', 'portcullis'].includes(game.beat.kind) || game.data.unarmed || (ticks % 24 < 11 && !!e)
       const dx = go.x - p.x,
@@ -72,10 +79,11 @@ export function runCampaign(seed = { chapter: 4, memory: 2, beat: 0 }, options={
         e: !!e && ticks % 11 === 0,
         r: !!e && ticks % 13 === 0,
       }
-      if (e) {
+      if (e&&(!game.mintStop||dist(p,e)<45)) {
         if (Math.abs(dx) < 26) input.x = 0
         if (Math.abs(dy) < 21) input.y = 0
       }
+      if(pushing){input.x=1;input.y=between(p.y,go.y)}
       const events = game.step(1 / 60, input)
       if(game.textileStop){
         if(game.textile.lane)actualTextileSides[0]=game.textile.lane
@@ -91,6 +99,7 @@ export function runCampaign(seed = { chapter: 4, memory: 2, beat: 0 }, options={
       seconds: Number((ticks / 60).toFixed(1)),
       deaths,
       ...(options.textileSides&&game.chapter===10&&!game.memory?{textileSides:actualTextileSides}:{}),
+      ...(options.mintBranch&&game.chapter===7&&!game.memory?{mintBranch:game.mintBranch}:{}),
     }
     segments.push(row)
     if(options.stopAfterChapter===game.chapter&&!game.memory)break

@@ -1,3 +1,4 @@
+import { MINT_BEAT,MINT_END,MINT_INITIAL,MINT_WIDE,MINT_CART,MINT_RAIL_SQUAD,mintWidth,readMint,mintFinished,mintBlocked,mintSwitchPrompt,mintPoint,mintCheckpoint,mintParked,pushMintCart } from './mintTransfer.js'
 import { TEXTILE_BEAT, TEXTILE_END, textileWidth, textileBlocked, readTextile, textilePoint, textileCheckpoint, textileSide } from './textileQuarter.js'
 import { ROYAL_STAIR_BEAT, ROYAL_STOPS, ROYAL_ACTION_NOTES, royalPoint, readRoyalStair, royalStairBlocked, royalTarget } from './royalStair.js'
 import { STAIR_FIGHT, STAIR_PAN, STAIR_LOAD, STAIR_EXIT, STAIR_GATE, stairPoint, stairBlocked, stairWeight, readStairBalance, stairInteraction, useStairBalance } from './stairBalance.js'
@@ -96,6 +97,8 @@ export function readCampaignSave(raw) {
   const riverBowDown = data.beats[beat]?.kind === 'frozen-river' && raw.riverBowDown === true
   const royal = data.beats[beat]?.kind === 'royal-stair' ? readRoyalStair(raw.royal) : 0
   const stair = data.beats[beat]?.kind === 'stair-balance' ? readStairBalance(raw.stair) : null
+  const mint=data.beats[beat]?.kind==='mint-transfer'?readMint(raw.mint):null
+  const mintBranch=raw.chapter===7&&!memory&&beat>MINT_BEAT&&raw.mintBranch===1?1:-1
   const textile=data.beats[beat]?.kind==='textile-yard'?readTextile(raw.textile):null
   const cistern = data.beats[beat]?.kind === 'cistern' ? readCistern(raw.cistern) : 0
   const north = data.beats[beat]?.kind === 'north-pass' ? readNorthPass(raw.north) : 0
@@ -115,6 +118,8 @@ export function readCampaignSave(raw) {
     ...(stair?.phase ? { stair } : {}),
     ...(cistern ? { cistern } : {}),
     ...(textile?.phase ? { textile } : {}),
+    ...(mint?.phase ? { mint } : {}),
+    ...(mintBranch===1?{mintBranch}:{}),
     ...(field ? { field } : {}),
     ...(ford ? { ford } : {}),
     ...(draft ? { draft } : {}),
@@ -175,7 +180,7 @@ export class CampaignGame extends Game {
     const minX = s.chapter===8&&!s.memory?FIELD_MIN:data.path[0][0]-192,
       maxX = data.path.at(-1)[0] + 168
     const wide = corridorWidth(data.style)
-    const widthAt=s.chapter===10&&!s.memory?textileWidth:()=>wide
+    const widthAt=s.chapter===10&&!s.memory?textileWidth:s.chapter===7&&!s.memory?mintWidth:()=>wide
     super(
       (x, y) => x < minX || x > maxX || Math.abs(y - pathY(data.path, x)) > widthAt(x),
       () => false,
@@ -201,6 +206,8 @@ export class CampaignGame extends Game {
     this.north = s.north || 0
     this.cistern = s.cistern || 0
     this.textile=readTextile(s.textile)
+    this.mint=readMint(s.mint)
+    this.mintBranch=s.mintBranch===1?1:-1
     this.stair = readStairBalance(s.stair)
     this.royal = s.royal || 0
     this.river = s.river || 0
@@ -239,7 +246,8 @@ export class CampaignGame extends Game {
     }
     if(s.chapter===7&&!s.memory){
       const old=this.blocked
-      this.blocked=(x,y)=>old(x,y)||stairBlocked(x,y-pathY(data.path,x),this.stairOpen)
+      this.blocked=(x,y)=>old(x,y)||mintBlocked(x,y-pathY(data.path,x),this.mintState)||stairBlocked(x,y-pathY(data.path,x),this.stairOpen)
+      this.crossbowCover=(e,x,y)=>clipWestShot(e,x,y,(px,py)=>this.blocked(px,py))
     }
     if(s.chapter===8&&!s.memory){
       const old=this.blocked
@@ -291,7 +299,7 @@ export class CampaignGame extends Game {
     this.maxX = maxX
     this.width = wide
     this.widthAt=widthAt
-    this.maxGroundWidth=s.chapter===10&&!s.memory?285:wide
+    this.maxGroundWidth=s.chapter===10&&!s.memory?285:s.chapter===7&&!s.memory?MINT_WIDE:wide
     this.locked = false
     this.items = new Set()
     for (const beat of data.beats.slice(0, s.beat)) {
@@ -423,6 +431,13 @@ export class CampaignGame extends Game {
     }
     return {...stairPoint(STAIR_PAN,yAt),name:'Balance the gate scale · '+stairWeight(this.stair.mask)+' / '+STAIR_LOAD}
   }
+  get mintState(){return this.index<MINT_BEAT?MINT_INITIAL:this.index===MINT_BEAT?this.mint:mintFinished(this.mintBranch)}
+  get mintStop(){
+    if(this.beat?.kind!=='mint-transfer')return null
+    if(this.mint.phase===3&&mintParked(this.mint)&&this.enemies.length)
+      return {...this.enemies[0],name:'Clear the rail sentries',action:'rail'}
+    return mintPoint(this.mint,x=>pathY(this.data.path,x))
+  }
   get textilePhase(){return this.index<TEXTILE_BEAT?0:this.index===TEXTILE_BEAT?this.textile.phase:TEXTILE_END}
   get textileStop(){
     if(this.beat?.kind!=='textile-yard')return null
@@ -462,6 +477,7 @@ export class CampaignGame extends Game {
     if (this.riverStop) return this.riverStop
     if (this.royalStop) return this.royalStop
     if (this.stairStop) return this.stairStop
+    if (this.mintStop) return this.mintStop
     if (this.textileStop) return this.textileStop
     if (this.cisternStop) return this.cisternStop
     if (this.marketCrossing) return this.marketCrossing
@@ -503,6 +519,7 @@ export class CampaignGame extends Game {
     return this.beat?.boss ?? null
   }
   checkpoint() {
+    if(this.mintStop&&this.mint.phase)return mintCheckpoint(this.mint,x=>pathY(this.data.path,x))
     if(this.textileStop&&this.textile.phase)return textileCheckpoint(this.textile,x=>pathY(this.data.path,x))
     if(this.fordStop&&this.ford){
       const {x,y}=fordPoint(FORD_STOPS[this.ford-1],x=>pathY(this.data.path,x))
@@ -584,6 +601,8 @@ export class CampaignGame extends Game {
       ...(this.stair.phase ? { stair:{...this.stair} } : {}),
       ...(this.cistern ? { cistern: this.cistern } : {}),
       ...(this.textile.phase ? {textile:{...this.textile}} : {}),
+      ...(this.mint.phase ? {mint:{...this.mint}} : {}),
+      ...(this.mintBranch===1?{mintBranch:1}:{}),
       ...(this.field ? { field:this.field } : {}),
       ...(this.ford ? { ford:this.ford } : {}),
       ...(this.draft ? { draft: this.draft } : {}),
@@ -611,6 +630,8 @@ export class CampaignGame extends Game {
     if(this.riverStop)return null
     if(this.royalStop)return this.royalStop.use&&distance(this.player,this.royalStop)<25?{name:this.royalStop.name}:null
     if(this.stairStop)return stairInteraction(this.stair,this.player,x=>pathY(this.data.path,x))
+    if(this.mintStop)return this.mint.phase===3?mintSwitchPrompt(this.mint,this.player,x=>pathY(this.data.path,x)):
+      this.mintStop.action==='use'&&distance(this.player,this.target)<26?{name:this.target.name}:null
     if(this.textileStop)return this.textileStop.action==='use'&&distance(this.player,this.target)<26?{name:this.target.name}:null
     if(this.cisternStop)return this.cisternStop.action==='turn'&&distance(this.player,this.target)<24?{name:this.target.name}:null
     if (this.marketCrossing) {
@@ -666,6 +687,7 @@ export class CampaignGame extends Game {
     if (this.riverStop) return [this.river===1&&this.riverBroken?'The ice broke. Follow the stone causeway':p.name,p]
     if (this.royalStop) return [p.name,p]
     if (this.stairStop) return [p.name,p]
+    if (this.mintStop) return [p.name,p]
     if (this.textileStop) return [p.name,p]
     if (this.cisternStop) return [p.name,p]
     if (this.marketCrossing) return [p.name,p]
@@ -728,6 +750,7 @@ export class CampaignGame extends Game {
       this.setSky('storm')
       events.push({ type: 'notice', text: 'The storm answers.' })
     }
+    if(b.kind==='mint-transfer')this.mintBranch=this.mint.branch
     this.index++
     if (
       this.data.style === 'ship' &&
@@ -747,6 +770,7 @@ export class CampaignGame extends Game {
     this.north = 0
     this.cistern = 0
     this.textile=readTextile(null)
+    this.mint=readMint(null)
     this.stair = readStairBalance(null)
     this.royal = 0
     this.river=0
@@ -857,6 +881,12 @@ export class CampaignGame extends Game {
     if(++this.royal>=ROYAL_STOPS.length)this.advance(events)
     else events.push({type:'checkpoint'})
   }
+  nextMint(events){
+    this.squadStarted=false
+    this.warning=null
+    if(++this.mint.phase>=MINT_END)this.advance(events)
+    else events.push({type:'checkpoint'})
+  }
   nextTextile(events){
     this.squadStarted=false
     this.warning=null
@@ -916,6 +946,16 @@ export class CampaignGame extends Game {
       if(this.stairOpen) events.push({type:'notice',text:'The beam levels. The stair gate catches overhead.'})
       else if(action.kind==='place')events.push({type:'notice',text:sum>STAIR_LOAD?'Too heavy. Lift a weight off the pan.':'The gate still wants more weight.'})
       events.push({type:'checkpoint'})
+      return events
+    }
+    if(this.mintStop){
+      if(this.mint.phase===3){
+        this.mint.branch*=-1
+        events.push({type:'checkpoint'},{type:'notice',text:this.mint.branch<0?'The points lead to the north plate.':'The points lead to the south plate.'})
+      }else{
+        this.nextMint(events)
+        events.push({type:'notice',text:'The tally shutter rises.'})
+      }
       return events
     }
     if(this.textileStop){
@@ -1354,6 +1394,45 @@ export class CampaignGame extends Game {
           events.push({type:'checkpoint'},{type:'notice',text:'The gate needs five marks. Read the weights in their sockets.'})
         }
       }else if(this.stair.phase===2&&this.player.x>STAIR_GATE.x+STAIR_GATE.half+8)this.advance(events)
+    } else if(this.mintStop){
+      const phase=this.mint.phase,yAt=x=>pathY(this.data.path,x)
+      if(phase===3){
+        const previous=this.mint.cartX,wasParked=mintParked(this.mint)
+        pushMintCart(this.mint,this.player,controls,h,yAt)
+        if((previous<MINT_CART.fork&&this.mint.cartX>=MINT_CART.fork)||
+          (previous>=MINT_CART.fork&&this.mint.cartX<MINT_CART.fork)||
+          wasParked!==mintParked(this.mint))events.push({type:'checkpoint'})
+        if(!this.mint.cleared&&!this.squadStarted&&(this.player.x>MINT_CART.fork||this.mint.cartX>MINT_CART.fork)){
+          this.squadStarted=true
+          for(const [kind,x,offset] of MINT_RAIL_SQUAD){
+            const y=yAt(x)+offset
+            if(kind==='bow')this.enemies.push(Object.assign(createCrossbowman(x,y),{groundPicket:true}))
+            else this.enemies.push(SPECIAL[kind](x,y))
+          }
+          events.push({type:'campaignCombat'})
+        }
+        if(this.squadStarted&&!this.enemies.length){
+          this.mint.cleared=true
+          this.squadStarted=false
+          events.push({type:'checkpoint'})
+        }
+        if(mintParked(this.mint)&&this.mint.cleared){
+          this.nextMint(events)
+          events.push({type:'notice',text:'The gold seats on the plate. Its gate rises.'})
+        }
+      }else if(point.action==='fight'){
+        if(!this.squadStarted&&d<115){
+          this.squadStarted=true
+          for(const [kind,x,offset] of point.squad){
+            const y=yAt(x)+offset
+            if(kind==='bow')this.enemies.push(Object.assign(createCrossbowman(x,y),{groundPicket:true}))
+            else if(SPECIAL[kind])this.enemies.push(SPECIAL[kind](x,y))
+            else this._spawnEnemy(x,y)
+          }
+          events.push({type:'campaignCombat'})
+        }
+        if(this.squadStarted&&!this.enemies.length)this.nextMint(events)
+      }else if(point.action==='walk'&&d<18)this.nextMint(events)
     } else if(this.textileStop){
       if(point.action==='choose'&&d<22){
         const side=textileSide(this.player,x=>pathY(this.data.path,x))
@@ -1578,6 +1657,7 @@ export class CampaignGame extends Game {
       !(this.chapter === 8 && !this.memory && this.index === 12) &&
       b.kind !== 'draft-pass' &&
       b.kind !== 'textile-yard' &&
+      b.kind !== 'mint-transfer' &&
       !(b.kind === 'brace-gate' && this.braces === WEST_BRACED) &&
       !this.memory &&
       !this.data.unarmed &&

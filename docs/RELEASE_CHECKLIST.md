@@ -30,6 +30,7 @@ npm run test:relay
 npm run test:draft-pass
 npm run test:signal-optic
 npm run test:embers
+npm run test:mint-transfer
 npm run test:stair-balance
 npm run test:vault-floor
 npm run test:field-charge

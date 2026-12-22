@@ -1,3 +1,4 @@
+import { MINT_BLOCKS,MINT_CART,MINT_SWITCH,MINT_GATE,MINT_EXIT_GATE,mintRailOffset,mintParked,mintSwitchFree } from './mintTransfer.js'
 import { TEXTILE_BLOCKS, TEXTILE_GATES } from './textileQuarter.js'
 import { ROYAL_SPANS, ROYAL_STOPS, royalPoint, royalSpanDown } from './royalStair.js'
 import { STAIR_GATE, STAIR_LOAD, STAIR_WEIGHTS, STAIR_PAN, stairPoint, stairWeight } from './stairBalance.js'
@@ -276,6 +277,7 @@ function paintGround(c, game, bounds, imgs) {
     }
   }
   if(game.chapter===10&&!game.memory)paintTextileQuarter(c,game,bounds,imgs,'blocks')
+  if(game.chapter===7&&!game.memory)paintMintTransfer(c,game,bounds,imgs,'static')
 }
 function paintCapstan(c, wheel) {
   const { x, y, turn, engaged, cleared } = wheel
@@ -1024,6 +1026,196 @@ export function drawAssayWeight(c,x,y,load){
   for(let j=0;j<load;j++)c.fillRect(x-(load-1)*2+j*4-1,y-5,2,3)
 }
 
+// Iron rails, tally desks and the two weighted plates share their exact
+// collision geometry with the transfer hall. Cache the static material;
+// only the moving trolley, points and shutters need per-frame drawing.
+function paintMintTransfer(c,game,bounds,imgs,part){
+  const state=game.mintState,yAt=x=>pathY(game.data.path,x)
+  const q=(x,o,h=0)=>[x,yAt(x)+o-h]
+  const quad=(a,b,l,r,h=0)=>[q(a,l,h),q(b,l,h),q(b,r,h),q(a,r,h)]
+  const visible=(a,b)=>a<bounds.right+90&&b>bounds.left-90
+  const face=(a,b,l,r,h,top,side)=>{
+    poly(c,quad(a,b,l,r),'#241d27')
+    poly(c,[q(a,r,h),q(b,r,h),q(b,r),q(a,r)],side)
+    poly(c,[q(b,l,h),q(b,r,h),q(b,r),q(b,l)],'#312a32')
+    poly(c,quad(a,b,l,r,h),top)
+  }
+  if(part==='static'){
+    for(const box of MINT_BLOCKS){
+      const {x0:a,x1:b,o0:l,o1:r,kind}=box
+      if(!visible(a,b))continue
+      const h=kind==='pillar'?37:kind==='desk'?22:25
+      face(a,b,l,r,h,kind==='desk'?'#887052':'#655960',kind==='desk'?'#504039':'#4c414b')
+      if(kind==='desk'){
+        // Ink-stained tally bench with ledger sheets, wax impressions and
+        // shallow drawers underneath; the base is one solid body.
+        for(let o=l+3;o<r-2;o+=12){
+          const end=Math.min(r-2,o+10),col=seed(a,o,5)>.55?'#907451':'#806446'
+          poly(c,quad(a+2,b-2,o,end,h+1),col)
+          for(let x=a+9;x<b-12;x+=19){
+            const grain=o+2+seed(x,o,3)*4
+            poly(c,quad(x,x+9,grain,grain+1,h+2),'#a48a68')
+          }
+        }
+        poly(c,quad(a+2,b-2,l+2,l+4,h+2),'#b89b72')
+        poly(c,quad(a+2,b-2,r-4,r-2,h+2),'#b89b72')
+        for(let x=a+8;x<b-11;x+=24){
+          const o=l+9+seed(x,l,5)*Math.max(2,r-l-27)
+          poly(c,quad(x,x+14,o,o+17,h+1),'#bdab88')
+          for(let j=0;j<3;j++)poly(c,quad(x+2,x+10,o+3+j*4,o+4+j*4,h+2),'#6e5c51')
+          if(seed(x,r,8)>.4)poly(c,quad(x+8,x+13,o+12,o+16,h+2),'#91534a')
+        }
+        // Coin stacks and an open fold of the register, all inside the
+        // solid desk footprint.
+        const mid=(a+b)/2
+        for(let j=0;j<4;j++){
+          const x=b-13-j*6,o=l+11+(j%2)*7
+          dot(c,x,yAt(x)+o-h-2,4,2,'#b38b48')
+          dot(c,x,yAt(x)+o-h-3,3,1.5,'#e2c176')
+        }
+        poly(c,[q(mid-15,r-27,h+2),q(mid,r-30,h+2),q(mid+16,r-27,h+2),q(mid+16,r-10,h+2),q(mid,r-13,h+2),q(mid-15,r-10,h+2)],'#d3c29e')
+        poly(c,quad(mid-1,mid+1,r-29,r-13,h+3),'#7e5f4f')
+        for(let j=0;j<3;j++){
+          poly(c,quad(mid-12,mid-4,r-24+j*4,r-23+j*4,h+3),'#816a60')
+          poly(c,quad(mid+4,mid+12,r-24+j*4,r-23+j*4,h+3),'#816a60')
+        }
+        for(let x=a+10;x<b-4;x+=22){
+          poly(c,[q(x,r,h-5),q(x+17,r,h-5),q(x+17,r,4),q(x,r,4)],'#65503e')
+          poly(c,[q(x+6,r,12),q(x+11,r,12),q(x+11,r,10),q(x+6,r,10)],'#c8a16d')
+        }
+      }else if(kind==='pillar'){
+        for(let o=l+3;o<r-2;o+=14){
+          poly(c,quad(a+3,b-3,o,Math.min(r-2,o+11),h+1),seed(a,o,7)>.5?'#887a76':'#74686d')
+        }
+        for(let x=a+3;x<b-2;x+=10)poly(c,[q(x,r,h),q(x+2,r,h),q(x+2,r,1),q(x,r,1)],'#80716c')
+      }else{
+        for(let x=a+4;x<b-3;x+=27){
+          const z=Math.min(b-2,x+23)
+          poly(c,quad(x,z,l+4,r-4,h+1),seed(x,l,6)>.5?'#75614d':'#8e7455')
+          for(const o of [l+7,r-9])poly(c,quad(x,z,o,o+3,h+2),'#483b3d')
+          poly(c,[q(x,r,h-2),q(z,r,h-2),q(z,r,4),q(x,r,4)],'#6c513f')
+          poly(c,[q(x+7,r,h-6),q(x+13,r,h-6),q(x+13,r,h-12),q(x+7,r,h-12)],'#c3a475')
+        }
+      }
+    }
+    // Common rails and a genuine bifurcation. Their centreline is the
+    // trolley centre used by the physics; sleepers are surface marks only.
+    const rail=(start,end,side)=>{
+      if(!visible(start,end))return
+      for(let x=start;x<end;x+=18){
+        const z=Math.min(end,x+18),o=mintRailOffset(x,side),to=mintRailOffset(z,side)
+        if(!visible(x,z))continue
+        poly(c,[q(x,o-23),q(z,to-23),q(z,to+23),q(x,o+23)],'#332b31')
+        poly(c,[q(x+4,o-19),q(x+9,o-19),q(x+9,o+19),q(x+4,o+19)],'#79634e')
+        for(const d of [-10,10]){
+          poly(c,[q(x,o+d-2),q(z,to+d-2),q(z,to+d+2),q(x,o+d+2)],'#aa926f')
+          poly(c,[q(x,o+d-2),q(z,to+d-2),q(z,to+d-1),q(x,o+d-1)],'#c7ae87')
+        }
+      }
+    }
+    rail(MINT_CART.start-57,MINT_CART.fork,-1)
+    rail(MINT_CART.fork,MINT_CART.end+45,-1)
+    rail(MINT_CART.fork,MINT_CART.end+45,1)
+    // Each plate has a visible linkage to the gate it actually opens.
+    for(const side of [-1,1]){
+      const x=MINT_CART.end,o=side*MINT_CART.lane
+      if(!visible(x-60,MINT_GATE.x))continue
+      face(x-51,x+49,o-32,o+32,3,'#8b765a','#44373a')
+      poly(c,quad(x-45,x+43,o-26,o+26,5),'#564a4a')
+      for(let dx=-34;dx<38;dx+=12)poly(c,quad(x+dx,x+dx+3,o-21,o+21,6),'#98856e')
+      for(const sign of [-1,1]){
+        const off=o+sign*29
+        poly(c,[q(x+48,off),q(MINT_GATE.x-13,off),q(MINT_GATE.x-13,off+3),q(x+48,off+3)],'#b39b77')
+      }
+    }
+    return
+  }
+  // Rail switch position and locked/freed shoe.
+  const sw=MINT_SWITCH,xsw=sw.x,osw=sw.offset
+  if(visible(xsw-40,MINT_CART.fork+55)){
+    face(xsw-12,xsw+12,osw-10,osw+10,6,'#947552','#50413b')
+    poly(c,[q(xsw,osw,5),q(xsw+state.branch*16,osw-3,39),q(xsw+state.branch*16+4,osw-3,39),q(xsw+4,osw,5)],'#bb9c6a')
+    const sx=xsw+state.branch*16
+    poly(c,quad(sx-5,sx+9,osw-7,osw+3,40),mintSwitchFree(state)?'#f0c881':'#89715b')
+    const start=MINT_CART.fork-14,end=MINT_CART.fork+62,o=mintRailOffset(end,state.branch)
+    poly(c,[q(start,-5),q(end,o-5),q(end,o-2),q(start,-2)],'#e0b76b')
+    poly(c,[q(start,5),q(end,o+5),q(end,o+8),q(start,8)],'#b58d54')
+  }
+  // The loaded plate depresses and its link visibly tightens. The idle
+  // plate on the other branch stays at its original height.
+  if(mintParked(state)&&visible(MINT_CART.end-54,MINT_GATE.x)){
+    const x=MINT_CART.end,o=state.branch*MINT_CART.lane
+    poly(c,quad(x-46,x+44,o-27,o+27,1),'#a89371')
+    for(let dx=-34;dx<38;dx+=12)poly(c,quad(x+dx,x+dx+3,o-23,o+23,2),'#695b59')
+    for(const d of [-29,29])poly(c,[q(x+48,o+d,1),q(MINT_GATE.x-13,o+d,2),q(MINT_GATE.x-13,o+d+3,2),q(x+48,o+d+3,1)],'#e1bb78')
+  }
+  const cx=state.cartX,co=mintRailOffset(cx,state.branch)
+  if(visible(cx-50,cx+50)){
+    const a=cx-MINT_CART.halfX,b=cx+MINT_CART.halfX,l=co-MINT_CART.halfO,r=co+MINT_CART.halfO
+    dot(c,cx,yAt(cx)+co+4,39,13,'#211b26a0')
+    for(const x of [a+10,b-10]){
+      dot(c,x,yAt(x)+r,8,8,'#29242e')
+      dot(c,x,yAt(x)+r,5,5,'#80706a')
+      dot(c,x,yAt(x)+r,2,2,'#d1ad78')
+    }
+    face(a,b,l,r,10,'#8d7357','#493c3b')
+    face(a+2,b-2,l+2,r-2,29,'#63513e','#6c523c')
+    poly(c,quad(a+7,b-7,l+6,r-6,27),'#382e31')
+    for(let i=0;i<3;i++)for(let j=0;j<3;j++){
+      const x=a+8+i*18,o=l+8+j*10
+      poly(c,quad(x,x+15,o,o+8,31-(i%2)*2),'#d2a75f')
+      poly(c,quad(x+2,x+13,o+1,o+3,32-(i%2)*2),'#f0ce80')
+      poly(c,[q(x,o+8,31-(i%2)*2),q(x+15,o+8,31-(i%2)*2),q(x+15,o+8,27),q(x,o+8,27)],'#896039')
+    }
+    for(const x of [a+1,b-4])poly(c,quad(x,x+3,l+1,r-1,31),'#b99a6f')
+    poly(c,[q(a,r,24),q(b,r,24),q(b,r,20),q(a,r,20)],'#bba17b')
+  }
+  function gate(g,openOffsets){
+    if(!visible(g.x-20,g.x+20))return
+    const a=g.x-g.half,b=g.x+g.half,w=game.widthAt(g.x)+6
+    const offsets=g===MINT_GATE?[-g.gap,g.gap]:[0]
+    let at=-w
+    for(const o of offsets){
+      const l=o-g.opening,r=o+g.opening
+      for(let pos=at;pos<l;pos+=17){
+        const end=Math.min(l,pos+17)
+        face(a,b,pos,end,25,seed(g.x,pos,3)>.5?'#7d6d68':'#665a61','#4a414c')
+        poly(c,quad(a+2,b-2,pos+2,Math.min(end,pos+4),26),'#9e8b78')
+      }
+      face(a-3,b+3,l-4,l+3,41,'#b09a78','#615045')
+      face(a-3,b+3,r-3,r+4,41,'#b09a78','#615045')
+      if(!openOffsets.includes(o)){
+        poly(c,quad(a,b,l,r,42),'#b09a78')
+        for(let p=l+4;p<r;p+=9)
+          face(a+4,b-4,p,Math.min(r,p+5),36,'#a38e6c','#705947')
+        poly(c,quad(a,b,l,r,10),'#635042')
+      }else{
+        // Cut away the raised overhead grate in the overhead camera:
+        // show the catches resting on the posts, not a false wall over
+        // the gap where the player's feet really pass.
+        for(const end of [l,r]){
+          poly(c,quad(a-3,b+3,end-5,end+5,44),'#d6b98b')
+          poly(c,quad(a-2,b+2,end-3,end+3,39),'#695447')
+        }
+        poly(c,quad(a+1,b-1,l+5,r-5,0),'#ad96573d')
+        for(const end of [l+6,r-6])
+          poly(c,quad(a-9,b+9,end-1,end+1,0),'#d5b679')
+      }
+      at=r
+    }
+    for(let pos=at;pos<w;pos+=17){
+      const end=Math.min(w,pos+17)
+      face(a,b,pos,end,25,seed(g.x,pos,3)>.5?'#7d6d68':'#665a61','#4a414c')
+      poly(c,quad(a+2,b-2,pos+2,Math.min(end,pos+4),26),'#9e8b78')
+    }
+  }
+  gate(MINT_GATE,mintParked(state)?[state.branch*MINT_GATE.gap]:[])
+  gate(MINT_EXIT_GATE,state.phase>=9?[0]:[])
+  if(visible(-1140,-1100)){
+    face(-1131,-1109,-43,-27,8,'#786548','#4f3e36')
+    poly(c,quad(-1132,-1108,-40,-37,state.phase>=9?31:18),'#c2a475')
+  }
+}
 function paintAssay(c,game,bounds){
   if(bounds.left>STAIR_GATE.x+80||bounds.right<STAIR_WEIGHTS[2].x-55)return
   const yAt=x=>pathY(game.data.path,x), gate=stairPoint(STAIR_GATE,yAt)
@@ -1799,7 +1991,7 @@ export function drawCampaignTerrain(c, game, bounds, imgs, time) {
   }
   if (game.chapter === 11 && !game.memory) paintMarketCrossing(c,game,bounds,imgs)
   if (game.chapter === 6 && !game.memory) paintOssuary(c,game,bounds,imgs)
-  if (game.chapter === 7 && !game.memory) paintAssay(c,game,bounds)
+  if (game.chapter === 7 && !game.memory) {paintMintTransfer(c,game,bounds,imgs,'dynamic');paintAssay(c,game,bounds)}
   if (game.chapter === 10 && !game.memory) {paintTextileQuarter(c,game,bounds,imgs,'gates');paintCistern(c,game,bounds,imgs,time)}
   if (game.chapter === 9 && !game.memory) {
     paintNorthPass(c,game,bounds,imgs)
