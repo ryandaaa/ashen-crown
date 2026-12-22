@@ -1,3 +1,4 @@
+import {MENDER_MIN,MENDER_END,menderWidth,readMender,menderBlocked,menderPoint,menderSide,menderContact,menderCheckpoint,shiftMender} from './menderYard.js'
 import {REDOUBT_MIN,REDOUBT_WIDE,REDOUBT_END,REDOUBT_HIDE,REDOUBT_GATE,REDOUBT_CHARGE,redoubtWidth,redoubtBlocked,readRedoubt,redoubtPoint,redoubtSide,redoubtCheckpoint} from './fieldRedoubt.js'
 import {GRANARY_MIN,GRANARY_WIDE,GRANARY_END,granaryWidth,granaryBlocked,readGranary,granaryPoint,granarySide,granaryCheckpoint,newGranaryGlide,stepGranaryGlide} from './granaryYard.js'
 import {ARCADE_MIN,ARCADE_WIDE,ARCADE_END,arcadeWidth,arcadeBlocked,arcadeSeen,readArcade,arcadePoint,arcadeSide,arcadeCheckpoint} from './marketArcade.js'
@@ -110,6 +111,7 @@ export function readCampaignSave(raw) {
   const approach=data.beats[beat]?.kind==='public-approach'?readPublicApproach(raw.approach,raw.circuit):0
   const mint=data.beats[beat]?.kind==='mint-transfer'?readMint(raw.mint):null
   const mintBranch=raw.chapter===7&&!memory&&beat>MINT_BEAT&&raw.mintBranch===1?1:-1
+  const mender=raw.chapter===10&&!memory&&beat===0?readMender(circuit>0?{phase:MENDER_END,lane:raw.mender?.lane===1?1:-1}:raw.mender):null
   const textile=data.beats[beat]?.kind==='textile-yard'?readTextile(raw.textile):null
   const cistern = data.beats[beat]?.kind === 'cistern' ? readCistern(raw.cistern) : 0
   const north = data.beats[beat]?.kind === 'north-pass' ? readNorthPass(raw.north) : 0
@@ -128,6 +130,7 @@ export function readCampaignSave(raw) {
     ...(royal ? { royal } : {}),
     ...(stair?.phase ? { stair } : {}),
     ...(cistern ? { cistern } : {}),
+    ...(mender?.phase?{mender}:{}),
     ...(textile?.phase ? { textile } : {}),
     ...(mint?.phase ? { mint } : {}),
     ...(approach?{approach}:{}),
@@ -193,10 +196,10 @@ export class CampaignGame extends Game {
     const s = readCampaignSave(raw)
     if (!s) throw new RangeError('Invalid Ashen Crown campaign checkpoint')
     const data = s.memory ? INTERLUDES[s.memory] : CAMPAIGN[s.chapter]
-    const minX = s.chapter===9&&!s.memory?GRANARY_MIN:s.chapter===11&&!s.memory?ARCADE_MIN:s.chapter===6&&!s.memory?NAVE_MIN:s.chapter===12&&!s.memory?PUBLIC_MIN:s.chapter===8&&!s.memory?REDOUBT_MIN:data.path[0][0]-192,
+    const minX = s.chapter===10&&!s.memory?MENDER_MIN:s.chapter===9&&!s.memory?GRANARY_MIN:s.chapter===11&&!s.memory?ARCADE_MIN:s.chapter===6&&!s.memory?NAVE_MIN:s.chapter===12&&!s.memory?PUBLIC_MIN:s.chapter===8&&!s.memory?REDOUBT_MIN:data.path[0][0]-192,
       maxX = data.path.at(-1)[0] + 168
     const wide = corridorWidth(data.style)
-    const widthAt=s.chapter===8&&!s.memory?redoubtWidth:s.chapter===9&&!s.memory?granaryWidth:s.chapter===11&&!s.memory?arcadeWidth:s.chapter===6&&!s.memory?naveWidth:s.chapter===12&&!s.memory?publicWidth:s.chapter===10&&!s.memory?textileWidth:s.chapter===7&&!s.memory?mintWidth:()=>wide
+    const widthAt=s.chapter===8&&!s.memory?redoubtWidth:s.chapter===9&&!s.memory?granaryWidth:s.chapter===11&&!s.memory?arcadeWidth:s.chapter===6&&!s.memory?naveWidth:s.chapter===12&&!s.memory?publicWidth:s.chapter===10&&!s.memory?x=>menderWidth(x,textileWidth):s.chapter===7&&!s.memory?mintWidth:()=>wide
     super(
       (x, y) => x < minX || x > maxX || Math.abs(y - pathY(data.path, x)) > widthAt(x),
       () => false,
@@ -222,6 +225,7 @@ export class CampaignGame extends Game {
     this.north = s.north || 0
     this.cistern = s.cistern || 0
     this.textile=readTextile(s.textile)
+    this.mender=readMender(s.mender)
     this.granary=readGranary(s.granary)
     this.granaryGlide=newGranaryGlide()
     this.arcade=readArcade(s.arcade)
@@ -267,7 +271,7 @@ export class CampaignGame extends Game {
     }
     if (s.chapter === 10 && !s.memory) {
       const old=this.blocked
-      this.blocked=(x,y)=>old(x,y)||textileBlocked(x,y-pathY(data.path,x),this.textilePhase)||cisternBlocked(x,y-pathY(data.path,x),this.index<8?0:this.index===8?this.cistern:CISTERN_STOPS.length)
+      this.blocked=(x,y)=>old(x,y)||menderBlocked(x,y-pathY(data.path,x),this.menderState)||textileBlocked(x,y-pathY(data.path,x),this.textilePhase)||cisternBlocked(x,y-pathY(data.path,x),this.index<8?0:this.index===8?this.cistern:CISTERN_STOPS.length)
       this.crossbowCover=(e,x,y)=>clipWestShot(e,x,y,(px,py)=>this.blocked(px,py))
     }
     if(s.chapter===7&&!s.memory){
@@ -490,6 +494,12 @@ export class CampaignGame extends Game {
       return {...this.enemies[0],name:'Clear the rail sentries',action:'rail'}
     return mintPoint(this.mint,x=>pathY(this.data.path,x))
   }
+  get menderState(){return this.index===0?this.mender:readMender({phase:MENDER_END,lane:-1})}
+  get menderStop(){
+    if(this.chapter!==10||this.memory||this.index!==0||this.mender.phase>=MENDER_END)return null
+    const yAt=x=>pathY(this.data.path,x)
+    return menderPoint(this.mender,menderSide(this.player,yAt),yAt,menderContact(this.mender,this.player,yAt)?this.player.y-yAt(this.player.x)-this.mender.offset:false)
+  }
   get textilePhase(){return this.index<TEXTILE_BEAT?0:this.index===TEXTILE_BEAT?this.textile.phase:TEXTILE_END}
   get textileStop(){
     if(this.beat?.kind!=='textile-yard')return null
@@ -535,6 +545,7 @@ export class CampaignGame extends Game {
     if (this.naveStop) return this.naveStop
     if (this.approachStop) return this.approachStop
     if (this.mintStop) return this.mintStop
+    if(this.menderStop)return this.menderStop
     if (this.textileStop) return this.textileStop
     if (this.cisternStop) return this.cisternStop
     if (this.marketCrossing) return this.marketCrossing
@@ -570,12 +581,14 @@ export class CampaignGame extends Game {
     return { x, y: pathY(this.data.path, x) + (mark?.y || 0) }
   }
   get location() {
+    if(this.menderStop)return 'The burnt repair yard'
     return this.beat?.zone || this.data.place
   }
   get bossName() {
     return this.beat?.boss ?? null
   }
   checkpoint() {
+    if(this.chapter===10&&!this.memory&&this.index===0&&!this.circuitIndex)return menderCheckpoint(this.mender,x=>pathY(this.data.path,x))
     if(this.granaryStop)return granaryCheckpoint(this.granary,x=>pathY(this.data.path,x))
     if(this.arcadeStop)return arcadeCheckpoint(this.arcade,x=>pathY(this.data.path,x))
     if(this.naveStop)return naveCheckpoint(this.nave,x=>pathY(this.data.path,x))
@@ -662,6 +675,7 @@ export class CampaignGame extends Game {
       ...(this.royal ? { royal:this.royal } : {}),
       ...(this.stair.phase ? { stair:{...this.stair} } : {}),
       ...(this.cistern ? { cistern: this.cistern } : {}),
+      ...(this.chapter===10&&!this.memory&&this.index===0&&this.mender.phase?{mender:{...this.mender}}:{}),
       ...(this.textile.phase ? {textile:{...this.textile}} : {}),
       ...(this.approach?{approach:this.approach}:{}),
       ...(this.nave.phase?{nave:{...this.nave}}:{}),
@@ -690,6 +704,7 @@ export class CampaignGame extends Game {
   }
   prompt() {
     if (!this.beat || this.locked) return null
+    if(this.menderStop)return null
     if(this.granaryStop)return ['use','collect'].includes(this.granaryStop.action)&&distance(this.player,this.target)<24?{name:this.target.name}:null
     if(this.arcadeStop)return this.arcadeStop.action==='use'&&distance(this.player,this.target)<24?{name:this.target.name}:null
     if(this.naveStop)return this.nave.phase===NAVE_PIVOT_PHASE?!this.naveEngaged&&naveHandleNear(this.nave,this.player,x=>pathY(this.data.path,x))?{name:this.naveStop.name}:null:this.naveStop.action==='use'&&distance(this.player,this.target)<24?{name:this.target.name}:null
@@ -763,6 +778,7 @@ export class CampaignGame extends Game {
     if (this.naveStop) return [p.name,p]
     if (this.approachStop) return [p.name,p]
     if (this.mintStop) return [p.name,p]
+    if(this.menderStop)return [p.name,p]
     if (this.textileStop) return [p.name,p]
     if (this.cisternStop) return [p.name,p]
     if (this.marketCrossing) return [p.name,p]
@@ -851,6 +867,7 @@ export class CampaignGame extends Game {
     this.north = 0
     this.cistern = 0
     this.textile=readTextile(null)
+    this.mender=readMender(null)
     this.granary=readGranary(null)
     this.granaryGlide=newGranaryGlide()
     this.arcade=readArcade(null)
@@ -1016,6 +1033,12 @@ export class CampaignGame extends Game {
     this.warning=null
     if(++this.mint.phase>=MINT_END)this.advance(events)
     else events.push({type:'checkpoint'})
+  }
+  nextMender(events){
+    this.squadStarted=false
+    this.warning=null
+    this.mender.phase++
+    events.push({type:'checkpoint'})
   }
   nextTextile(events){
     this.squadStarted=false
@@ -1301,7 +1324,8 @@ export class CampaignGame extends Game {
     }
     if(this.opticStop&&this.signalLever.engaged)controls={...controls,space:false,shift:false}
     if(this.naveEngaged)controls={...controls,shift:false,space:false,attack:false,q:false,e:false,r:false}
-    const before = (this.chapter===9&&!this.memory||this.naveEngaged||this.vaultSpan||this.marketCrossing||this.riverStop||this.opticStop) && { x: this.player.x, y: this.player.y }
+    if(this.menderStop?.action==='slide'&&controls.guard)controls={...controls,shift:false,space:false}
+    const before = (this.menderStop?.action==='slide'||this.chapter===9&&!this.memory||this.naveEngaged||this.vaultSpan||this.marketCrossing||this.riverStop||this.opticStop) && { x: this.player.x, y: this.player.y }
     const events = super.step(h, controls)
     if (events.some((e) => e.type === 'respawn')) return events
     if(this.chapter===9&&!this.memory){
@@ -1569,6 +1593,29 @@ export class CampaignGame extends Game {
           events.push({type:'checkpoint'},{type:'notice',text:'The gate needs five marks. Read the weights in their sockets.'})
         }
       }else if(this.stair.phase===2&&this.player.x>STAIR_GATE.x+STAIR_GATE.half+8)this.advance(events)
+    } else if(this.menderStop){
+      if(point.action==='slide'){
+        const prev=this.mender.offset
+        if(shiftMender(this.mender,this.player,before,!!controls.guard,x=>pathY(this.data.path,x))){
+          this.nextMender(events)
+          events.push({type:'notice',text:'The bridge seats against the stone landing.'})
+        }else if(Math.floor(prev/8)!==Math.floor(this.mender.offset/8))events.push({type:'checkpoint'})
+      }else if(point.action==='fight'){
+        if(!this.squadStarted&&d<112){
+          this.squadStarted=true
+          for(const [kind,x,offset] of point.squad){
+            const y=pathY(this.data.path,x)+offset
+            if(kind==='bow')this.enemies.push(Object.assign(createCrossbowman(x,y),{groundPicket:true}))
+            else if(SPECIAL[kind])this.enemies.push(SPECIAL[kind](x,y))
+            else this._spawnEnemy(x,y)
+          }
+          events.push({type:'campaignCombat'})
+        }
+        if(this.squadStarted&&!this.enemies.length)this.nextMender(events)
+      }else if(d<18){
+        if(point.action==='choose')this.mender.lane=menderSide(this.player,x=>pathY(this.data.path,x))
+        this.nextMender(events)
+      }
     } else if(this.granaryStop){
       if(point.action==='fight'){
         if(!this.squadStarted&&d<112){
@@ -1897,7 +1944,7 @@ export class CampaignGame extends Game {
       b.kind !== 'mint-transfer' &&
       b.kind !== 'public-approach' &&
       b.kind !== 'nave-screen' &&
-      !this.granaryStop &&
+      !this.granaryStop && !this.menderStop &&
       !(b.kind === 'brace-gate' && this.braces === WEST_BRACED) &&
       !this.memory &&
       !this.data.unarmed &&

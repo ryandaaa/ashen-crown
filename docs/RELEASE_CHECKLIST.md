@@ -21,6 +21,7 @@ npm run test:grain
 npm run test:granary-yard
 npm run test:north-pass
 npm run test:frozen-river
+npm run test:mender-yard
 npm run test:textile-quarter
 npm run test:cistern
 npm run test:capstan

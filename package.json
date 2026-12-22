@@ -50,7 +50,8 @@
     "test:nave-screen": "node scripts/check-nave-screen.mjs",
     "test:market-arcade": "node scripts/check-market-arcade.mjs",
     "test:granary-yard": "node scripts/check-granary-yard.mjs",
-    "test:field-redoubt": "node scripts/check-field-redoubt.mjs"
+    "test:field-redoubt": "node scripts/check-field-redoubt.mjs",
+    "test:mender-yard": "node scripts/check-mender-yard.mjs"
   },
   "type": "module",
   "dependencies": {

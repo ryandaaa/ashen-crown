@@ -1,3 +1,4 @@
+import {MENDER_BLOCKS,MENDER_BRIDGE} from './menderYard.js'
 import {REDOUBT_BLOCKS,REDOUBT_GATE,REDOUBT_TRENCH,REDOUBT_CHARGE,redoubtWidth} from './fieldRedoubt.js'
 import {GRANARY_BLOCKS,GRANARY_GATE,GRANARY_ICE,granaryWidth} from './granaryYard.js'
 import {ARCADE_BLOCKS,ARCADE_GATE,ARCADE_LAMPS,arcadeLamp,arcadeWidth} from './marketArcade.js'
@@ -281,7 +282,7 @@ function paintGround(c, game, bounds, imgs) {
       prop(c, imgs, 'lamp', lx, ly, 0.55)
     }
   }
-  if(game.chapter===10&&!game.memory)paintTextileQuarter(c,game,bounds,imgs,'blocks')
+  if(game.chapter===10&&!game.memory){paintMenderYard(c,game,bounds,'static');paintTextileQuarter(c,game,bounds,imgs,'blocks')}
   if(game.chapter===7&&!game.memory)paintMintTransfer(c,game,bounds,imgs,'static')
   if(game.chapter===12&&!game.memory)paintPublicApproach(c,game,bounds,'static')
   if(game.chapter===6&&!game.memory)paintOuterNave(c,game,bounds,'static')
@@ -1606,6 +1607,136 @@ function paintAssay(c,game,bounds){
     else if(state.carry!==id)drawAssayWeight(c,slot.x,slot.y-2,w.load)
   }
 }
+// Repair shed: charred plaster, uneven blackened slats and iron rails.
+// The drain and the sliding plank share the collision footprint.
+function paintMenderYard(c,game,bounds,part){
+  const yAt=x=>pathY(game.data.path,x),b=MENDER_BRIDGE
+  const q=(x,o,h=0)=>[x,yAt(x)+o-h]
+  const r=(a,z,l,u,h=0)=>[q(a,l,h),q(z,l,h),q(z,u,h),q(a,u,h)]
+  const visible=(a,z)=>a<bounds.right+100&&z>bounds.left-100
+  const slab=(a,z,l,u,h,top,side)=>{
+    poly(c,r(a,z,l,u),'#242028')
+    poly(c,[q(a,u,h),q(z,u,h),q(z,u),q(a,u)],side)
+    poly(c,[q(z,l,h),q(z,u,h),q(z,u),q(z,l)],'#322c33')
+    poly(c,r(a,z,l,u,h),top)
+  }
+  if(part==='static'){
+    // Torn offcuts flat against the ash, not collision-shaped decoration.
+    for(let x=-6320;x<-4010;x+=37){
+      if(!visible(x,x+37))continue
+      const side=seed(x,21,3)>.5?1:-1,o=side*(182+seed(x,12,7)*45)
+      if(x>=b.left-35&&x<=b.right+42||MENDER_BLOCKS.some(k=>x>=k.x0-15&&x<=k.x1+15&&o>=k.o0-10&&o<=k.o1+10))continue
+      const n=7+seed(x,8,1)*16
+      if(seed(x,3,4)>.54){
+        const color=['#65515a','#6c645e','#706159','#526468'][Math.floor(seed(x,9,12)*4)]
+        poly(c,[q(x,o),q(x+n,o-3),q(x+n+6,o+5),q(x+3,o+7)],color)
+        poly(c,[q(x+3,o+2),q(x+n,o),q(x+n,o+2),q(x+5,o+4)],'#958477')
+      }else{
+        poly(c,[q(x,o),q(x+n,o-2),q(x+n+5,o+3),q(x-4,o+4)],'#37333b')
+      }
+    }
+    for(const {x0:a,x1:z,o0:l,o1:u,kind} of MENDER_BLOCKS){
+      if(!visible(a,z))continue
+      if(kind==='shed'){
+        slab(a,z,l,u,34,'#70605a','#473a3c')
+        const mid=(l+u)/2
+        const height=o=>34+35*(1-Math.abs(o-mid)/((u-l)/2))
+        const roof=['#635053','#57484a','#493e44','#72605b','#433840']
+        for(let row=0;row<12;row++){
+          const o=l+row*(u-l)/12,oe=l+(row+1)*(u-l)/12
+          for(let x=a-(row%2)*11;x<z;x+=22){
+            const x0=Math.max(a,x),v=Math.min(z,x+21)
+            if(v<=x0)continue
+            const broken=seed(x,row,7)>.91
+            poly(c,[q(x0,o,height(o)),q(v,o,height(o)),q(v,oe,height(oe)),q(x0,oe,height(oe))],broken?'#292730':roof[Math.floor(seed(x,row,9)*roof.length)])
+            poly(c,[q(x0,oe-1,height(oe-1)),q(v,oe-1,height(oe-1)),q(v,oe,height(oe)),q(x0,oe,height(oe))],'#342e36')
+            if(broken)poly(c,[q(x0+2,o+1,height(o+1)),q(Math.min(v,x0+8),o+1,height(o+1)),q(Math.min(v,x0+4),oe-1,height(oe-1)),q(x0+1,oe-1,height(oe-1))],'#896e5d')
+          }
+        }
+        const chimney=a+87,co=mid+18
+        slab(chimney-7,chimney+12,co-8,co+9,86,'#a48a76','#584b47')
+        poly(c,r(chimney-10,chimney+15,co-10,co+11,88),'#ba9e86')
+        poly(c,r(chimney-5,chimney+10,co-5,co+6,89),'#2e2730')
+        poly(c,r(a,z,mid-3,mid+3,69),'#917a68')
+        for(let x=a+37;x<z-12;x+=73){
+          poly(c,[q(x,u,26),q(x+23,u,26),q(x+23,u,10),q(x,u,10)],'#1f2028')
+          poly(c,[q(x+3,u,24),q(x+20,u,24),q(x+20,u,22),q(x+3,u,22)],'#b09672')
+          poly(c,[q(x+11,u,24),q(x+13,u,24),q(x+13,u,10),q(x+11,u,10)],'#655149')
+        }
+        for(let x=a+9;x<z-12;x+=41){
+          poly(c,[q(x,u,32),q(x+6,u,32),q(x+6,u,0),q(x,u,0)],'#2d272f')
+          poly(c,[q(x+8,u,29),q(x+17,u,29),q(x+31,u,3),q(x+25,u,3)],'#8b7566')
+        }
+      }else if(kind==='wall'){
+        slab(a,z,l,u,18,'#88786d','#55494a')
+        for(let o=l+4;o<u-1;o+=14)poly(c,r(a+3,z-3,o,Math.min(u,o+11),18),seed(a,o,9)>.5?'#9b8a78':'#72635b')
+      }else{
+        slab(a,z,l,u,7,'#58474a','#3b3138')
+        const cloth=['#8d655e','#887a65','#536c70','#735763','#ab8d6b']
+        for(let x=a+4;x<z-2;x+=18){
+          const o=l+8+seed(x,u,2)*17, v=Math.min(z-2,x+15)
+          const col=cloth[Math.floor(seed(x,l,6)*cloth.length)]
+          const h=kind==='rack'?24+Math.floor(seed(x,u,4)*8):13+Math.floor(seed(x,u,5)*5)
+          slab(x,v,o,u-3,h,col,'#51424a')
+          poly(c,[q(x+2,o+3,h+1),q(v-2,o+3,h+1),q(v-2,u-6,h+1),q(x+2,u-6,h+1)],col)
+          poly(c,r(x+4,Math.min(v,x+7),o+3,u-6,h+1),'#b59a85')
+          if(kind==='rack'){
+            const y=yAt(x)+u-3-h
+            c.fillStyle='#302a33';c.fillRect(x+2,y-2,Math.max(3,v-x-3),4)
+            c.fillStyle='#80705c';c.fillRect(x+4,y-1,Math.max(2,v-x-7),2)
+          }
+          for(let j=o+10;j<u-8;j+=13){
+            const f=seed(x,j,7)
+            if(f>.45)poly(c,r(x+1,v-1,j,j+1,h+1),'#4b4147')
+          }
+        }
+      }
+    }
+    if(visible(b.left,b.right)){
+      poly(c,r(b.left,b.right,-268,268),'#20232b')
+      poly(c,r(b.left+9,b.right-9,-268,268),'#30373a')
+      for(let o=-254;o<260;o+=11){
+        const d=seed(o,7,3)*43,x=b.left+12+seed(o,3,4)*21
+        poly(c,[q(x,o),q(x+21+d,o-2),q(x+24+d,o),q(x-2,o+2)],seed(o,13,2)>.6?'#4b5b55':'#3b4849')
+        if(seed(o,2,6)>.77)poly(c,[q(x+3,o+3),q(x+15,o+2),q(x+15,o+3),q(x+1,o+4)],'#69746b')
+      }
+      for(const x of [b.left-7,b.right+3]){
+        poly(c,r(x-4,x+6,-260,260),'#8c7770')
+        poly(c,r(x-1,x+2,-260,260),'#312e34')
+        for(let o=-255;o<260;o+=22)poly(c,r(x-6,x+8,o,o+3),'#b29a82')
+      }
+      for(const x of [b.left-20,b.right+12]){
+        for(let o=-260;o<260;o+=18){
+          const col=seed(x,o,3)>.5?'#6a625c':'#5b5353'
+          poly(c,r(x-3,x+8,o,Math.min(o+16,260)),col)
+          poly(c,r(x-1,x+6,o+1,Math.min(o+3,260)),'#8b7e6f')
+        }
+      }
+      for(const x of [b.left-13,b.right+5]){
+        poly(c,r(x-3,x+7,b.to-b.half,b.to+b.half),'#bd9f70')
+        poly(c,r(x-2,x+5,b.to-b.half+4,b.to+b.half-4),'#604d43')
+      }
+    }
+  }else if(visible(b.left,b.right)){
+    const o=game.menderState.offset,l=o-b.half,u=o+b.half
+    slab(b.left-12,b.right+12,l,u,5,'#ae8f68','#775b46')
+    for(let x=b.left-9;x<b.right+10;x+=13){
+      poly(c,r(x,Math.min(x+11,b.right+11),l+3,u-3,5),seed(x,8,4)>.52?'#b69b78':'#90775a')
+      poly(c,r(x,x+2,l+5,u-5,5),'#4c403b')
+      const g=l+9+seed(x,8,11)*(u-l-23)
+      poly(c,r(x+4,Math.min(x+6,b.right+11),g,Math.min(u-7,g+14),5),'#715943')
+      for(const o0 of [l+7,u-7])dot(c,x+6,yAt(x+6)+o0-5,1.8,1.4,'#343138')
+    }
+    for(const x of [b.left-7,b.right+7]){
+      poly(c,r(x-4,x+4,l+1,u-1,6),'#494044')
+      for(const o0 of [l+4,u-4])dot(c,x,yAt(x)+o0-2,5,4,'#2b2930')
+    }
+    // The west handle can be reached from the bank, not from the drain.
+    poly(c,[q(b.handle-8,o-12,16),q(b.handle+21,o-12,16),q(b.handle+21,o-9,16),q(b.handle-8,o-9,16)],'#d2ae78')
+    poly(c,[q(b.handle-8,o+10,16),q(b.handle+21,o+10,16),q(b.handle+21,o+13,16),q(b.handle-8,o+13,16)],'#d2ae78')
+    poly(c,[q(b.handle-8,o-12,16),q(b.handle-4,o-12,16),q(b.handle-4,o+13,16),q(b.handle-8,o+13,16)],'#b28d5c')
+  }
+}
 // The textile quarter is painted from the exact footprint data. Low woven
 // partitions and the dye trough read differently from the soot-blackened
 // loom house. Their obstructing bases, not decorative edges, define cover.
@@ -2582,7 +2713,7 @@ export function drawCampaignTerrain(c, game, bounds, imgs, time) {
   if (game.chapter === 11 && !game.memory) {paintClothArcade(c,game,bounds,imgs,'dynamic');paintMarketCrossing(c,game,bounds,imgs)}
   if (game.chapter === 6 && !game.memory) {paintOuterNave(c,game,bounds,'dynamic');paintOssuary(c,game,bounds,imgs)}
   if (game.chapter === 7 && !game.memory) {paintMintTransfer(c,game,bounds,imgs,'dynamic');paintAssay(c,game,bounds)}
-  if (game.chapter === 10 && !game.memory) {paintTextileQuarter(c,game,bounds,imgs,'gates');paintCistern(c,game,bounds,imgs,time)}
+  if (game.chapter === 10 && !game.memory) {paintMenderYard(c,game,bounds,'dynamic');paintTextileQuarter(c,game,bounds,imgs,'gates');paintCistern(c,game,bounds,imgs,time)}
   if (game.chapter === 9 && !game.memory) {
     paintGranaryYard(c,game,bounds,imgs,'dynamic')
     paintNorthPass(c,game,bounds,imgs)
