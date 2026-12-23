@@ -370,6 +370,20 @@ export function makeIronholdArt(imgs, shade) {
     const mask = (sandy(1, -1) ? 1 : 0) | (sandy(1, 1) ? 2 : 0) | (sandy(-1, 1) ? 4 : 0) | (sandy(-1, -1) ? 8 : 0)
     return [a, b, mask]
   })
+  // Front-facing edges of the actual coastal shelf. The existing
+  // detailed diamond sprites remain untouched: below their top edge,
+  // weathered seawall courses and timber pilings ground the causeway and
+  // drydock in the water instead of making them look like floating tiles.
+  const shelfFaces=[]
+  for(const [a,b] of shelfCells){
+    const x=32*a,y=16*b
+    for(const [da,db,xl,yl,slope] of [[1,1,x+32,y+32,-.5],[-1,1,x,y+16,.5]]){
+      if(shelfSet.has((a+da)*8192+b+db))continue
+      const dock=xl>-910&&xl<-390&&yl>133
+      const h=dock?23:12+hash(a,b,91)%6
+      shelfFaces.push({xl,yl,slope,dock,h,x0:xl-3,x1:xl+35,y0:yl+Math.min(0,slope*32)-2,y1:yl+Math.max(0,slope*32)+h+5})
+    }
+  }
   const shores=[shelfCells.filter(([a])=>32*a+32<-660),shelfCells.filter(([a])=>32*a+32>-660)].map(cells=>{const poly=isoOutline(cells);return {poly,bounds:boundsOf(poly,18)}})
 
   // Harbour square (unchanged coordinates)
@@ -560,6 +574,44 @@ export function makeIronholdArt(imgs, shade) {
     const cellHits = (a, b) => rectOverlap(a * 32, b * 16, a * 32 + 64, b * 16 + 32, vx0, vy0, vx1, vy1)
     const boxHits = (b) => rectOverlap(b.x0, b.y0, b.x1, b.y1, vx0, vy0, vx1, vy1)
 
+    for(const face of shelfFaces){
+      if(!rectOverlap(face.x0,face.y0,face.x1,face.y1,vx0,vy0,vx1,vy1))continue
+      const ctx=ensure(),{xl,yl,slope,dock,h}=face
+      ctx.save()
+      ctx.translate(0,yl-slope*xl)
+      ctx.transform(1,slope,0,1,0,0)
+      // The front face sits below the walkable rock/planks. Keep the
+      // waterline dark so no additional passable surface is implied.
+      ctx.fillStyle=dock?'#211c26':'#172331'
+      ctx.fillRect(xl,0,32,h)
+      if(dock){
+        ctx.fillStyle='#4b3a35';ctx.fillRect(xl,0,32,7)
+        ctx.fillStyle='#72523d';ctx.fillRect(xl,0,32,2)
+        for(let i=0;i<3;i++){
+          const x=xl+3+i*11
+          ctx.fillStyle='#332b30';ctx.fillRect(x,5,7,h-5)
+          ctx.fillStyle='#705946';ctx.fillRect(x,5,2,h-8)
+          ctx.fillStyle='#152631';ctx.fillRect(x,h-4,7,4)
+          ctx.fillStyle='#a48767';ctx.fillRect(x+2,7,2,1)
+        }
+      }else{
+        for(let j=0;j<2;j++){
+          const y=1+j*7,hh=Math.min(6,h-y-2)
+          if(hh<1)continue
+          for(let x=xl-(j?5:0);x<xl+32;x+=11){
+            const a=Math.max(x,xl),z=Math.min(x+10,xl+32)
+            if(z<=a)continue
+            const k=hash(x,yl,j)%4
+            ctx.fillStyle=['#3b4246','#424b4e','#4a4947','#343d43'][k]
+            ctx.fillRect(a,y,z-a,hh)
+            ctx.fillStyle='#77736a';ctx.fillRect(a,y,z-a,1)
+            if(k===2&&hh>3){ctx.fillStyle='#3b514b';ctx.fillRect(a+1,y+hh-2,Math.max(1,z-a-3),1)}
+          }
+        }
+      }
+      ctx.fillStyle='#101f2c80';ctx.fillRect(xl,h-2,32,2)
+      ctx.restore()
+    }
     for (const [a, b] of shelfCells) {
       if (cellHits(a, b)) paintCell(ensure(), a, b, 'sand')
     }

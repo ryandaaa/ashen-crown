@@ -13,7 +13,9 @@ try {
       offline: true,
       reducedMotion: 'reduce',
     })
-    page.setDefaultTimeout(9000)
+    const timeout = Math.max(9000, Number(process.env.ASHEN_BROWSER_TIMEOUT) || 0)
+    page.setDefaultTimeout(timeout)
+    page.setDefaultNavigationTimeout(timeout)
     const errors = []
     page.on('pageerror', (error) => errors.push(error.message))
     await page.addInitScript(() => {
@@ -41,12 +43,16 @@ try {
     await page.waitForFunction(
       () => document.querySelector('#speaker').textContent === 'Loyalist',
     )
-    await page.locator('#next').click()
-    await page.waitForFunction(() =>
-      document.querySelector('#mission span').textContent.includes('backwash'),
-    )
+    // Freeze the browser clock while the opening dialogue is still
+    // holding simulation. A host-clock +80 ms timestamp can already be
+    // past by the time Chromium receives the command on a slow runner.
+    // Read the page's own clock and pause with a generous margin while
+    // the dialogue is up, then release it with real click input.
     await page.clock.install()
-    await page.clock.pauseAt(new Date(Date.now() + 80))
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 5000))
+    await page.locator('#next').click()
+    await page.clock.runFor(16)
+    assert.match(await page.locator('#mission span').textContent(), /backwash/)
     if (brace) {
       await page.mouse.move(640, 440)
       await page.mouse.down({ button: 'right' })
@@ -66,7 +72,7 @@ try {
     if (!brace && process.env.ASHEN_WASH_SCREENSHOT)
       await page.screenshot({
         path: process.env.ASHEN_WASH_SCREENSHOT,
-        timeout: 3000,
+        timeout,
       })
     await page.clock.runFor(225)
     if (brace) await page.mouse.up({ button: 'right' })
