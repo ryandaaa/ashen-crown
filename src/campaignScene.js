@@ -194,6 +194,7 @@ function paintGround(c, game, bounds, imgs) {
       const inside = internalShip(game, x)
       const arcade=game.chapter===11&&!game.memory&&x>=-4550&&x<=-1831
       const winterYard=game.chapter===9&&!game.memory&&x>=-4370&&x<=-1470
+      const ruinedCity=game.chapter===12&&!game.memory&&x>=-3730&&x<=-820
       // Broad drifts follow the wind, not the diamond tiling. The wheel-rutted
       // road is packed and dirty; the smooth blue loading ice is painted separately.
       const drift=Math.sin(x/109+y/43)*.55+Math.sin(x/59-y/73)*.3
@@ -206,7 +207,9 @@ function paintGround(c, game, bounds, imgs) {
           [x + 23, y],
           [x, y + 12],
         ],
-        winterYard
+        ruinedCity
+          ? (Math.abs(dy)<62 ? ['#625e62','#5b595f','#655f63','#605c61'][Math.floor(r*4)] : ['#48454d','#4b4950','#514e54','#4e4a50'][Math.floor(r*4)])
+          : winterYard
           ? (packed ? (drift>.22?'#929c9d':'#879496') : (drift>.36?'#b2c0c3':drift>-.20?'#a7b6bb':'#98a9af'))
           : arcade
           ? (Math.abs(dy)<47 ? ['#645b53','#605952','#6b6056','#5a5553'][Math.floor(r*4)] : ['#4a464b','#514b4b','#56504d','#48444b'][Math.floor(r*4)])
@@ -222,6 +225,20 @@ function paintGround(c, game, bounds, imgs) {
               ? alternate
               : ground,
       )
+      if(ruinedCity){
+        // Worn paving, washed mortar and a few broken corners in the old
+        // central avenue. Avoid rubble that visually promises a new collider.
+        c.fillStyle='#77707577';c.fillRect(x-9,y-2,5+Math.floor(r*10),1)
+        if(r>.85&&Math.sin(x/91+y/55)+Math.sin(x/132-y/37)>.1){
+          poly(c,[[x-9,y+4],[x-5,y+1],[x-1,y+4],[x+6,y+3],[x+2,y+7],[x-6,y+7]],'#35333d')
+          c.fillStyle='#8a7770';c.fillRect(x-5,y+1,4,1)
+        }
+        if(Math.abs(Math.abs(dy)-65)<9){
+          c.fillStyle='#81756f';c.fillRect(x-9,y,17,2)
+          c.fillStyle='#39363f';c.fillRect(x-7,y+2,13,1)
+        }
+        continue
+      }
       if(winterYard){
         // Sparse horizontal wind scallops and exposed grit, never a tile outline.
         if(r>.42){
@@ -312,6 +329,7 @@ function paintGround(c, game, bounds, imgs) {
     if(game.chapter===11&&!game.memory&&x>=-4550&&x<=-1831)continue
     if(game.chapter===6&&!game.memory&&x>=-4380&&x<=-1760)continue
     if(game.chapter===9&&!game.memory&&x>=-4370&&x<=-1470)continue
+    if(game.chapter===12&&!game.memory&&x>=-3730&&x<=-820)continue
     const side = i % 3 === 1 ? 1 : -1
     const wide=game.widthAt?.(x)??game.width
     const fy = y + side * (game.data.style === 'ship' && i > 0 ? wide - 19 : wide + 12)
@@ -342,7 +360,7 @@ function paintGround(c, game, bounds, imgs) {
   if(game.chapter===5&&!game.memory)paintTwinWatch(c,game,bounds,'static',0)
   if(game.chapter===10&&!game.memory){paintMenderYard(c,game,bounds,'static');paintTextileQuarter(c,game,bounds,imgs,'blocks')}
   if(game.chapter===7&&!game.memory)paintMintTransfer(c,game,bounds,imgs,'static')
-  if(game.chapter===12&&!game.memory){paintPublicApproach(c,game,bounds,'static');paintMusterYard(c,game,bounds)}
+  if(game.chapter===12&&!game.memory){paintPublicApproach(c,game,bounds,'static',imgs);paintMusterYard(c,game,bounds)}
   if(game.chapter===6&&!game.memory)paintOuterNave(c,game,bounds,'static',imgs)
   if(game.chapter===11&&!game.memory)paintClothArcade(c,game,bounds,imgs,'static')
   if(game.chapter===9&&!game.memory)paintGranaryYard(c,game,bounds,imgs,'static')
@@ -605,107 +623,189 @@ function paintOuterNave(c,game,bounds,layer,imgs){
     rect(g.x+27,-5,9,10,state.phase<9?'#c7a57a':'#65917f')
   }
 }
-function paintPublicApproach(c,game,bounds,layer){
+function paintPublicApproach(c,game,bounds,layer,imgs){
   const {left,right}=bounds, yAt=x=>pathY(game.data.path,x), phase=game.approachPhase
   if(left>-760||right<-3730)return
-  const visible=(a,b)=>a<right+45&&b>left-45
+  const visible=(a,b,pad=80)=>a<right+pad&&b>left-pad
+  const q=(x,o,h=0)=>[x,yAt(x)+o-h]
   const rect=(x,o,w,h,color)=>{c.fillStyle=color;c.fillRect(x,yAt(x)+o,w,h)}
+  const slab=(a,b,lo,hi,h,top,front,side='#3d343b')=>{
+    poly(c,[q(a,lo,h),q(a,hi,h),q(a,hi),q(a,lo)],side)
+    poly(c,[q(a,hi,h),q(b,hi,h),q(b,hi),q(a,hi)],front)
+    poly(c,[q(a,lo,h),q(b,lo,h),q(b,hi,h),q(a,hi,h)],top)
+  }
   const drain=PUBLIC_DRAIN,g=PUBLIC_POSTERN
+  // Ash-dark stone, not pristine bricks. Each block has a raised edge,
+  // an irregular width and a shadowed front; keep the whole footprint solid.
+  const rubble=(x,o,w,d,h,r)=>{
+    const tones=['#68616a','#71676a','#7b6d69','#5b545a'],top=tones[Math.floor(r*4)]
+    poly(c,[q(x,o+3),q(x+w,o+5),q(x+w-3,o+d+4),q(x+3,o+d+3)],'#282832')
+    poly(c,[q(x,o+d,h),q(x+w-3,o+d,h-2),q(x+w-3,o+d),q(x+2,o+d)],'#48424b')
+    poly(c,[q(x+w,o+2,h-2),q(x+w-3,o+d,h-2),q(x+w-3,o+d),q(x+w,o+2)],'#393741')
+    poly(c,[q(x,o+2,h),q(x+w-5,o,h+2),q(x+w,o+2,h-2),q(x+w-3,o+d,h-2),q(x+2,o+d,h)],top)
+    poly(c,[q(x+2,o+2,h+1),q(x+w-6,o+1,h+2),q(x+w-7,o+3,h+2),q(x+3,o+4,h+1)],'#9c8980')
+  }
   if(layer==='static'){
+    // The paved avenue runs between continuous street verges. Beyond
+    // the actual movement bounds the former building plots merge into
+    // low debris beds and the occasional standing house.
+    for(let x=-3730;x<-820;x+=23){
+      if(!visible(x,x+23,40))continue
+      const e=Math.min(-820,x+23)
+      for(const side of [-1,1]){
+        const edge=u=>side*(publicWidth(u)+8)
+        const outer=u=>side*(publicWidth(u)+108+Math.sin(u/91)*19+Math.sin(u/38)*7)
+        poly(c,[q(x,edge(x)),q(e,edge(e)),q(e,outer(e)),q(x,outer(x))],'#393740')
+        poly(c,[q(x,edge(x)),q(e,edge(e)),q(e,edge(e)+side*7),q(x,edge(x)+side*7)],'#6e625e')
+        // Faint seams from former yards, not abrupt floating islands.
+        const o=edge(x)+side*(21+Math.floor(seed(x,side,8)*49))
+        if(seed(x,side,5)>.66){
+          poly(c,[q(x,o),q(e-1,o+side*3),q(e-4,o+side*8),q(x+4,o+side*6)],'#524b51')
+        }
+      }
+    }
+    for(let x=-3660;x<-870;x+=143){
+      if(!visible(x-80,x+145,130))continue
+      const r=seed(x,5,1)
+      for(const side of [-1,1]){
+        const w=publicWidth(x),o=side*(w+38)
+        if(seed(x,side,21)>.46){
+          const n=3+Math.floor(seed(x,side,7)*3)
+          for(let i=0;i<n;i++){
+            const u=x-43+i*17
+            rubble(u,o+Math.floor(seed(u,side,11)*7),14+Math.floor(seed(u,side,1)*5),12,9+Math.floor(seed(u,side,9)*19),seed(u,o,24))
+          }
+        }
+      }
+      if(r>.48&&Math.floor((x+3660)/143)%2===0){
+        const o=-publicWidth(x)-59,kind=r>.83?'ironhold_toll':r>.63?'tavern':'cottage'
+        dot(c,x,yAt(x)+o+9,43,9,'#201f2b')
+        c.save();c.filter='brightness(72%) saturate(56%)'
+        prop(c,imgs,kind,x,yAt(x)+o,.42+seed(x,2,9)*.09)
+        c.restore()
+      }
+    }
     for(const b of PUBLIC_BLOCKS){
       if(!visible(b.x0,b.x1))continue
-      const {x0,x1,o0,o1}=b,w=x1-x0,h=o1-o0,house=b.kind==='house'
-      rect(x0+4,o0+5,w,h,'#201e2a')
-      rect(x0,o0,w,h,'#39343b')
-      // A dark cut-away core and broken perimeter stones read as a
-      // collapsed footprint, rather than a pristine rectangular wall.
-      rect(x0+6,o0+6,w-12,h-12,house?'#35313a':'#51484a')
-      for(let o=o0+4;o<o1-8;o+=12){
-        for(let x=x0+2+(Math.floor(o/12)%2?11:0);x<x1-3;){
-          const w=Math.min(12+Math.floor(seed(x,o,12)*21),x1-x-2)
-          const edgeStone=o<o0+24||o>o1-29||x<x0+18||x>x1-24
-          if(!house||edgeStone||seed(x,o,27)>.67){
-            const colors=['#5f5153','#6c5c5b','#77665e','#50464a']
-            rect(x,o,w-2,9,colors[Math.floor(seed(x,o,9)*colors.length)])
-            rect(x,o,w-2,2,'#8a776b')
-            rect(x,o+8,w-2,3,'#332e36')
-          }
-          x+=w
-        }
-      }
-      // The front face is dark, with irregular stone courses and a
-      // narrow broken sill. No tall roof masks a usable lane.
-      rect(x0,o1-9,w,9,'#302731')
-      for(let x=x0+4;x<x1-4;x+=17+Math.floor(seed(x,o1,3)*7)){
-        rect(x,o1-12,12,6,'#65534e')
-        rect(x,o1-12,12,2,'#9a8271')
-      }
+      const {x0:a,x1:z,o0:lo,o1:hi}=b,house=b.kind==='house'
+      poly(c,[q(a,lo),q(z,lo),q(z,hi),q(a,hi)],'#36333c')
+      poly(c,[q(a+6,lo+6),q(z-6,lo+6),q(z-6,hi-6),q(a+6,hi-6)],'#4d454a')
       if(house){
-        for(let x=x0+12;x<x1-10;x+=22){
-          const len=10+Math.floor(seed(x,o0,33)*26)
-          rect(x,o0+13,5,len,'#29242b')
-          rect(x+1,o0+13,3,len,'#85694e')
-          rect(x,o1-10-len,5,len,'#302831')
+        // Exposed flagstone floor and snapped joists are enclosed by
+        // ruined walls. No roof or beam projects into the walkable lane.
+        for(let o=lo+9;o<hi-12;o+=14){
+          for(let x=a+9+((Math.floor((o-lo)/14)%2)*9);x<z-12;x+=20){
+            const e=Math.min(z-9,x+18),v=Math.min(hi-9,o+13)
+            poly(c,[q(x,o),q(e,o),q(e,v),q(x,v)],seed(x,o,2)>.6?'#62565a':'#534b50')
+          }
         }
-        const center=o0+Math.floor(h*.52)
-        for(let x=x0+26;x<x1-20;x+=35){
-          const o=center+Math.floor(seed(x,center,43)*18)-9
-          rect(x,o,19,7,'#3a3236')
-          rect(x+2,o-3,16,6,'#8d7464')
-          rect(x+3,o-3,12,2,'#b1987d')
+        for(let x=a+24;x<z-23;x+=39){
+          const l=Math.min(hi-18,lo+35+Math.floor(seed(x,lo,3)*45))
+          poly(c,[q(x,lo+10,8),q(x+7,lo+10,8),q(x+12,l,3),q(x+5,l+3,3)],'#695043')
+          poly(c,[q(x+1,lo+16,9),q(x+3,lo+16,9),q(x+8,l-4,4),q(x+6,l-3,4)],'#a17d5f')
         }
-        rect(x0+6,o0+8,8,h-19,'#857365')
+        for(let x=a+25;x<z-18;x+=32){
+          const o=hi-19-Math.floor(seed(x,hi,7)*(hi-lo-31))
+          rubble(x,o,12+Math.floor(seed(x,o,6)*7),8,5,seed(x,o,5))
+        }
+        // The north wall is the surviving facade, with two hollow openings.
+        // Heights are low so the actual sheltered lane remains visible.
+        const o=lo+8
+        for(let x=a;x<z-2;){
+          const e=Math.min(z,x+20+Math.floor(seed(x,o,12)*10)),h=24+Math.floor(seed(x,o,13)*20)
+          rubble(x,o,e-x,10,h,seed(x,o,3))
+          if(e-x>20&&seed(x,o,44)>.6){
+            poly(c,[q(x+6,o+10,h-5),q(e-6,o+10,h-5),q(e-6,o+10,5),q(x+6,o+10,5)],'#29262d')
+          }
+          x=e
+        }
+        for(const x of [a,z-14]){
+          for(let o=lo+20;o<hi-14;o+=17)
+            rubble(x,o,14,Math.min(hi-o,15),12+Math.floor(seed(x,o,32)*14),seed(x,o,6))
+        }
+        for(let x=a+4;x<z-4;x+=18){
+          const w=Math.min(z-x,16)
+          if(seed(x,hi,7)>.28)rubble(x,hi-12,w,10,5+Math.floor(seed(x,hi,9)*13),seed(x,hi,11))
+        }
+      }else{
+        // Strewn voussoirs and a remaining low wall crest inside the actual
+        // stone collision boundary. Height varies, not just tile color.
+        for(let o=lo+5;o<hi-5;o+=18){
+          for(let x=a+3+Math.floor((o-lo)/18)%2*7;x<z-4;){
+            const w=Math.min(z-x-2,13+Math.floor(seed(x,o,12)*16)),d=Math.min(hi-o-2,14+Math.floor(seed(x,o,4)*3))
+            if(w<4||d<4)break
+            const h=8+Math.floor(seed(x,o,9)*20)
+            rubble(x,o,w,d,h,seed(x,o,2))
+            x+=w+3
+          }
+        }
       }
     }
     if(visible(drain.left,drain.right)){
-      const half=publicWidth(drain.left)+8
-      rect(drain.left,-half,drain.right-drain.left,half*2,'#202b37')
-      rect(drain.left+4,-half,6,half*2,'#171f2c')
-      rect(drain.right-10,-half,6,half*2,'#283b45')
-      for(let o=-half+5;o<half;o+=5+Math.floor(seed(drain.left,o,7)*13)){
-        const x=drain.left+12+Math.floor(seed(drain.right,o,18)*40)
-        const w=Math.min(drain.right-x-6,8+Math.floor(seed(x,o,44)*32))
-        rect(x,o,w,1,seed(x,o,15)>.65?'#657778':'#3b4e5a')
+      const half=publicWidth(drain.left)+8,a=drain.left,z=drain.right
+      poly(c,[q(a,-half),q(z,-half),q(z,half),q(a,half)],'#222e39')
+      // The cut runs across the entire street. Stone sides step down visibly
+      // to water, but only the fitted door provides a real walkable bridge.
+      poly(c,[q(a,-half),q(a+14,-half,0),q(a+14,half),q(a,half)],'#151e29')
+      poly(c,[q(z-13,-half),q(z,-half),q(z,half),q(z-13,half)],'#48535d')
+      for(let o=-half+4;o<half;o+=9+Math.floor(seed(a,o,8)*10)){
+        const x=a+15+Math.floor(seed(z,o,18)*38),e=Math.min(z-12,x+12+Math.floor(seed(x,o,14)*20))
+        poly(c,[q(x,o),q(e,o-1),q(e-3,o+1),q(x+3,o+2)],'#677b80')
       }
-      for(const x of [drain.left-8,drain.right]){
-        rect(x,-half,8,half*2,'#85766f')
-        for(let o=-half;o<half;o+=19)rect(x,o,8,2,'#423941')
+      for(const x of [a-9,z]){
+        for(let o=-half;o<half;o+=17)
+          rubble(x,o,9,Math.min(half-o,15),7+Math.floor(seed(x,o,3)*5),seed(x,o,8))
       }
-      for(const x of [drain.left-14,drain.right])rect(x,drain.offset-drain.half,14,drain.half*2,'#a38d70')
+      for(const x of [a-14,z])rect(x,drain.offset-drain.half,14,drain.half*2,'#a38d70')
     }
     if(visible(g.x-30,g.x+30)){
       const half=publicWidth(g.x)+5
-      rect(g.x-g.half,-half,g.half*2,half+g.offset-g.opening,'#776b65')
-      rect(g.x-g.half,g.offset+g.opening,g.half*2,half-g.offset-g.opening,'#776b65')
-      for(let o=-half;o<half;o+=14)if(Math.abs(o-g.offset)>g.opening)rect(g.x-g.half,o,30,2,'#403841')
-      for(const o of [g.offset-g.opening-7,g.offset+g.opening])rect(g.x-20,o,40,7,'#ad987c')
+      for(const [lo,hi] of [[-half,g.offset-g.opening],[g.offset+g.opening,half]]){
+        slab(g.x-g.half,g.x+g.half,lo,hi,18,'#71686b','#4c4149')
+        for(let o=lo;o<hi-1;o+=15)
+          rubble(g.x-g.half+1,o,28,Math.min(hi-o,14),17+Math.floor(seed(g.x,o,3)*8),seed(g.x,o,4))
+      }
+      for(const o of [g.offset-g.opening,g.offset+g.opening]){
+        slab(g.x-18,g.x+18,o-5,o+5,38,'#9d8c81','#63545a')
+        slab(g.x-9,g.x+9,o-4,o+4,47,'#8c785d','#54464a')
+      }
     }
     return
   }
   if(visible(PUBLIC_TIMBER.x-60,PUBLIC_TIMBER.x+60)&&phase<4){
-    rect(PUBLIC_TIMBER.x-57,PUBLIC_TIMBER.offset-26,114,52,'#3c3130')
-    rect(PUBLIC_TIMBER.x-57,PUBLIC_TIMBER.offset-26,114,5,'#ae9169')
-    for(let o=-23;o<24;o+=9)rect(PUBLIC_TIMBER.x-55,PUBLIC_TIMBER.offset+o,110,2,'#ae9169')
-    for(const x of [PUBLIC_TIMBER.x-37,PUBLIC_TIMBER.x+32])rect(x,PUBLIC_TIMBER.offset-26,5,52,'#5c5350')
+    const a=PUBLIC_TIMBER.x-57,z=PUBLIC_TIMBER.x+57,o=PUBLIC_TIMBER.offset-26
+    slab(a,z,o,o+52,5,'#69523e','#433431')
+    for(let y=o+2;y<o+51;y+=8){
+      const e=Math.min(o+51,y+7)
+      poly(c,[q(a+2,y,5),q(z-2,y,5),q(z-2,e,5),q(a+2,e,5)],seed(a,y,9)>.5?'#ac8a67':'#98795a')
+    }
+    for(const x of [a+16,z-24]){
+      slab(x,x+6,o,o+52,8,'#524b48','#34333a')
+      for(const y of [o+6,o+44])rect(x+1,y-8,3,3,'#b3a38d')
+    }
+    rect(a+8,o+22,8,4,'#c6ab7f')
   }
   if(visible(drain.left-14,drain.right+14)&&phase>=5){
-    const o=drain.offset-drain.half
-    rect(drain.left-12,o,drain.right-drain.left+24,drain.half*2,'#523d31')
+    const o=drain.offset-drain.half,a=drain.left-12,z=drain.right+12
+    slab(a,z,o,drain.offset+drain.half,5,'#523d31','#3e3334')
     for(let y=o;y<drain.offset+drain.half;y+=11){
-      rect(drain.left-12,y,drain.right-drain.left+24,9,'#a58a68')
-      rect(drain.left-8,y+3,drain.right-drain.left+16,1,'#c5ac81')
+      const e=Math.min(drain.offset+drain.half,y+9)
+      poly(c,[q(a,y,5),q(z,y,5),q(z,e,5),q(a,e,5)],seed(a,y,6)>.5?'#a58a68':'#957451')
+      poly(c,[q(a+2,y+2,5),q(z-3,y+2,5),q(z-6,y+3,5),q(a+3,y+3,5)],'#c5ac81')
     }
-    for(const y of [o+1,drain.offset+drain.half-5])rect(drain.left-12,y,drain.right-drain.left+24,4,'#624c3c')
+    for(const x of [a+16,z-24])slab(x,x+6,o,drain.offset+drain.half,8,'#524b48','#34333a')
   }
   if(visible(g.x-45,g.x+45)){
+    const lo=g.offset-g.opening,hi=g.offset+g.opening
     if(phase<9){
-      rect(g.x-g.half,g.offset-g.opening,g.half*2,g.opening*2,'#674c3b')
-      for(let o=g.offset-g.opening;o<g.offset+g.opening;o+=9)rect(g.x-g.half,o,30,3,'#ba9871')
-      rect(g.x-19,g.offset-3,38,6,'#d3ad77')
+      slab(g.x-g.half,g.x+g.half,lo,hi,22,'#78583f','#4c3b35')
+      for(let o=lo+3;o<hi;o+=9)slab(g.x-g.half+2,g.x+g.half-2,o,Math.min(hi,o+7),23,'#aa8864','#594436')
+      slab(g.x-19,g.x-10,lo+3,hi-3,29,'#b5966d','#675242')
+      slab(g.x-22,g.x-10,g.offset-5,g.offset+5,31,'#c8af83','#73604d')
     }else{
-      // The leaf is against the masonry, leaving the whole opening clear.
-      rect(g.x-g.half,g.offset-g.opening-8,54,7,'#9f805c')
-      rect(g.x-g.half+9,g.offset-g.opening-9,5,9,'#433841')
+      // Same leaf rotated out of the opening, against the masonry.
+      slab(g.x-g.half,g.x+54,lo-8,lo-1,22,'#9f805c','#564234')
+      slab(g.x-g.half+9,g.x-g.half+15,lo-9,lo-1,26,'#69574c','#433841')
     }
     rect(g.x-43,g.offset-4,8,8,phase<9?'#dbb77c':'#5f7164')
   }
