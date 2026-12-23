@@ -270,6 +270,7 @@ function paintGround(c, game, bounds, imgs) {
     const [x, y] = path[i]
     if (x < left - 260 || x > right + 260) continue
     if(game.chapter===11&&!game.memory&&x>=-4550&&x<=-1831)continue
+    if(game.chapter===6&&!game.memory&&x>=-4380&&x<=-1760)continue
     const side = i % 3 === 1 ? 1 : -1
     const wide=game.widthAt?.(x)??game.width
     const fy = y + side * (game.data.style === 'ship' && i > 0 ? wide - 19 : wide + 12)
@@ -301,7 +302,7 @@ function paintGround(c, game, bounds, imgs) {
   if(game.chapter===10&&!game.memory){paintMenderYard(c,game,bounds,'static');paintTextileQuarter(c,game,bounds,imgs,'blocks')}
   if(game.chapter===7&&!game.memory)paintMintTransfer(c,game,bounds,imgs,'static')
   if(game.chapter===12&&!game.memory){paintPublicApproach(c,game,bounds,'static');paintMusterYard(c,game,bounds)}
-  if(game.chapter===6&&!game.memory)paintOuterNave(c,game,bounds,'static')
+  if(game.chapter===6&&!game.memory)paintOuterNave(c,game,bounds,'static',imgs)
   if(game.chapter===11&&!game.memory)paintClothArcade(c,game,bounds,imgs,'static')
   if(game.chapter===9&&!game.memory)paintGranaryYard(c,game,bounds,imgs,'static')
   if(game.chapter===8&&!game.memory)paintFieldRedoubt(c,game,bounds,imgs,'static')
@@ -346,46 +347,159 @@ function paintMusterYard(c,game,{left,right}){
 // stay within their collision footprint so narrow lanes remain readable.
 // Choir stalls are carved dark oak with a pale limestone border.
 // The moveable leaf is painted from the same hinge coordinates as collision.
-function paintOuterNave(c,game,bounds,layer){
+function paintOuterNave(c,game,bounds,layer,imgs){
   const {left,right}=bounds,state=game.naveState,yAt=x=>pathY(game.data.path,x)
   if(left>-1730||right<-4380)return
   const visible=(a,b)=>a<right+65&&b>left-65
   const rect=(x,o,w,h,color)=>{c.fillStyle=color;c.fillRect(x,yAt(x)+o,w,h)}
   const g=NAVE_POSTERN,h=NAVE_PIVOT
   if(layer==='static'){
-    // A narrow, red-veined runner links the broken nave and its aisles.
-    for(let x=Math.max(-4360,Math.floor(left/38)*38);x<Math.min(-1760,right+38);x+=38){
-      if(Math.abs(x-h.x)<24||Math.abs(x-g.x)<24)continue
-      rect(x,-26,38,52,seed(x,0,6)>.6?'#51404a':'#483b46')
-      rect(x,-27,38,2,'#817263')
-      rect(x,25,38,2,'#817263')
-      rect(x,-6,2,12,'#685561')
-      if(seed(x,0,17)>.7)rect(x+4,-18,18,2,'#594952')
+    // The cloister is cut away at its exterior wall rather than floating
+    // in a void. A low stone sill follows the real walkable boundary;
+    // its tall north wall belongs entirely outside that boundary.
+    const point=(x,o,height=0)=>[x,yAt(x)+o-height]
+    const surface=(a,z,lo,hi,height,color)=>poly(c,[
+      point(a,lo,height),point(z,lo,height),point(z,hi,height),point(a,hi,height)
+    ],color)
+    const front=(a,z,o,low,high,color)=>poly(c,[
+      point(a,o,high),point(z,o,high),point(z,o,low),point(a,o,low)
+    ],color)
+    const plinth=(a,z,lo,hi,height,top,side)=>{
+      surface(a,z,lo,hi,0,'#1b1a26')
+      front(a,z,hi,0,height,side)
+      surface(a,z,lo,hi,height,top)
+    }
+    for(let a=-4380;a<-1760;a+=22){
+      const z=Math.min(a+22,-1760)
+      if(!visible(a,z))continue
+      const w=Math.max(naveWidth(a),naveWidth(z))+12
+      surface(a,z,-w-44,-w,0,'#292a36')
+      surface(a,z,w,w+36,0,'#252530')
+      surface(a,z,-w-8,-w,4,'#64616e')
+      surface(a,z,w,w+8,4,'#5e5965')
+      front(a,z,-w,0,4,'#32313c')
+      surface(a+2,z-2,w+8,w+25,0,seed(a,5,64)>.55?'#373744':'#2b2a37')
+    }
+    // A row of actual lancet recesses, ribs and buttresses gives the
+    // abbey a vertical rhythm absent from the open battlefields. No
+    // window is an interactable or a new passage.
+    for(let a=-4280;a<-1840;a+=152){
+      const z=Math.min(-1760,a+150)
+      if(!visible(a,z))continue
+      const o=-Math.max(naveWidth(a),naveWidth(z))-19
+      const high=87+Math.floor(seed(a,7,13)*11)
+      front(a,z,o,2,high,'#464753')
+      surface(a,z,o-12,o,high,'#787783')
+      for(let row=0;row<high-4;row+=11){
+        for(let x=a+(row%22?12:0);x<z-2;x+=24){
+          const e=Math.min(z,x+22),r=seed(x,row,81)
+          front(x,e,o,row+1,Math.min(high-2,row+10),r>.72?'#595867':r>.3?'#484956':'#3b3c49')
+          if(r>.64)front(x+2,Math.min(e,x+9),o,row+8,row+9,'#72717d')
+        }
+      }
+      // Long narrow stained stone/glass recess, lit from outside only.
+      const mid=Math.round((a+z)/2),q=(x,height)=>point(x,o,height)
+      const windowIndex=Math.round((a+4280)/152)
+      if(windowIndex%5===2){
+        // A filled-in bay bears the same stonework as the adjacent walls.
+        poly(c,[q(mid-24,18),q(mid-24,57),q(mid,high-8),q(mid+24,57),q(mid+24,18)],'#686775')
+        for(let k=21;k<high-18;k+=9){
+          const half=Math.min(18,Math.round((high-10-k)*.67))
+          if(half>2){front(mid-half,mid+half,o,k,k+7,'#51515e');front(mid-half+3,mid+half-3,o,k+6,k+7,'#74717e')}
+        }
+      }else{
+        // Cold glass projects a faint oblique footprint across the aisle.
+        // Its desaturated blue is unlike the warm, movable quest lamp.
+        const width=Math.min(naveWidth(mid),naveWidth(mid+65))
+        const cast=(x,off)=>point(x,off)
+        const near=-width+6,far=Math.min(-39,near+106)
+        poly(c,[cast(mid-18,near),cast(mid+18,near),cast(mid+82,far),cast(mid+50,far),cast(mid+33,far-15)],'#93a9c126')
+        poly(c,[cast(mid-3,near),cast(mid+2,near),cast(mid+66,far),cast(mid+61,far)],'#1b253749')
+        poly(c,[cast(mid+7,near+39),cast(mid+45,near+39),cast(mid+51,near+42),cast(mid+12,near+42)],'#17213335')
+      poly(c,[q(mid-24,18),q(mid-24,57),q(mid,high-8),q(mid+24,57),q(mid+24,18)],'#81808a')
+      poly(c,[q(mid-19,21),q(mid-19,55),q(mid,high-14),q(mid+19,55),q(mid+19,21)],'#232638')
+      poly(c,[q(mid-15,25),q(mid-15,54),q(mid-3,high-23),q(mid-3,25)],'#5c7583')
+      poly(c,[q(mid+3,25),q(mid+3,high-23),q(mid+15,54),q(mid+15,25)],'#58647f')
+      for(let k=30;k<high-19;k+=11)front(mid-15,mid+15,o,k,k+2,'#343849')
+      front(mid-20,mid+20,o,15,20,'#85808a')
+      }
+      for(const x of [a,z-9]){
+        front(x,x+8,o,0,high+4,'#89838b')
+        front(x+5,x+9,o,0,high+4,'#454552')
+        surface(x-2,x+10,o-14,o,high+4,'#918994')
+      }
+      // The low side only: no tall foreground wall occludes the player.
+      const so=Math.max(naveWidth(a),naveWidth(z))+19
+      plinth(a,z,so,so+22,13,'#615e69','#393743')
+      for(let x=a+5;x<z-4;x+=21)surface(x,x+2,so,so+22,13,'#3b3946')
+    }
+    // Worn inlaid marble, not the same carpet or diamonds as the market.
+    for(let x=-4360;x<-1760;x+=38){
+      if(!visible(x,x+38)||Math.abs(x-h.x)<24||Math.abs(x-g.x)<24)continue
+      const z=x+38,r=seed(x,0,6)
+      surface(x,z,-26,26,0,r>.68?'#57505b':'#4c4653')
+      surface(x,z,-26,-22,0,'#938783')
+      surface(x,z,22,26,0,'#938783')
+      surface(x,z,-22,-20,0,'#383440')
+      surface(x,z,20,22,0,'#383440')
+      poly(c,[point(x+19,-16),point(z-3,0),point(x+19,16),point(x+3,0)],'#665963')
+      poly(c,[point(x+19,-9),point(z-10,0),point(x+19,9),point(x+10,0)],r>.75?'#94857c':'#82716e')
+      if(r>.4)surface(x+3,x+12,-8,-7,0,'#aa9c82')
+      surface(z-1,z,-20,20,0,'#393543')
     }
     for(const b of NAVE_BLOCKS){
       if(!visible(b.x0,b.x1))continue
-      const {x0,x1,o0,o1}=b,w=x1-x0,d=o1-o0
-      rect(x0+4,o0+7,w,d,'#201d28')
+      const {x0:a,x1:z,o0:lo,o1:hi}=b,w=z-a,d=hi-lo
+      surface(a+3,z+3,lo+5,hi+5,0,'#1b1a26')
       if(b.kind==='pillar'){
-        rect(x0,o0,w,d,'#504c57')
-        rect(x0+5,o0+5,w-10,d-10,'#827d81')
-        rect(x0+11,o0+10,w-22,d-20,'#36343f')
-        rect(x0+16,o0+12,w-32,8,'#a6a1a0')
-        for(let o=o0+24;o<o1-13;o+=14)rect(x0+10,o,w-20,2,'#69616a')
-        rect(x0,o1-7,w,7,'#26232e')
-      }else{
-        rect(x0,o0,w,d,'#382b31')
-        rect(x0+3,o0+4,w-6,d-8,'#54404a')
-        for(let x=x0+6;x<x1-15;x+=24){
-          const end=Math.min(x1-6,x+20)
-          rect(x,o0+6,end-x,d-12,'#705147')
-          rect(x+2,o0+9,end-x-4,Math.min(25,d-15),'#49323a')
-          rect(x+3,o0+10,end-x-6,3,'#b08c69')
-          rect(x+2,o1-19,end-x-4,10,'#49373b')
-          rect(x,o0+5,3,d-9,'#987556')
+        // The wide solid foot is unmistakable; a broken cluster of
+        // columns rises from it, with actual mouldings and chipped stone.
+        plinth(a,z,lo,hi,11,'#817b85','#403d49')
+        plinth(a+6,z-6,lo+6,hi-6,22,'#a19a9e','#57545e')
+        plinth(a+13,z-13,lo+11,hi-11,32,'#777580','#4f4f5c')
+        const mid=(a+z)/2,center=lo+d*.51
+        for(const [x,radius,high] of [[mid-19,16,66],[mid+15,20,78]]){
+          const yy=yAt(x)+center
+          if(imgs?.pillar&&radius===20){
+            const art=imgs.pillar,scale=Math.min(.76,(w-24)/art.width)
+            const sw=Math.round(art.width*scale),sh=Math.round(art.height*scale)
+            c.drawImage(art,Math.round(x-sw/2),Math.round(yy-28-sh),sw,sh)
+            continue
+          }
+          dot(c,x,yy-32,radius+5,10,'#88828d','#494752')
+          c.fillStyle='#5d5e6d';c.fillRect(x-radius,yy-high,radius*2,high-32)
+          c.fillStyle='#aaa3a7';c.fillRect(x-radius+3,yy-high+3,5,high-36)
+          c.fillStyle='#383b49';c.fillRect(x+radius-6,yy-high,6,high-32)
+          for(let k=37;k<high-8;k+=13){
+            c.fillStyle='#414251';c.fillRect(x-radius,yy-k,radius*2,2)
+          }
+          poly(c,[[x-radius,yy-high],[x-5,yy-high-4],[x+radius,yy-high+1],[x+radius-4,yy-high+8],[x-radius+3,yy-high+8]],'#b2a8ab')
+          c.fillStyle='#5b5562';c.fillRect(x-3,yy-high+1,9,3)
         }
-        rect(x0,o0,w,5,'#a89379')
-        rect(x0,o1-5,w,5,'#312832')
+      }else{
+        // Real oak choir furniture: base matches the entire collision
+        // rectangle, then carved backrests, seat boards and arm supports.
+        plinth(a,z,lo,hi,8,'#6d5148','#372a34')
+        for(let x=a+4;x<z-4;x+=8){
+          surface(x,Math.min(z-3,x+6),lo+3,hi-3,8,seed(x,lo,12)>.5?'#795b4f':'#62463e')
+        }
+        const back=lo+9,seat=lo+d*.63
+        front(a+3,z-3,back,8,49,'#5c443e')
+        front(a+3,z-3,back,45,49,'#ad8b6c')
+        for(let x=a+5;x<z-13;x+=23){
+          const e=Math.min(z-6,x+19),mid=(x+e)/2
+          const q=(px,height)=>point(px,back,height)
+          poly(c,[q(x,15),q(x,32),q(mid,42),q(e,32),q(e,15)],'#322934')
+          poly(c,[q(x+3,18),q(x+3,30),q(mid,38),q(e-3,30),q(e-3,18)],'#7f5d4e')
+          front(x+4,e-4,back,17,20,'#b28b68')
+          plinth(x,e,back+2,seat,17,'#9b765d','#5b403b')
+          for(let o=back+5;o<seat-2;o+=7)surface(x+1,e-1,o,o+1,17,'#614740')
+          plinth(x-2,x+1,back+2,hi-3,27,'#a68a6d','#61483e')
+          plinth(e-1,e+2,back+2,hi-3,27,'#8e7059','#523a38')
+        }
+        surface(a+3,z-3,hi-10,hi-5,8,'#a08068')
+        for(let x=a+7;x<z-5;x+=17)surface(x,x+4,hi-9,hi-5,8,'#44343a')
+        front(a,z,hi,0,8,'#332a33')
       }
     }
     if(visible(h.x-210,h.x+32)){
@@ -419,13 +533,21 @@ function paintOuterNave(c,game,bounds,layer){
       len=Math.hypot(dx,dy),nx=-dy/len,ny=dx/len
     const face=(height,wide)=>[[x+nx*wide,y+ny*wide-height],[x+dx+nx*wide,y+dy+ny*wide-height],[x+dx-nx*wide,y+dy-ny*wide-height],[x-nx*wide,y-ny*wide-height]]
     poly(c,face(0,h.half),'#25222d')
-    poly(c,[[x,y],[x+dx,y+dy],[x+dx,y+dy-31],[x,y-31]],'#6e4e42')
-    for(let f=.04;f<1;f+=.095){
-      const xx=x+dx*f,yy=y+dy*f
-      c.fillStyle='#ba9b71';c.fillRect(Math.round(xx)-2,Math.round(yy)-29,4,29)
-      c.fillStyle='#47323a';c.fillRect(Math.round(xx)+3,Math.round(yy)-23,3,15)
+    // The broad foot remains aligned with the blocking leaf. Posts,
+    // open tracery and brass rail are attached to the moving geometry.
+    const leaf=(f,offset,height)=>[x+dx*f+nx*offset,y+dy*f+ny*offset-height]
+    poly(c,[leaf(0,-h.half,5),leaf(1,-h.half,5),leaf(1,h.half,5),leaf(0,h.half,5)],'#75574c')
+    poly(c,[leaf(0,-4,38),leaf(1,-4,38),leaf(1,4,38),leaf(0,4,38)],'#b0906c')
+    for(let i=0;i<10;i++){
+      const f=i/10,k=(i+1)/10,m=(f+k)/2
+      poly(c,[leaf(f,-4,5),leaf(k,-4,5),leaf(k,-4,10),leaf(f,-4,10)],'#8b6a53')
+      poly(c,[leaf(f,-3,9),leaf(f+.019,-3,9),leaf(f+.019,-3,35),leaf(f,-3,35)],'#b29677')
+      poly(c,[leaf(f,-3,22),leaf(m,-3,32),leaf(k,-3,22),leaf(k,-3,25),leaf(m,-3,35),leaf(f,-3,25)],'#937254')
+      poly(c,[leaf(f,-3,33),leaf(k,-3,33),leaf(k,-3,36),leaf(f,-3,36)],'#6d5047')
     }
-    poly(c,face(31,6),'#aa8c65')
+    for(const f of [0,1]){
+      poly(c,[leaf(f,-h.half,5),leaf(f,h.half,5),leaf(f,h.half,41),leaf(f,-h.half,41)],'#a68b70')
+    }
     dot(c,x,y,12,7,'#b5a18c','#37313c')
     if(state.phase===NAVE_PIVOT_PHASE){
       const grip=naveGrip(state.turn,yAt)
@@ -2989,7 +3111,7 @@ export function drawCampaignTerrain(c, game, bounds, imgs, time) {
     paintRoyalStair(c,game,bounds,imgs)
   }
   if (game.chapter === 11 && !game.memory) {paintClothArcade(c,game,bounds,imgs,'dynamic');paintMarketCrossing(c,game,bounds,imgs)}
-  if (game.chapter === 6 && !game.memory) {paintOuterNave(c,game,bounds,'dynamic');paintOssuary(c,game,bounds,imgs)}
+  if (game.chapter === 6 && !game.memory) {paintOuterNave(c,game,bounds,'dynamic',imgs);paintOssuary(c,game,bounds,imgs)}
   if (game.chapter === 7 && !game.memory) {paintMintTransfer(c,game,bounds,imgs,'dynamic');paintAssay(c,game,bounds)}
   if (game.chapter === 5 && !game.memory) paintTwinWatch(c,game,bounds,'dynamic',time)
   if (game.chapter === 10 && !game.memory) {paintMenderYard(c,game,bounds,'dynamic');paintTextileQuarter(c,game,bounds,imgs,'gates');paintCistern(c,game,bounds,imgs,time)}
@@ -3192,7 +3314,7 @@ export function drawCampaignTerrain(c, game, bounds, imgs, time) {
     const radius = lit ? 315 : lamp ? lamp.carried ? 210 : 275 : game.memory ? 225 : game.naveStop ? 245 : 145
     const g = c.createRadialGradient(center.x, center.y - 12, 24, center.x, center.y - 12, radius)
     g.addColorStop(0, '#12152200')
-    g.addColorStop(1, game.memory ? '#12152276' : '#10131cc4')
+    g.addColorStop(1, game.memory ? '#12152276' : game.chapter===6&&game.naveStop ? '#10131c91' : '#10131cc4')
     c.fillStyle = g
     c.fillRect(left, top, right - left, bottom - top)
   }
