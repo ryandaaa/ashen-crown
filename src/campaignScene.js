@@ -778,6 +778,208 @@ function paintCountingHouse(c,game,{left,top,right,bottom},imgs){
     poly(c,[q(a,w(x)+12,3),q(b,w(x)+12,3),q(b,w(x)+12,-12),q(a,w(x)+12,-12)],'#44363f')
   }
 }
+// The fieldworks were erected across harvested strips. Churned soil,
+// broken furrows and the old camp lanes continue into the surrounding
+// farmland instead of ending at a floating diamond-tiled edge.
+function paintCrimsonField(c,game,{left,top,right,bottom},imgs){
+  const path=game.data.path,yAt=x=>pathY(path,x),w=x=>game.widthAt(x)
+  const {minX,maxX}=game,clamp=v=>Math.max(0,Math.min(1,v))
+  const smooth=v=>{v=clamp(v);return v*v*(3-2*v)}
+  const noise=(x,o=0)=>Math.sin(x/119+o/71)*.46+Math.sin(x/53-o/41)*.3+Math.sin(x/29+o/31)*.16
+  const a=Math.max(minX,left-170),b=Math.min(maxX,right+170)
+  const visible=(x,r=0)=>x>left-r&&x<right+r
+  const q=(x,o)=>[x,yAt(x)+o]
+  // Absolute sampling and exact path knots make adjoining cached strips
+  // share the same contours. No changes to the real field width or blockers.
+  function band(l,r,lo,hi,color,step=18){
+    if(r<=l)return
+    const points=[l,r,...path.filter(([x])=>x>l&&x<r).map(([x])=>x)]
+    for(let x=Math.ceil(l/step)*step;x<r;x+=step)if(x>l)points.push(x)
+    points.sort((x,y)=>x-y)
+    const offset=(x,o)=>typeof o==='function'?o(x):o
+    poly(c,[...points.map(x=>q(x,offset(x,lo))),...points.reverse().map(x=>q(x,offset(x,hi)))],color)
+  }
+  c.fillStyle='#45413e';c.fillRect(left,top,right-left,bottom-top)
+  const l=left-175,r=right+175
+  const outer=(x,side,n)=>side*(w(x)+n+noise(x,side*173)*n*.12)
+  for(const side of [-1,1]){
+    band(l,r,x=>outer(x,side,80),x=>outer(x,side,350),side<0?'#6b6050':'#595044')
+    band(l,r,x=>outer(x,side,30),x=>outer(x,side,90),'#534a40')
+    // Parallel agricultural strips are only outside the playable rim.
+    // Broken sections expose the unploughed pasture, not fake cover.
+    for(let row=0;row<8;row++){
+      const off=101+row*31
+      for(let cell=Math.floor((left-90)/174)*174;cell<right+90;cell+=174){
+        const k=seed(cell,row,67)
+        if(k<.12)continue
+        const x=cell+Math.floor(k*12),end=x+140+Math.floor(seed(cell,row,43)*28)
+        band(x,end,u=>outer(u,side,off),u=>outer(u,side,off+8+k*5),'#4d443b',21)
+        band(x+2,end-2,u=>outer(u,side,off+9+k*5),u=>outer(u,side,off+13+k*5),'#89735977',21)
+      }
+    }
+    // The earth is worn down where the camp was laid. Sparse hedges,
+    // bare trunks and old straw stacks in the fields behind the banks.
+    for(let cell=Math.floor((left-150)/143)*143;cell<right+150;cell+=143){
+      const k=seed(cell,side,71),x=cell+Math.round(k*45)
+      if(k<.45||!visible(x,120))continue
+      const o=outer(x,side,112+k*45),y=yAt(x)+o
+      if(x>1560&&x<2125)continue // keep the two river channels clear
+      if(k>.8){
+        dot(c,x,y+2,29,8,'#332e32')
+        prop(c,imgs,'stump',x,y,0.69)
+        prop(c,imgs,'rock',x-27,y+15,.32)
+      }else{
+        const k2=seed(cell,side,31)
+        for(let j=0;j<5;j++){
+          const xx=x+j*6,yy=y+Math.round(seed(xx,side,72)*12)
+          poly(c,[[xx,yy],[xx+4,yy-6-k2*8],[xx+13,yy-3],[xx+10,yy+2]],'#a18b5e')
+        }
+      }
+    }
+  }
+  // Churned ground has a soft, irregular top surface. A low exposed rim
+  // makes the actual blocked edge readable without a literal wall in the field.
+  band(a,b,x=>-w(x),x=>w(x),'#695a51')
+  // The same ploughed land survives under the fieldwork: diffuse islands
+  // of old stubble and dark, rain-worn mud. Clip them to the ground so
+  // no decoration alters how the boundary or the two lanes are read.
+  c.save()
+  c.beginPath()
+  const outline=[a,...path.filter(([x])=>x>a&&x<b).map(([x])=>x),b]
+  for(let x=Math.ceil(a/18)*18;x<b;x+=18)if(x>a)outline.push(x)
+  outline.sort((x,y)=>x-y)
+  ;[...outline.map(x=>q(x,-w(x))),...outline.slice().reverse().map(x=>q(x,w(x)))].forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y))
+  c.closePath();c.clip()
+  for(let cell=Math.floor((left-140)/144)*144;cell<right+140;cell+=144){
+    for(const side of [-1,1]){
+      const k=seed(cell,side,8)
+      if(k<.24)continue
+      const x=cell+Math.floor(k*42),o=side*(54+seed(cell,side,60)*Math.max(15,w(x)-95))
+      const rw=29+Math.floor(k*46),rh=13+Math.floor(seed(cell,side,43)*34)
+      const pts=[[-rw*.8,-rh*.4],[-rw*.4,-rh*.8],[rw*.15,-rh],[rw*.7,-rh*.62],[rw,rh*.2],[rw*.45,rh*.8],[-rw*.2,rh],[-rw,rh*.3]]
+      poly(c,pts.map(([dx,dy])=>q(x+dx,o+dy)),k>.62?'#8170556d':'#50433f66')
+      if(k>.62){
+        // Broken lines of straw: compact loose groups, not a grid of
+        // evenly scattered blades or grass fantasy particles.
+        for(let j=0;j<4;j++){
+          const off=o-10+j*7,xx=x-rw*.55+Math.floor(seed(cell,j,44)*18)
+          const end=xx+rw*(.75+seed(cell,j,16)*.45)
+          band(xx,end,off,off+1.5,'#ad95616c',16)
+        }
+      }else{
+        poly(c,[q(x-rw*.5,o+2),q(x-rw*.12,o-3),q(x+rw*.5,o+1),q(x+rw*.15,o+7)],'#47393159')
+      }
+    }
+  }
+  c.restore()
+
+  for(const side of [-1,1]){
+    band(a,b,x=>side*w(x),x=>outer(x,side,24),side<0?'#76654e':'#483c38')
+    band(a,b,x=>side*(w(x)-11-noise(x,side*71)*4),x=>side*w(x),side<0?'#877458':'#514740')
+    band(a,b,x=>side*(w(x)-29-noise(x,side*61)*7),x=>side*(w(x)-11-noise(x,side*71)*4),'#75664e')
+    // Eroded sections of the rim expose dirt and small stones. Geometry
+    // remains purely beyond or at the real corridor boundary.
+    for(let x=Math.floor((left-64)/39)*39;x<right+64;x+=39){
+      const k=seed(x,side,57)
+      if(x<minX||x>maxX||k<.44)continue
+      const end=Math.min(maxX,x+15+Math.floor(k*24)),o=side*w(x),oo=side*w(end)
+      poly(c,[q(x,o),q(x+8,o+side*13),q(end,oo+side*18),q(end,oo)],side<0?'#9e8565':'#56463e')
+      poly(c,[q(x+3,o+side*5),q(x+13,o+side*9),q(end-2,oo+side*10),q(end-4,oo+side*6)],'#7e674f')
+    }
+  }
+  for(const [x,dir] of [[minX,-1],[maxX,1]]){
+    if(!visible(x,150))continue
+    const yy=yAt(x),wide=w(x)
+    poly(c,[[x,yy-wide],[x+dir*32,yy-wide+12],[x+dir*57,yy-wide+39],
+      [x+dir*65,yy+wide-30],[x+dir*22,yy+wide+17],[x,yy+wide]],'#4c433a')
+    for(let o=-wide;o<wide;o+=31){
+      const z=Math.min(wide,o+29),h=6+Math.floor(seed(x,o,56)*18)
+      poly(c,[[x,yy+o],[x+dir*19,yy+o-h],[x+dir*37,yy+z-h],[x,yy+z]],'#77654f')
+    }
+  }
+
+  // The abandoned shelter has two real approaches; dirt traces go around
+  // its footprint, meet the board span, then continue through the gate.
+  // Further east the old wheel track and worn escort furrow are separate.
+  const split=x=>smooth((x+3980)/260)*(1-smooth((x+3160)/205))
+  const campOffset=(x,side)=>side*151*split(x)+90*smooth((x+3140)/220)*(1-smooth((x+2050)/220))
+  for(const side of [-1,1]){
+    const center=x=>campOffset(x,side)
+    const half=x=>32-9*split(x)+noise(x,side*61)*5
+    const x0=Math.max(a,minX+2),x1=Math.min(b,-1840)
+    band(x0,x1,x=>center(x)-half(x)-8,x=>center(x)+half(x)+8,'#7c6854')
+    band(x0,x1,x=>center(x)-half(x),x=>center(x)+half(x),'#8b725b')
+    for(const track of [-1,1]){
+      band(x0,x1,x=>center(x)+track*17+noise(x,track*43)*4-3,
+        x=>center(x)+track*17+noise(x,track*43)*4+3,'#5c4943')
+      band(x0,x1,x=>center(x)+track*17+noise(x,track*43)*4+3,
+        x=>center(x)+track*17+noise(x,track*43)*4+5,'#a18565')
+    }
+  }
+  const oldTrack=x=>106-211*smooth((x+1280)/104)
+  const oldL=Math.max(a,-1900),oldR=Math.min(b,-846)
+  band(oldL,oldR,x=>oldTrack(x)-26,x=>oldTrack(x)+26,'#8a745d')
+  for(const sign of [-1,1])
+    band(oldL,oldR,x=>oldTrack(x)+sign*16-3,x=>oldTrack(x)+sign*16+3,'#584943')
+  const escort=x=>noise(x,3)*18
+  band(Math.max(a,-846),Math.min(b,1630),x=>escort(x)-42,x=>escort(x)+42,'#82705a')
+  band(Math.max(a,-846),Math.min(b,1630),x=>escort(x)-27,x=>escort(x)+27,'#8d785f')
+  band(Math.max(a,2085),b,x=>-44-noise(x,97)*9,x=>44+noise(x,23)*11,'#89725a')
+  // Trampled stubble and little wheel impressions, not raised objects.
+  // The palette is quiet under the red rider warnings and golden guide.
+  for(let row=-260;row<260;row+=22){
+    const shift=(Math.floor(row/22)%2)*14
+    for(let cell=Math.floor((left-40)/35)*35;cell<right+40;cell+=35){
+      const k=seed(cell,row,52),x=cell+shift+Math.floor(k*13),o=row+Math.round(seed(cell,row,55)*15)
+      if(x<minX+10||x>maxX-10||Math.abs(o)>w(x)-12||k<.31)continue
+      const inCamp=x<-1840,cent=Math.min(Math.abs(o-campOffset(x,-1)),Math.abs(o-campOffset(x,1)))
+      const road=inCamp?cent<32:x<-846?Math.abs(o-oldTrack(x))<26:Math.abs(o-escort(x))<38
+      const col=road?'#5f4c427c':k>.75?'#ae936283':'#4c423f80'
+      const len=4+Math.floor(k*13),yy=yAt(x)+o
+      poly(c,[[x,yy],[x+len,yy-1],[x+len-3,yy+2],[x+2,yy+3]],col)
+      if(!road&&k>.58){
+        const count=2+Math.floor(k*3)
+        for(let j=0;j<count;j++){
+          const xx=x+j*3,cy=yy+Math.round(seed(x,j,22)*4)
+          c.fillStyle=j%2?'#98805c':'#b19769';c.fillRect(xx,cy-2-Math.floor(k*4),1,2+Math.floor(k*4))
+        }
+      }
+      if(k>.89){
+        c.fillStyle='#4b3d39';c.fillRect(x+5,yy+5,4,1)
+        c.fillStyle='#a58b6d';c.fillRect(x+5,yy+4,3,1)
+      }
+    }
+  }
+  // The excavation continues into the surrounding bank, behind the
+  // actual redoubt ditch. Its central opening remains the single real plank.
+  const ditch=REDOUBT_TRENCH
+  if(ditch.right>left-80&&ditch.left<right+80){
+    for(const side of [-1,1]){
+      const dl=ditch.left,dr=ditch.right,off=side*(w(dl)+4),dest=off+side*86
+      poly(c,[q(dl,off),q(dr,off),q(dr-8,dest),q(dl+18,dest)],'#382c32')
+      poly(c,[q(dl,off),q(dl+10,off),q(dl+27,dest),q(dl+18,dest)],'#876a51')
+      poly(c,[q(dr-12,off),q(dr,off),q(dr-8,dest),q(dr-22,dest)],'#6c503f')
+    }
+  }
+  // Stone and gravel start before the ford; they give the changing
+  // shoreline a naturally worn approach, not a fresh checkerboard slab.
+  for(let x=Math.floor((left-40)/26)*26;x<right+40;x+=26){
+    if(x<1550||x>2160)continue
+    for(let o=-155;o<=155;o+=26){
+      const k=seed(x,o,41)
+      if(k<.39||Math.abs(o)>w(x)-10)continue
+      const xx=x+Math.round(k*12),off=o+Math.round(seed(x,o,8)*12)
+      poly(c,[q(xx-4,off),q(xx+1,off-2),q(xx+6,off+1),q(xx+3,off+3),q(xx-3,off+2)],k>.7?'#a49683':'#85776a')
+    }
+  }
+  // Abandoned gear sits farther from the action than the actual colliders.
+  for(const [x,side,key,scale] of [[-4410,-1,'cart',.64],[-3830,-1,'stump',.55],[-3200,1,'cart',.6],[-2290,-1,'rock',.65],[-1960,1,'standard',.5],[-490,-1,'standard',.68],[535,1,'cart',.75],[1100,-1,'stump',.7],[2240,1,'cart',.57],[2880,-1,'rock',.68]]){
+    if(!visible(x,150))continue
+    const y=yAt(x)+side*(w(x)+64+(side===1?45:0))
+    dot(c,x,y+3,30,8,'#3b3433')
+    prop(c,imgs,key,x,y,scale)
+  }
+}
 function paintGround(c, game, bounds, imgs) {
   const { left, top, right, bottom } = bounds
   const [edge, ground, trail, alternate, lamp, props] = PALETTES[game.data.style]
@@ -805,6 +1007,7 @@ function paintGround(c, game, bounds, imgs) {
     }
   }
   if(game.chapter===4&&!game.memory&&game.data.layout===2){paintRoyalShip(c,game,bounds,imgs);return}
+  if(game.chapter===8&&!game.memory){paintCrimsonField(c,game,bounds,imgs);paintFieldRedoubt(c,game,bounds,imgs,'static');return}
   if(game.chapter===7&&!game.memory){paintCountingHouse(c,game,bounds,imgs);paintMintTransfer(c,game,bounds,imgs,'static');return}
   if(game.chapter===5&&!game.memory){paintBeaconHills(c,game,bounds,imgs);paintTwinWatch(c,game,bounds,'static',0);return}
   const xx0 = Math.floor(left / 46) * 46 - 46
@@ -993,7 +1196,6 @@ function paintGround(c, game, bounds, imgs) {
   if(game.chapter===6&&!game.memory)paintOuterNave(c,game,bounds,'static',imgs)
   if(game.chapter===11&&!game.memory)paintClothArcade(c,game,bounds,imgs,'static')
   if(game.chapter===9&&!game.memory)paintGranaryYard(c,game,bounds,imgs,'static')
-  if(game.chapter===8&&!game.memory)paintFieldRedoubt(c,game,bounds,imgs,'static')
 }
 // The worn parade markings are set into rain-dark paving, not HUD rings.
 // Both chipped stone rank markers occupy precisely their collision footprint.
@@ -3637,15 +3839,6 @@ function paintFieldRedoubt(c,game,bounds,imgs,layer){
     poly(c,[q(a,lo,h),q(b,lo,h),q(b,hi,h),q(a,hi,h)],top)
   }
   if(layer==='static'){
-    // Ragged camps and wheel fragments remain outside the walkable rim.
-    for(let x=-4390;x<-1840;x+=207){
-      if(!visible(x,x+80))continue
-      const w=redoubtWidth(x),k=Math.floor((x+4390)/207)%3
-      if(w<210)continue
-      const side=k===1?1:-1
-      prop(c,imgs,k===0?'standard':k===1?'cart':'stump',x+36,yAt(x)+side*(w+(side===1?108:25)),.47+seed(x,k,8)*.15)
-      if(k===0)prop(c,imgs,'rock',x+105,yAt(x)-w-24,.44)
-    }
     const t=REDOUBT_TRENCH,w=redoubtWidth(t.left)+4
     if(visible(t.left,t.right)){
       const lo=t.gap-t.opening,hi=t.gap+t.opening
@@ -3670,20 +3863,39 @@ function paintFieldRedoubt(c,game,bounds,imgs,layer){
       if(!visible(a,z))continue
       if(kind==='shelter'){
         // Collapsed wagon shelter with missing canvas and broken rafters.
-        slab(a,z,lo,hi,16,'#7c695c','#4b3d3e')
+        slab(a,z,lo,hi,7,'#65534a','#423538')
+        const mid=(lo+hi)/2
+        // Exposed planks where the roof has torn away; torn cloth covers
+        // just three irregular runs of bays, not the entire structure.
+        for(let x=a+5;x<z-2;x+=14){
+          const e=Math.min(z-2,x+13),k=seed(x,7,39)
+          poly(c,[q(x,lo+5,8),q(e,lo+5,8),q(e,hi-7,8),q(x,hi-7,8)],k>.5?'#81684f':'#715941')
+          poly(c,[q(x+3,lo+11,9),q(x+5,lo+11,9),q(x+5,hi-23,9),q(x+3,hi-23,9)],'#a68b62')
+        }
+        const covered=x=>(x<a+112)||(x>a+178&&x<a+268)||(x>a+343&&x<a+425)
         for(let x=a+4;x<z-8;x+=28){
-          const h=26+Math.floor(seed(x,3,7)*16),mid=(lo+hi)/2
-          poly(c,[q(x,lo,16),q(x+6,lo,16),q(x+12,mid,h+13),q(x+5,mid,h+13)],'#b49b78')
-          poly(c,[q(x+5,mid,h+13),q(x+12,mid,h+13),q(x+13,hi,14),q(x+7,hi,14)],'#8a755e')
-          if(seed(x,8,12)>.38){
-            const end=Math.min(z,x+26),tear=5+Math.floor(seed(x,7,19)*9)
-            poly(c,[q(x,lo,16),q(end,lo,16),q(end+3,mid,h+8),q(x+5,mid,h+9)],'#63505b')
-            poly(c,[q(x+5,mid,h+9),q(end+3,mid,h+8),q(end+4,hi-tear,14+tear*.45),q(end-8,hi-5,15),q(x+8,hi,15)],'#82666a')
-            for(let row=0;row<3;row++){
-              const o=mid+(hi-mid)*row/3,roof=h+9-(h-5)*row/3
-              poly(c,[q(x+8,o,roof),q(end-2,o+1,roof),q(end,o+3,roof),q(x+8,o+2,roof)],row%2?'#9a7a74':'#634e57')
-            }
+          const h=29+Math.floor(seed(x,3,7)*18),end=Math.min(z,x+27)
+          const gone=seed(x,3,11)<.23
+          // Exposed ribs arch from the old wooden frame; some are snapped.
+          if(!gone){
+            poly(c,[q(x,lo+4,8),q(x+5,lo+4,8),q(x+11,mid,h+12),q(x+6,mid,h+12)],'#ac8a64')
+            poly(c,[q(x+6,mid,h+12),q(x+11,mid,h+12),q(x+15,hi-5,8),q(x+10,hi-5,8)],'#8a6a50')
+          }else{
+            poly(c,[q(x,lo+4,8),q(x+5,lo+4,8),q(x+4,lo+31,23),q(x+1,lo+28,23)],'#bd9a71')
+            poly(c,[q(x+9,hi-15,8),q(x+14,hi-12,8),q(end,hi-48,10),q(end-4,hi-50,10)],'#7b5d45')
           }
+          if(!covered(x))continue
+          const tear=12+Math.floor(seed(x,7,19)*24)
+          // Two different lengths of actual wrinkled canvas and the
+          // dark space under their ragged edges on the original footprint.
+          poly(c,[q(x,lo+5,9),q(end,lo+6,10),q(end+1,mid,h+8),q(x+5,mid,h+10)],'#6d555d')
+          poly(c,[q(x+5,mid,h+10),q(end+1,mid,h+8),q(end-2,hi-tear,15+tear*.35),
+            q(end-9,hi-tear-10,18+tear*.35),q(x+12,hi-8,12),q(x+6,hi-12,13)],'#977972')
+          for(let row=1;row<3;row++){
+            const o=mid+(hi-mid-tear)*row/3,roof=h+10-(h-6)*row/3
+            poly(c,[q(x+7,o,roof),q(end-3,o+1,roof-2),q(end-5,o+3,roof-2),q(x+9,o+2,roof)],row%2?'#b0907f':'#6a5158')
+          }
+          poly(c,[q(x+6,mid,h+10),q(end,mid,h+8),q(end-3,mid+3,h+8),q(x+7,mid+3,h+10)],'#c2a082')
         }
         for(let x=a+18;x<z-23;x+=67){
           // Splintered axle and a shaded wheel stay within the ruin's
@@ -3694,28 +3906,58 @@ function paintFieldRedoubt(c,game,bounds,imgs,layer){
           poly(c,[q(x+7,hi-7,8),q(x+47,hi-17,5),q(x+44,hi-12,4),q(x+5,hi-2,5)],'#ad8d66')
         }
       }else if(kind==='wagon'){
-        slab(a,z,lo,hi,18,'#796755','#50403c')
-        for(let x=a+5;x<z-8;x+=13){
-          const f=lo+5+Math.floor(seed(x,4,8)*12)
-          poly(c,[q(x,lo,19),q(x+3,lo,19),q(x+3,hi,19),q(x,hi,19)],'#ae9069')
-          poly(c,[q(x+4,f,19),q(x+10,f+2,19),q(x+9,hi-7,19),q(x+6,hi-11,19)],'#59433f')
+        // The wreck has a low bed, fractured sideboards and real wheel
+        // hubs. All surfaces still use the authored solid footprint.
+        slab(a,z,lo,hi,8,'#615041','#403431')
+        for(let o=lo+4;o<hi-3;o+=12){
+          const e=Math.min(hi-3,o+10),k=seed(a,o,15)
+          poly(c,[q(a+3,o,9),q(z-3,o,9),q(z-3,e,9),q(a+3,e,9)],k>.5?'#997b56':'#84694b')
+          poly(c,[q(a+5,o+2,10),q(a+22+Math.floor(k*28),o+2,10),q(a+25+Math.floor(k*28),o+3,10),q(a+5,o+3,10)],'#bd966b')
         }
-        for(const x of [a+13,z-13]){
-          const y=yAt(x)+hi-9
-          dot(c,x,y,10,12,'#332b2e','#876b4e')
-          dot(c,x,y,3,4,'#c1a47b')
-        }
-      }else{
-        slab(a,z,lo,hi,9,'#8d715d','#614847')
-        for(let x=a+4;x<z-4;x+=17)for(let o=lo+5;o<hi-5;o+=20){
-          const h=8+Math.floor(seed(x,o,10)*7)
-          poly(c,[q(x,o,h),q(x+12,o+1,h),q(x+16,o+10,h-2),q(x+2,o+12,h)],'#a38972')
-        }
-        if(kind==='stakes'){
-          for(let x=a+6;x<z-4;x+=18){
-            poly(c,[q(x,hi-3),q(x+5,hi-4),q(x+9,hi-3,29),q(x+4,hi-4,35)],'#8d7052')
+        for(const [o,end] of [[lo+2,false],[hi-3,true]]){
+          for(let x=a+3;x<z-3;x+=19){
+            const e=Math.min(z-3,x+17),h=15+Math.floor(seed(x,o,9)*15)
+            poly(c,[q(x,o,7),q(e,o,7),q(e,o,h-3),q(x+5,o,h),q(x,o,h-5)],end?'#775c45':'#9b7e58')
+            poly(c,[q(x+3,o,h-5),q(e-2,o,h-5),q(e-2,o,h-3),q(x+3,o,h-3)],'#b09266')
           }
         }
+        for(const x of [a+16,z-16]){
+          const y=yAt(x)+hi-13
+          dot(c,x,y,12,13,'#382d30','#9e8058')
+          for(let i=0;i<6;i++){
+            const t=i*Math.PI/3,dx=Math.cos(t)*9,dy=Math.sin(t)*10
+            poly(c,[[x-1,y-1],[x+dx-1,y+dy-1],[x+dx+1,y+dy+1],[x+1,y+1]],'#9e8058')
+          }
+          dot(c,x,y,3,4,'#d0aa72')
+        }
+        const x=a+(z-a)*.46
+        poly(c,[q(x-17,lo+14,12),q(x-12,lo+10,12),q(x+25,hi-9,14),q(x+20,hi-4,14)],'#47372f')
+        poly(c,[q(x-16,lo+14,14),q(x-11,lo+11,14),q(x+25,hi-9,15),q(x+19,hi-5,15)],'#b09770')
+      }else{
+        // The earthwork is an uneven raised mound, with darker exposed
+        // cuts and a crooked crest instead of broad flat roof tiles.
+        slab(a,z,lo,hi,4,'#816551','#553e3c')
+        for(let x=a;x<z;x+=16){
+          const e=Math.min(z,x+16),k=seed(x,lo,4)
+          const c0=lo+Math.max(3,(hi-lo)*(.26+k*.12)),c1=hi-Math.max(3,(hi-lo)*(.22+k*.08))
+          const h=9+Math.floor(k*8)
+          poly(c,[q(x,lo,4),q(e,lo,4),q(e,c0,h),q(x,c0,h+2)],'#9a7d5e')
+          poly(c,[q(x,c0,h+2),q(e,c0,h),q(e,c1,h),q(x,c1,h)],k>.5?'#8c7155':'#a18564')
+          poly(c,[q(x,c1,h),q(e,c1,h),q(e,hi,4),q(x,hi,4)],'#674c43')
+          for(let o=lo+7;o<hi-6;o+=20){
+            const d=seed(x,o,10)
+            if(d>.42)poly(c,[q(x+2,o,h*.65),q(Math.min(e,x+8),o+1,h*.65),q(e,o+4,h*.65),q(x+5,o+6,h*.65)],'#b19872')
+          }
+        }
+        if(kind==='stakes'){
+          for(let x=a+6;x<z-4;x+=15){
+            const h=23+Math.floor(seed(x,hi,41)*12),tip=x+3+Math.floor(seed(x,hi,5)*5)
+            poly(c,[q(x,hi-5),q(x+7,hi-5),q(x+7,hi-5,h-7),q(tip,hi-5,h),q(x,hi-5,h-8)],'#73583f')
+            poly(c,[q(x+1,hi-5,4),q(x+3,hi-5,4),q(tip,hi-5,h-4),q(x+1,hi-5,h-8)],'#b09165')
+          }
+          poly(c,[q(a+3,hi-5,13),q(z-3,hi-5,13),q(z-3,hi-5,16),q(a+3,hi-5,16)],'#644a39')
+        }
+
       }
     }
     const g=REDOUBT_GATE,w2=redoubtWidth(g.x)+4
