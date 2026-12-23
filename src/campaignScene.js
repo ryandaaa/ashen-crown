@@ -980,6 +980,204 @@ function paintCrimsonField(c,game,{left,top,right,bottom},imgs){
     prop(c,imgs,key,x,y,scale)
   }
 }
+// Ash quarter: the repair yard, dye courtyards and the old street are
+// connected by actual stonework. Burnt plots and fabric workshops beyond
+// the play surface give the place a city context without new collision.
+function paintMenderStreet(c,game,{left,top,right,bottom},imgs){
+  const path=game.data.path,yAt=x=>pathY(path,x),w=x=>game.widthAt(x)
+  const {minX,maxX}=game
+  const v=(x,o,h=0)=>[x,yAt(x)+o-h]
+  const noise=(x,y=0)=>Math.sin(x/89+y/67)*.49+Math.sin(x/37-y/43)*.27+Math.sin(x/17+y/29)*.16
+  const knots=[...path.map(([x])=>x),-6420,-6250,-4210,-3820,-3560,-3380,-1430,-1190]
+  const visible=(a,b,p=120)=>b>=left-p&&a<=right+p
+  function band(a,b,lo,hi,color,step=20,h=0){
+    if(b<=a)return
+    const xs=[a,b,...knots.filter(x=>x>a&&x<b)]
+    for(let x=Math.ceil(a/step)*step;x<b;x+=step)if(x>a)xs.push(x)
+    xs.sort((x,y)=>x-y)
+    const u=(x,o)=>typeof o==='function'?o(x):o
+    poly(c,[...xs.map(x=>v(x,u(x,lo),h)),...xs.reverse().map(x=>v(x,u(x,hi),h))],color)
+  }
+  const a=Math.max(minX,left-140),b=Math.min(maxX,right+140)
+  const l=left-160,r=right+160
+  c.fillStyle='#37343b';c.fillRect(left,top,right-left,bottom-top)
+  // Wide exterior landings beneath the rows of ruined and intact shops.
+  for(const side of [-1,1]){
+    const rim=x=>side*w(x),outer=x=>side*(w(x)+180)
+    band(l,r,rim,outer,'#453e43')
+    band(l,r,x=>side*(w(x)+11),x=>side*(w(x)+38),'#514a4c')
+    band(l,r,x=>side*(w(x)+39),x=>side*(w(x)+82),'#3e383e')
+    for(let x=Math.floor((left-100)/115)*115;x<right+100;x+=115){
+      const z=x+93+Math.round(seed(x,side,23)*17)
+      if(x<minX-80||x>maxX+110)continue
+      // The two outer rows are old plots, visibly separated from the
+      // combat floor by the real curb. Avoid covering the bridge outflow.
+      if(x<-4800&&z>-4945)continue
+      band(x,z,u=>side*(w(u)+43),u=>side*(w(u)+165),'#51484a',25)
+      band(x,z,u=>side*(w(u)+43),u=>side*(w(u)+49),'#72605b')
+      band(x,z,u=>side*(w(u)+158),u=>side*(w(u)+166),'#332f37')
+      // Burnt foundations and loose joists. Vertical faces are outside,
+      // never a new object that can intercept attacks.
+      if(x<-3950||seed(x,side,14)>.6){
+        const o=side*(w(x)+73),oo=side*(w(z)+73),h=13+Math.floor(seed(x,side,9)*10)
+        const near=o+side*47,nearZ=oo+side*47
+        poly(c,[v(x,o),v(z,oo),v(z,nearZ),v(x,near)],'#2e2b33')
+        poly(c,[v(x,o,h),v(z,oo,h),v(z,oo),v(x,o)],'#534447')
+        poly(c,[v(x,o,h),v(z,oo,h),v(z,oo+side*7,h),v(x,o+side*7,h)],'#8a7166')
+        for(let xx=x+5;xx<z-4;xx+=20){
+          const j=seed(xx,side,47),off=side*(w(xx)+73)
+          poly(c,[v(xx,off,h-2),v(xx+2,off,h-2),v(xx+2,off,1),v(xx,off,1)],'#382f37')
+          if(j>.52){
+            poly(c,[v(xx+1,off,h),v(xx+12,off+side*2,h+4),v(xx+16,off+side*9,h+3),v(xx+3,off+side*8,h)],'#806b61')
+            const d=12+Math.floor(j*20)
+            poly(c,[v(xx+4,off+side*12,2),v(xx+9,off+side*10,4),v(xx+22,off+side*d,4),v(xx+14,off+side*(d+3),1)],'#5e4c47')
+          }
+        }
+      }
+    }
+  }
+  // Far side silhouettes use existing city assets. Little low ruined plots
+  // on the foreground side stay out of the way of the player's feet and HUD.
+  for(let cell=Math.floor((left-180)/166)*166;cell<right+180;cell+=166){
+    const t=seed(cell,10,51),x=cell+Math.floor(t*32)
+    if(x<minX-35||x>maxX+45||x<-4770&&x>-5000||t<.2)continue
+    const y=yAt(x)-w(x)-69
+    const key=x<-3900?(t>.64?'ironhold_loft':'cottage'):x>-1330&&x<1150?(t>.68?'ironhold_toll':'cottage'):(t>.6?'tavern':'cottage')
+    const scale=.45+t*.13
+    dot(c,x,y+4,42,10,'#24232c')
+    c.save();c.filter=x<-3900?'brightness(65%) saturate(47%)':'brightness(77%) saturate(64%)'
+    prop(c,imgs,key,x,y,scale);c.restore()
+    if(t>.72){
+      const xx=x+55,yy=yAt(xx)-w(xx)-24
+      dot(c,xx,yy+2,13,5,'#2f2a30')
+      prop(c,imgs,'lamp',xx,yy,.44)
+    }
+  }
+  // Walkable courtyard paving. The floor rectangle is clipped to the true
+  // piecewise path; its grid is in world space (not warped at turning knots).
+  band(a,b,x=>-w(x),x=>w(x),'#595154')
+  c.save();c.beginPath()
+  const xs=[a,b,...knots.filter(x=>x>a&&x<b)]
+  for(let x=Math.ceil(a/18)*18;x<b;x+=18)if(x>a)xs.push(x)
+  xs.sort((x,y)=>x-y)
+  ;[...xs.map(x=>v(x,-w(x))),...xs.slice().reverse().map(x=>v(x,w(x)))].forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y))
+  c.closePath();c.clip()
+  const center=x=>x<-3820?Math.min(154,Math.max(0,Math.min((x+5890)*.95,(-5200-x)*.8))):x<-1190?165:0
+  for(let y=Math.floor(top/15)*15;y<bottom+15;y+=15){
+    const shift=(Math.abs(Math.floor(y/15))%2)*14
+    for(let cell=Math.floor((left-36-shift)/29)*29+shift;cell<right+35;cell+=29){
+      const j=seed(cell,y,10),x=cell+Math.floor((seed(cell,y,77)-.5)*4),xx=cell+29+Math.floor((seed(cell+29,y,77)-.5)*4)-1
+      const cy=y+7,xmid=(x+xx)/2,o=cy-yAt(xmid)
+      if(Math.abs(o)>w(xmid)+21||xmid<minX-30||xmid>maxX+30)continue
+      const burnt=xmid<-3820,dye=xmid>=-3380&&xmid<-1330,wet=xmid>=54&&xmid<=1180
+      const lane=Math.abs(Math.abs(o)-center(xmid))<32
+      const sweep=noise(xmid,cy)
+      const colors=burnt?(lane?['#716463','#6e6360','#766764','#6c5d5b']:['#5a5154','#5d5253','#5f5557','#564c51']):
+        dye?(lane?['#6e6565','#736a69','#716766','#6b6265']:['#625b60','#675e61','#685e61','#615960']):
+        wet?['#586168','#5c6368','#5b6065','#606469']:
+        ['#685f61','#6a6060','#665d62','#6d6463']
+      const tone=colors[Math.floor(j*4)]
+      // Worn individual flagstones, few angular chips, washed mortar.
+      poly(c,[[x+1,y+1],[xx-2,y+1],[xx,y+4],[xx-1,y+13],[x+3,y+14],[x,y+11],[x,y+3]],tone)
+      if(j>.23){
+        c.fillStyle='#a5908072';c.fillRect(x+3,y+1,Math.max(3,Math.floor((xx-x)*(.32+j*.24))),1)
+      }
+      c.fillStyle='#39303970';c.fillRect(x+3,y+13,Math.max(1,xx-x-6),1)
+      if(burnt&&!lane&&sweep>.23)c.fillStyle='#332d354b'
+      else if(wet&&sweep>.22)c.fillStyle='#374c5459'
+      else c.fillStyle='#4c41434d'
+      if(sweep>.18)c.fillRect(x+2,y+3,Math.max(2,xx-x-5),8)
+      if(j>.86){
+        poly(c,[[x+5,y+6],[x+9,y+4],[x+12,y+7],[x+9,y+10],[x+5,y+9]],'#3e363e')
+        c.fillStyle='#8b796d';c.fillRect(x+6,y+4,3,1)
+      }
+    }
+  }
+  // Dye and ash remain surface stains, not hazards. Their location follows
+  // the actual long dye trough and repair work (never the water/fire cue).
+  for(let cell=Math.floor((left-80)/53)*53;cell<right+80;cell+=53){
+    const j=seed(cell,61,10)
+    if(cell<-6230||cell>-1525||j<.42)continue
+    const dyed=cell>=-2110&&cell<=-1560
+    const o=(j>.7?1:-1)*(dyed?81+seed(cell,17,3)*33:96+seed(cell,17,3)*104)
+    const x=cell+Math.floor(j*19),len=12+Math.floor(j*31),width=4+Math.floor(seed(cell,22,10)*13)
+    const col=dyed?['#394f5b75','#5b3d4e76','#46635b70'][Math.floor(seed(cell,7,83)*3)]:'#39313b62'
+    poly(c,[v(x-len*.55,o),v(x-8,o-width),v(x+len*.35,o-width*.8),v(x+len,o+width*.3),v(x+len*.4,o+width),v(x-4,o+width*.7)],col)
+    if(j>.83)poly(c,[v(x+4,o-3),v(x+17,o-1),v(x+12,o+3),v(x+1,o+2)],'#a18d7760')
+  }
+  // A worn capstan foundation marks the actual wheel's swept circle,
+  // and the final street steps descend toward the market. Both are floor
+  // treatments only; they do not create extra blocking geometry.
+  const winch=game.data.beats.find(beat=>beat.kind==='capstan')
+  if(winch&&visible(winch.x-100,winch.x+100)){
+    const x=winch.x,y=winch.y
+    dot(c,x,y,CAPSTAN_RADIUS+13,CAPSTAN_RADIUS+13,'#51484e')
+    dot(c,x,y,CAPSTAN_RADIUS+8,CAPSTAN_RADIUS+8,'#716661')
+    dot(c,x,y,CAPSTAN_RADIUS-5,CAPSTAN_RADIUS-5,'#60575b')
+    for(let n=0;n<19;n++){
+      const angle=n*TAU/19,t=angle+.018,r=CAPSTAN_RADIUS+9,k=CAPSTAN_RADIUS-4
+      poly(c,[[x+Math.cos(angle)*k,y+Math.sin(angle)*k],[x+Math.cos(angle)*r,y+Math.sin(angle)*r],
+        [x+Math.cos(t)*r,y+Math.sin(t)*r],[x+Math.cos(t)*k,y+Math.sin(t)*k]],'#3b343c')
+    }
+    for(let n=0;n<5;n++){
+      const angle=n*TAU/5+1.12,rr=46+seed(n,10,3)*17
+      const xx=x+Math.cos(angle)*rr,yy=y+Math.sin(angle)*rr
+      poly(c,[[xx-8,yy-2],[xx+7,yy-3],[xx+9,yy],[xx-5,yy+2]],'#423942')
+    }
+  }
+  const stair=game.data.beats.at(-1)
+  if(stair&&visible(stair.x-85,stair.x+105)){
+    for(let x=stair.x-62;x<Math.min(maxX,stair.x+118);x+=18){
+      const z=Math.min(maxX,x+18)
+      band(x,z,-w(x)+7,w(x)-7,seed(x,5,2)>.5?'#766b66':'#6c605f',12)
+      band(x,Math.min(z,x+3),-w(x)+7,w(x)-7,'#443a42',12)
+      band(x+3,Math.min(z,x+5),-w(x)+7,w(x)-7,'#aa9380',12)
+    }
+  }
+  // The old tailor's alley has a stone-lined return gutter beside the
+  // shutter row; no new collider. Leave the actual cistern paths to their
+  // dynamic painter, with different material at the wet intake.
+  for(const side of [-1,1]){
+    band(Math.max(a,-1160),Math.min(b,54),x=>side*(w(x)-22),x=>side*(w(x)-16),'#413942')
+    band(Math.max(a,-1160),Math.min(b,54),x=>side*(w(x)-15),x=>side*(w(x)-13),'#978479')
+  }
+  c.restore()
+  // Low kerb stones on the exact walkable perimeter. Individual ledge
+  // segments follow pathY to prevent triangular seams at curves.
+  for(const side of [-1,1]){
+    band(a,b,x=>side*w(x),x=>side*(w(x)+8),side<0?'#968177':'#4d4349')
+    for(let x=Math.floor((left-48)/30)*30;x<right+48;x+=30){
+      if(x<minX||x>maxX)continue
+      const end=Math.min(maxX,x+28),j=seed(x,side,61)
+      band(x,end,u=>side*(w(u)-3),u=>side*(w(u)+5),j>.6?'#938076':'#786962',13,3)
+      band(x+1,Math.min(end,x+14+j*8),u=>side*(w(u)+1),u=>side*(w(u)+3),'#ac9987',12,3)
+    }
+  }
+  // The real rolling drain continues beyond both banks; its moving deck
+  // stays in paintMenderYard. Grounded masonry and darker water are static.
+  const bridge=MENDER_BRIDGE
+  if(visible(bridge.left,bridge.right)){
+    for(const side of [-1,1]){
+      const o=side*(w(bridge.left)+4),end=o+side*151
+      poly(c,[v(bridge.left,o),v(bridge.right,o),v(bridge.right-11,end),v(bridge.left+9,end)],'#252a32')
+      poly(c,[v(bridge.left,o),v(bridge.left+9,o),v(bridge.left+18,end),v(bridge.left+9,end)],'#756860')
+      poly(c,[v(bridge.right-9,o),v(bridge.right,o),v(bridge.right-11,end),v(bridge.right-21,end)],'#5d5355')
+      for(let off=o+side*10;side*(end-off)>10;off+=side*17){
+        const x=bridge.left+22+seed(off,3,2)*24
+        poly(c,[v(x,off),v(x+27,off-2),v(x+28,off),v(x-4,off+2)],'#465c5c')
+      }
+    }
+  }
+  for(const x of [minX,maxX]){
+    if(!visible(x,x,80))continue
+    const dir=x===minX?-1:1,wide=w(x),yy=yAt(x)
+    poly(c,[[x,yy-wide],[x+dir*17,yy-wide],[x+dir*17,yy+wide],[x,yy+wide]],'#77655f')
+    for(let o=-wide;o<wide;o+=20){
+      const z=Math.min(wide,o+18)
+      poly(c,[[x,yy+o],[x+dir*13,yy+o+1],[x+dir*13,yy+z],[x,yy+z]],seed(x,o,5)>.5?'#8b7970':'#66575b')
+    }
+  }
+}
 function paintGround(c, game, bounds, imgs) {
   const { left, top, right, bottom } = bounds
   const [edge, ground, trail, alternate, lamp, props] = PALETTES[game.data.style]
@@ -1007,6 +1205,7 @@ function paintGround(c, game, bounds, imgs) {
     }
   }
   if(game.chapter===4&&!game.memory&&game.data.layout===2){paintRoyalShip(c,game,bounds,imgs);return}
+  if(game.chapter===10&&!game.memory){paintMenderStreet(c,game,bounds,imgs);paintMenderYard(c,game,bounds,'static');paintTextileQuarter(c,game,bounds,imgs,'blocks');return}
   if(game.chapter===8&&!game.memory){paintCrimsonField(c,game,bounds,imgs);paintFieldRedoubt(c,game,bounds,imgs,'static');return}
   if(game.chapter===7&&!game.memory){paintCountingHouse(c,game,bounds,imgs);paintMintTransfer(c,game,bounds,imgs,'static');return}
   if(game.chapter===5&&!game.memory){paintBeaconHills(c,game,bounds,imgs);paintTwinWatch(c,game,bounds,'static',0);return}
@@ -1191,7 +1390,6 @@ function paintGround(c, game, bounds, imgs) {
       prop(c, imgs, 'lamp', lx, ly, 0.55)
     }
   }
-  if(game.chapter===10&&!game.memory){paintMenderYard(c,game,bounds,'static');paintTextileQuarter(c,game,bounds,imgs,'blocks')}
   if(game.chapter===12&&!game.memory){paintPublicApproach(c,game,bounds,'static',imgs);paintMusterYard(c,game,bounds)}
   if(game.chapter===6&&!game.memory)paintOuterNave(c,game,bounds,'static',imgs)
   if(game.chapter===11&&!game.memory)paintClothArcade(c,game,bounds,imgs,'static')
@@ -3057,25 +3255,40 @@ function paintMenderYard(c,game,bounds,part){
         slab(a,z,l,u,18,'#88786d','#55494a')
         for(let o=l+4;o<u-1;o+=14)poly(c,r(a+3,z-3,o,Math.min(u,o+11),18),seed(a,o,9)>.5?'#9b8a78':'#72635b')
       }else{
-        slab(a,z,l,u,7,'#58474a','#3b3138')
-        const cloth=['#8d655e','#887a65','#536c70','#735763','#ab8d6b']
-        for(let x=a+4;x<z-2;x+=18){
-          const o=l+8+seed(x,u,2)*17, v=Math.min(z-2,x+15)
-          const col=cloth[Math.floor(seed(x,l,6)*cloth.length)]
-          const h=kind==='rack'?24+Math.floor(seed(x,u,4)*8):13+Math.floor(seed(x,u,5)*5)
-          slab(x,v,o,u-3,h,col,'#51424a')
-          poly(c,[q(x+2,o+3,h+1),q(v-2,o+3,h+1),q(v-2,u-6,h+1),q(x+2,u-6,h+1)],col)
-          poly(c,r(x+4,Math.min(v,x+7),o+3,u-6,h+1),'#b59a85')
-          if(kind==='rack'){
-            const y=yAt(x)+u-3-h
-            c.fillStyle='#302a33';c.fillRect(x+2,y-2,Math.max(3,v-x-3),4)
-            c.fillStyle='#80705c';c.fillRect(x+4,y-1,Math.max(2,v-x-7),2)
+        slab(a,z,l,u,5,'#66524b','#45373b')
+        const cloth=['#82605c','#9d866c','#536c70','#735763','#a98a69']
+        if(kind==='rack'){
+          // Low wooden drying frames, a ripped cloth and a row of
+          // cylindrical bolts. Their base is the existing blocked rectangle.
+          for(const o of [l+6,u-6]){
+            for(const x of [a+4,z-6])slab(x,x+4,o-2,o+2,32,'#9c795c','#4f3d3a')
+            poly(c,r(a+3,z-3,o-2,o+2,32),'#c19a70')
+            poly(c,r(a+3,z-3,o-2,o+2,9),'#765742')
           }
-          for(let j=o+10;j<u-8;j+=13){
-            const f=seed(x,j,7)
-            if(f>.45)poly(c,r(x+1,v-1,j,j+1,h+1),'#4b4147')
+          for(let x=a+8;x<z-7;x+=20){
+            const v=Math.min(z-4,x+15),off=l+9+seed(x,l,2)*11,hi=u-8-seed(x,u,3)*14
+            const col=cloth[Math.floor(seed(x,l,6)*cloth.length)]
+            if(seed(x,l,7)>.22){
+              poly(c,[q(x,off,28),q(v,off,27),q(v,hi,8),q(x+Math.min(4,v-x),hi-7,7),q(x,hi,10)],col)
+              poly(c,[q(x+2,off,29),q(x+4,off,28),q(x+4,hi-7,9),q(x+2,hi-10,9)],'#b29b83')
+              for(let o=off+10;o<hi-7;o+=17)poly(c,[q(x+4,o,22),q(v-2,o-1,22),q(v-2,o+1,22),q(x+4,o+2,22)],'#4e40495d')
+            }
+            // Rolled hem resting on the straw-dark drying bed.
+            const y=yAt(x)+hi-7
+            dot(c,x+7,y,7,4,'#3e3036')
+            dot(c,x+7,y-3,6,3,col)
+            dot(c,x+7,y-3,2,1,'#c2a78c')
+          }
+        }else{
+          for(let x=a+4;x<z-4;x+=19){
+            const v=Math.min(z-3,x+16),k=seed(x,u,4),o=l+5+k*6,h=13+Math.floor(k*8)
+            const col=cloth[Math.floor(seed(x,l,6)*cloth.length)]
+            slab(x,v,o,u-3,h,col,'#51424a')
+            for(let t=4;t<h-2;t+=4)poly(c,[q(x+1,u-3,t),q(v-1,u-3,t),q(v-1,u-3,t+1),q(x+1,u-3,t+1)],'#a88f7e')
+            poly(c,r(x+4,Math.min(v,x+7),o+2,u-4,h+1),'#c8b298')
           }
         }
+
       }
     }
     if(visible(b.left,b.right)){
@@ -3269,14 +3482,23 @@ function paintTextileQuarter(c,game,bounds,imgs,part){
     for(const o of [lo,hi]){
       slab(a-3,b+3,o-4,o+4,40,'#8e755d','#544139')
     }
-    poly(c,[q(a,lo,42),q(b,lo,42),q(b,hi,42),q(a,hi,42)],'#96795d')
     if(!open){
+      poly(c,[q(a,lo,42),q(b,lo,42),q(b,hi,42),q(a,hi,42)],'#96795d')
       for(let o=lo+4;o<hi;o+=9){
         poly(c,quad(a+3,b-3,o,Math.min(hi,o+7),35),seed(g.x,o,3)>.5?'#c5a27a':'#9c775a')
         poly(c,[q(a+3,o,35),q(b-3,o,35),q(b-3,o,0),q(a+3,o,0)],'#6e4c3d')
       }
       poly(c,[q(a,lo,12),q(b,lo,12),q(b,hi,12),q(a,hi,12)],'#675142')
-    }else poly(c,[q(a+1,lo,35),q(b-1,lo,35),q(b-1,hi,35),q(a+1,hi,35)],'#7f6553')
+    }else{
+      // Cut away the raised frame overhead so the player's true aperture
+      // is visible from either side; the catches remain on both posts.
+      for(const o of [lo,hi]){
+        poly(c,quad(a-3,b+3,o-5,o+5,42),'#c7a37a')
+        poly(c,quad(a-1,b+1,o-3,o+3,39),'#6c5343')
+      }
+      poly(c,quad(a+1,b-1,lo+5,hi-5),'#bea47c30')
+      for(const o of [lo+6,hi-6])poly(c,quad(a-6,b+6,o-1,o+1),'#a18c70')
+    }
     if(g.kind==='counterweight'){
       const x=g.x-38,o=g.gap,y=yAt(x)+o
       c.fillStyle='#45373a';c.fillRect(x-11,y-49,6,51);c.fillRect(x+12,y-49,6,51)
