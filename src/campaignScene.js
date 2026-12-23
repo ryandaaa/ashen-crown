@@ -157,6 +157,25 @@ function paintGround(c, game, bounds, imgs) {
   const path = game.data.path
   c.fillStyle = edge
   c.fillRect(left, top, right - left, bottom - top)
+  if(game.chapter===9&&!game.memory){
+    // Beyond the walkable yard, the settlement sits on banks rising into
+    // the northern hills. A dark snow shelf grounds the trees and houses;
+    // the lighter player surface retains its distinct bounded edge.
+    for(let x=-4370;x<-1470;x+=23){
+      if(x<left-46||x>right+46)continue
+      const e=Math.min(-1470,x+23)
+      for(const side of [-1,1]){
+        const foot=(u)=>pathY(path,u)+side*(granaryWidth(u)-4)
+        const lip=(u)=>pathY(path,u)+side*(granaryWidth(u)+37+Math.sin(u/75)*12)
+        const ridge=(u)=>pathY(path,u)+side*(granaryWidth(u)+135+Math.sin(u/88)*39+Math.sin(u/35)*7)
+        poly(c,[[x,pathY(path,x)],[e,pathY(path,e)],[e,foot(e)],[x,foot(x)]],'#9dabb0')
+        poly(c,[[x,foot(x)],[e,foot(e)],[e,ridge(e)],[x,ridge(x)]],side<0?'#798990':'#6e818b')
+        poly(c,[[x,foot(x)],[e,foot(e)],[e,lip(e)],[x,lip(x)]],side<0?'#8d9fa5':'#81959e')
+        // Irregular crest catches a thin strip of colder diffuse light.
+        poly(c,[[x,ridge(x)],[e,ridge(e)],[e,ridge(e)-side*9],[x,ridge(x)-side*7]],'#a0afb5')
+      }
+    }
+  }
   const xx0 = Math.floor(left / 46) * 46 - 46
   const yy0 = Math.floor(top / 12) * 12 - 24
   for (let y = yy0; y < bottom + 24; y += 12) {
@@ -174,6 +193,11 @@ function paintGround(c, game, bounds, imgs) {
       const r = seed(x, y, salt)
       const inside = internalShip(game, x)
       const arcade=game.chapter===11&&!game.memory&&x>=-4550&&x<=-1831
+      const winterYard=game.chapter===9&&!game.memory&&x>=-4370&&x<=-1470
+      // Broad drifts follow the wind, not the diamond tiling. The wheel-rutted
+      // road is packed and dirty; the smooth blue loading ice is painted separately.
+      const drift=Math.sin(x/109+y/43)*.55+Math.sin(x/59-y/73)*.3
+      const packed=Math.abs(dy)<39+Math.sin(x/91)*13
       poly(
         c,
         [
@@ -182,7 +206,9 @@ function paintGround(c, game, bounds, imgs) {
           [x + 23, y],
           [x, y + 12],
         ],
-        arcade
+        winterYard
+          ? (packed ? (drift>.22?'#929c9d':'#879496') : (drift>.36?'#b2c0c3':drift>-.20?'#a7b6bb':'#98a9af'))
+          : arcade
           ? (Math.abs(dy)<47 ? ['#645b53','#605952','#6b6056','#5a5553'][Math.floor(r*4)] : ['#4a464b','#514b4b','#56504d','#48444b'][Math.floor(r*4)])
           : inside
           ? r < 0.34
@@ -196,6 +222,20 @@ function paintGround(c, game, bounds, imgs) {
               ? alternate
               : ground,
       )
+      if(winterYard){
+        // Sparse horizontal wind scallops and exposed grit, never a tile outline.
+        if(r>.42){
+          c.fillStyle=packed?'#748387':'#c2cdd0'
+          c.fillRect(x-12,y-1,5+Math.floor(r*10),1)
+          c.fillRect(x-5,y-2,4+Math.floor(r*4),1)
+        }
+        if(packed&&Math.abs(Math.abs(dy)-21)<10){
+          c.fillStyle='#65777c88'
+          c.fillRect(x-16,y+1,30,2)
+          c.fillStyle='#bbc5c3';c.fillRect(x-12,y+3,17,1)
+        }
+        continue
+      }
       c.fillStyle = edge
       c.fillRect(x - 6, y + 5, Math.floor(r * 13 + 2), 1)
       if (r > 0.63) c.fillRect(x + 7, y - 4, 6, 1)
@@ -271,6 +311,7 @@ function paintGround(c, game, bounds, imgs) {
     if (x < left - 260 || x > right + 260) continue
     if(game.chapter===11&&!game.memory&&x>=-4550&&x<=-1831)continue
     if(game.chapter===6&&!game.memory&&x>=-4380&&x<=-1760)continue
+    if(game.chapter===9&&!game.memory&&x>=-4370&&x<=-1470)continue
     const side = i % 3 === 1 ? 1 : -1
     const wide=game.widthAt?.(x)??game.width
     const fy = y + side * (game.data.style === 'ship' && i > 0 ? wide - 19 : wide + 12)
@@ -2502,20 +2543,31 @@ function paintGranaryYard(c,game,bounds,imgs,layer){
       // A frosted loading surface: not a bottomless river. Its packed
       // outer strips remain grippy and the interior retains momentum.
       poly(c,[q(ice.left,-ice.half),q(ice.right,-ice.half),q(ice.right,ice.half),q(ice.left,ice.half)],'#607f8d')
-      for(let x=ice.left;x<ice.right;x+=36){
-        const z=Math.min(ice.right,x+36)
-        for(let o=-ice.half;o<ice.half;o+=17){
-          const b=Math.min(ice.half,o+17)
-          const shade=seed(x,o,13),top=shade>.65?'#8eaab1':shade>.3?'#76949e':'#6c8997'
-          poly(c,[q(x,o),q(z-1,o+2),q(z,b-1),q(x+2,b)],top)
-          if(seed(x,o,5)>.61){
-            const off=o+Math.floor(seed(x,o,9)*9)
-            poly(c,[q(x+3,off),q(z-7,off-1),q(z-6,off+1),q(x+4,off+2)],'#b6d0d2')
-          }
+      // Broad compacted glaze with long irregular streaks left by runners.
+      // No fractures or hole motifs here: this is solid loading ice.
+      for(let x=ice.left;x<ice.right;x+=18){
+        const z=Math.min(ice.right,x+18)
+        for(let o=-ice.half;o<ice.half;o+=45){
+          const end=Math.min(ice.half,o+45)
+          const a=o===-ice.half?o:Math.max(-ice.half,o+Math.sin(x/57+o/40)*10)
+          const b=o===-ice.half?o:Math.max(-ice.half,o+Math.sin(z/57+o/40)*10)
+          const h=end===ice.half?end:Math.min(ice.half,end+Math.sin(x/57+end/40)*10)
+          const j=end===ice.half?end:Math.min(ice.half,end+Math.sin(z/57+end/40)*10)
+          const tone=(Math.floor((o+ice.half)/45)%3)
+          poly(c,[q(x,a),q(z,b),q(z,j),q(x,h)],['#789aaa','#7193a3','#6e8e9f'][tone])
+        }
+      }
+      for(let x=ice.left+9;x<ice.right-14;x+=41){
+        const z=Math.min(ice.right,x+35+Math.round(seed(x,8,51)*52))
+        for(let o=-ice.half+10;o<ice.half-10;o+=33){
+          if(seed(x,o,88)<.48)continue
+          const shift=Math.floor(seed(x,o,16)*18),v=Math.min(ice.half-3,o+shift)
+          poly(c,[q(x,v),q(z,v-2),q(z-5,v),q(x+6,v+2)],'#aac2c9')
+          if(seed(x,o,3)>.7)poly(c,[q(x+8,v+5),q(z-6,v+4),q(z-12,v+5),q(x+11,v+6)],'#91b0bd')
         }
         for(const side of [-1,1]){
-          const a=side*ice.half,b=a+side*(10+Math.round(seed(x,side,12)*8))
-          poly(c,[q(x,a),q(z,a),q(z,b),q(x,b)],'#bdc9cc')
+          const u=Math.min(ice.right,x+41),a=side*ice.half,b=a+side*(10+Math.round(seed(x,side,12)*8))
+          poly(c,[q(x-9,a),q(u,a),q(u,b),q(x-9,b)],'#bdc9cc')
         }
       }
     }
@@ -2526,6 +2578,12 @@ function paintGranaryYard(c,game,bounds,imgs,layer){
       const w=granaryWidth(x)
       if(w<195)continue
       const side=Math.floor((x+4260)/182)%3
+      // Drift against the yard boundary; no decorative mound on passable ice.
+      for(const sign of [-1,1]){
+        const o=sign*(w+9)
+        poly(c,[q(x-38,o),q(x-18,o+sign*18),q(x+20,o+sign*25),q(x+67,o+sign*12),q(x+87,o),q(x+35,o-sign*3)],'#9eafb6')
+        poly(c,[q(x-30,o+sign*5),q(x-10,o+sign*19),q(x+21,o+sign*21),q(x+63,o+sign*8),q(x+20,o+sign*10)],'#c1ccd0')
+      }
       if(side===0){
         // Existing pixel-art cottage silhouettes, muted for an abandoned
         // winter village. Their entire footprint is outside the road.
@@ -2537,29 +2595,63 @@ function paintGranaryYard(c,game,bounds,imgs,layer){
         dot(c,x,yAt(x)-w-21,27,6,'#72858e')
         prop(c,imgs,'pine',x,yAt(x)-w-26,.47+seed(x,3,7)*.16)
       }
-      if(side===1)prop(c,imgs,'pine',x+71,yAt(x)+w+112,.48)
+      if(side===1){
+        prop(c,imgs,'pine',x+71,yAt(x)+w+112,.48)
+        prop(c,imgs,'pine',x+122,yAt(x)+w+141,.36)
+      }
     }
     for(const {x0:a,x1:z,o0:lo,o1:hi,kind} of GRANARY_BLOCKS){
       if(!visible(a,z))continue
       if(kind==='granary'){
         const mid=(lo+hi)/2
-        slab(a,z,lo,hi,28,'#8f9b99','#665a54')
-        poly(c,[q(a,lo,28),q(z,lo,28),q(z,mid,67),q(a,mid,67)],'#c0cdd0')
-        poly(c,[q(a,mid,67),q(z,mid,67),q(z,hi,28),q(a,hi,28)],'#9eb3b9')
-        for(let x=a+9;x<z-5;x+=23){
-          const off=seed(x,4,9)*7
-          poly(c,[q(x,mid,67),q(x+2,mid,67),q(x+7,hi-off,28+off/2),q(x+4,hi-off,28+off/2)],'#7f9ba3')
-          for(let row=0;row<4;row++){
-            const o=mid+(hi-mid)*row/4,roof=67-39*row/4
-            const j=3+Math.floor(seed(x,row,7)*5),end=Math.min(z-2,x+21)
-            poly(c,[q(x+j,o,roof),q(end,o,roof),q(end,o+2,roof),q(x+j-2,o+2,roof)],row%2?'#d0dadb':'#859da6')
-          }
-          if(seed(x,2,7)>.45)poly(c,[q(x,hi-5,31),q(x+17,hi-5,31),q(x+16,hi,28),q(x,hi,28)],'#e5e9e2')
+        // The empty store is a raised timber granary with a stone sill,
+        // boarded intake doors and a steep frost-laden shingle roof.
+        poly(c,[q(a,lo),q(z,lo),q(z,hi),q(a,hi)],'#53656d')
+        poly(c,[q(a,hi,48),q(z,hi,48),q(z,hi),q(a,hi)],'#60544c')
+        poly(c,[q(a,lo,48),q(a,hi,48),q(a,hi),q(a,lo)],'#443f40')
+        poly(c,[q(a,hi,12),q(z,hi,12),q(z,hi),q(a,hi)],'#75848a')
+        for(let x=a+5;x<z-4;x+=22){
+          const e=Math.min(z-2,x+20)
+          poly(c,[q(x,hi,46),q(e,hi,46),q(e,hi,13),q(x,hi,13)],seed(x,hi,4)>.5?'#786654':'#6a5a50')
+          poly(c,[q(x+3,hi,43),q(x+5,hi,43),q(x+5,hi,14),q(x+3,hi,14)],'#51483f')
+          poly(c,[q(x,hi,10),q(e,hi,10),q(e,hi,3),q(x,hi,3)],'#879296')
         }
-        poly(c,[q(a,mid-1,69),q(z,mid-1,69),q(z,mid+4,67),q(a,mid+4,67)],'#dce5e4')
-        for(let x=a+27;x<z-40;x+=78){
-          poly(c,[q(x,hi,24),q(x+42,hi,24),q(x+42,hi,3),q(x,hi,3)],'#393a3e')
-          for(let u=4;u<41;u+=9)poly(c,[q(x+u,hi,23),q(x+u+2,hi,23),q(x+u+2,hi,5),q(x+u,hi,5)],'#82776b')
+        for(let x=a+37;x<z-36;x+=113){
+          poly(c,[q(x,hi,41),q(x+48,hi,41),q(x+48,hi,11),q(x,hi,11)],'#383b3e')
+          for(let j=3;j<45;j+=8)poly(c,[q(x+j,hi,39),q(x+j+6,hi,39),q(x+j+6,hi,12),q(x+j,hi,12)],'#544841')
+          poly(c,[q(x+4,hi,36),q(x+44,hi,17),q(x+44,hi,12),q(x+4,hi,31)],'#948275')
+          poly(c,[q(x-3,hi,43),q(x+51,hi,43),q(x+51,hi,39),q(x-3,hi,39)],'#ae9780')
+        }
+        for(let x=a;x<=z;x+=92){
+          poly(c,[q(x,hi,48),q(Math.min(z,x+5),hi,48),q(Math.min(z,x+5),hi,8),q(x,hi,8)],'#403a39')
+        }
+        const ridge=102,eave=48
+        poly(c,[q(a,lo,eave),q(z,lo,eave),q(z,mid,ridge),q(a,mid,ridge)],'#9eafb3')
+        poly(c,[q(a,mid,ridge),q(z,mid,ridge),q(z,hi,eave),q(a,hi,eave)],'#687b82')
+        poly(c,[q(a,lo,eave),q(a,mid,ridge),q(a,hi,eave)],'#534c48')
+        // Individually staggered shingle courses still visible where wind
+        // scoured the roof bare. Snow stays collected at the ridge and eaves.
+        for(const side of [-1,1]){
+          const edgeO=side<0?lo:hi
+          for(let row=0;row<8;row++){
+            const t=row/8,u=(row+1)/8,o=mid+(edgeO-mid)*t,b=mid+(edgeO-mid)*u
+            const h=ridge-(ridge-eave)*t,h2=ridge-(ridge-eave)*u
+            for(let x=a+(row%2?-12:0);x<z;x+=24){
+              const x0=Math.max(a,x),x1=Math.min(z,x+23)
+              const r=seed(x,row,21),snow=row<2||row===7||Math.sin(x/41+row*.8)>.16+r*.35
+              const fill=snow?(side<0?(r>.4?'#c6d1d3':'#b3c3c7'):(r>.5?'#b1c4c9':'#9cB2b8')):(side<0?'#788c92':r>.5?'#6b7d84':'#66747c')
+              poly(c,[q(x0,o,h),q(x1,o,h),q(x1,b,h2),q(x0,b,h2)],fill)
+              if(snow&&r>.57)poly(c,[q(x0+1,b,h2+1),q(x1-3,b,h2+1),q(x1-3,b,h2-1),q(x0+2,b,h2-1)],'#d9e0df')
+            }
+          }
+        }
+        poly(c,[q(a,mid-2,ridge+3),q(z,mid-2,ridge+3),q(z,mid+3,ridge),q(a,mid+3,ridge)],'#e2e8e6')
+        // Thin eave shadow and uneven icicles terminate above the wall.
+        poly(c,[q(a,hi,eave),q(z,hi,eave),q(z,hi,eave-4),q(a,hi,eave-4)],'#3c4d55')
+        for(let x=a+8;x<z-5;x+=12){
+          if(seed(x,hi,5)<.4)continue
+          const h=3+Math.floor(seed(x,hi,9)*8)
+          poly(c,[q(x,hi,eave),q(x+4,hi,eave),q(x+2,hi,eave-h)],'#c5d8da')
         }
       }else if(kind==='sacks'){
         slab(a,z,lo,hi,8,'#888477','#5b5750')
@@ -2583,10 +2675,21 @@ function paintGranaryYard(c,game,bounds,imgs,layer){
     }
     const g=GRANARY_GATE,w=granaryWidth(g.x)+5
     if(visible(g.x-g.half,g.x+g.half)){
-      slab(g.x-g.half,g.x+g.half,-w,g.gap-g.opening,25,'#a7b5b6','#596b72')
-      slab(g.x-g.half,g.x+g.half,g.gap+g.opening,w,25,'#a7b5b6','#596b72')
-      for(const o of [g.gap-g.opening,g.gap+g.opening])
-        slab(g.x-18,g.x+18,o-5,o+5,37,'#c6d0d0','#718184')
+      // A continuous windbreak of dressed stones, its opening framed
+      // by dark post sockets. Every stone stays on the solid fence line.
+      for(const [lo,hi] of [[-w,g.gap-g.opening],[g.gap+g.opening,w]]){
+        slab(g.x-g.half,g.x+g.half,lo,hi,25,'#a7b5b6','#596b72')
+        for(let o=lo;o<hi;o+=13){
+          const z=Math.min(hi,o+11),h=24+Math.floor(seed(g.x,o,6)*3)
+          slab(g.x-g.half+1,g.x+g.half-1,o,z,h,'#98a9ae','#65767b')
+          poly(c,[q(g.x-9,o+1,h+1),q(g.x+6,o+1,h+1),q(g.x+8,z-1,h),q(g.x-7,z-1,h)],'#cad4d3')
+        }
+      }
+      for(const o of [g.gap-g.opening,g.gap+g.opening]){
+        slab(g.x-15,g.x+15,o-5,o+5,37,'#d0dad9','#65757b')
+        slab(g.x-7,g.x+7,o-3,o+3,51,'#62564d','#433b3a')
+        slab(g.x-8,g.x+8,o-4,o+4,53,'#b5c4c5','#65564c')
+      }
     }
     return
   }
@@ -2594,10 +2697,14 @@ function paintGranaryYard(c,game,bounds,imgs,layer){
   if(visible(g.x-70,g.x+70)){
     const open=game.granaryPhase>=g.opens,lo=g.gap-g.opening,hi=g.gap+g.opening
     if(!open){
-      slab(g.x-g.half,g.x+g.half,lo,hi,26,'#aaa89a','#645950')
-      for(let o=lo+4;o<hi;o+=9)poly(c,[q(g.x-11,o,26),q(g.x+11,o,26),q(g.x+11,o+3,26),q(g.x-11,o+3,26)],'#c2bdac')
-      poly(c,[q(g.x-14,lo,14),q(g.x-14,hi,14),q(g.x-14,hi,19),q(g.x-14,lo,19)],'#746856')
-    }else slab(g.x+13,g.x+79,lo-5,lo+5,26,'#aaa89a','#645950')
+      slab(g.x-g.half,g.x+g.half,lo,hi,27,'#75624e','#493c36')
+      for(let o=lo+4;o<hi;o+=9){
+        poly(c,[q(g.x-11,o,28),q(g.x+11,o,28),q(g.x+11,o+6,28),q(g.x-11,o+6,28)],'#9b876e')
+      }
+      poly(c,[q(g.x-14,lo,27),q(g.x-14,hi,27),q(g.x-14,hi,20),q(g.x-14,lo,20)],'#443b37')
+      poly(c,[q(g.x-14,lo+3,25),q(g.x-14,hi-3,25),q(g.x-14,hi-3,28),q(g.x-14,lo+3,28)],'#b59a6b')
+      slab(g.x-13,g.x-9,g.gap-5,g.gap+5,32,'#b9a57c','#685b4d')
+    }else slab(g.x+13,g.x+79,lo-5,lo+5,26,'#9b876e','#645950')
     const x=g.x-47,y=yAt(x)+g.gap
     dot(c,x,y,10,5,'#465561');c.fillStyle='#827568';c.fillRect(x-3,y-25,6,25)
     c.fillStyle=open?'#82988a':'#e0c398';c.fillRect(x-8,y-21,16,4)
