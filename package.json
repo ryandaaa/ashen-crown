@@ -21,6 +21,7 @@
     "test:banner-ford": "node scripts/check-banner-ford.mjs",
     "test:field-charge": "node scripts/check-field-charge.mjs",
     "test:banner": "node scripts/check-banner.mjs",
+    "test:ship-transition": "node scripts/check-ship-transition.mjs",
     "test:rolling-cargo": "node scripts/check-rolling-cargo.mjs",
     "test:ossuary": "node scripts/check-ossuary.mjs",
     "test:relay": "node scripts/check-relay.mjs",

@@ -150,6 +150,263 @@ function prop(c, imgs, key, x, y, scale) {
   )
 }
 
+// Draw the actual continuous royal ship as a cutaway. The walking deck
+// keeps exactly the existing corridor boundary; bulkheads, rigging, and the
+// raised ends are beyond it. All x coordinates are world-space so cached
+// 768px strips meet without resetting plank seams or hull strakes.
+function paintRoyalShip(c,game,{left,top,right,bottom},imgs) {
+  const path=game.data.path,{minX,maxX,width}=game
+  const yAt=x=>pathY(path,x)
+  const line=(points,color,w=1)=>{
+    c.strokeStyle=color;c.lineWidth=w;c.beginPath()
+    points.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.stroke()
+  }
+  const ribbon=(a,b,lo,hi,color)=>{
+    if(b<=a||b<left-3||a>right+3)return
+    const xs=[a,...path.filter(([x])=>x>a&&x<b).map(([x])=>x),b]
+    const offset=(x,v)=>yAt(x)+(typeof v==='function'?v(x):v)
+    poly(c,[...xs.map(x=>[x,offset(x,lo)]),...xs.reverse().map(x=>[x,offset(x,hi)])],color)
+  }
+  const a=Math.max(minX,left-180),b=Math.min(maxX,right+180)
+  // Broken horizontal wave crests catch the lee of the hull, not brown
+  // specks in a void. The darker waterline follows the entire vessel.
+  for(let x=Math.floor(left/67)*67-67;x<right+67;x+=67){
+    for(let y=Math.floor(top/41)*41;y<bottom+41;y+=41){
+      const r=seed(x,y,4),xx=x+Math.floor(r*42),yy=y+Math.floor(seed(x,y,6)*27)
+      if(r<.29)continue
+      const n=14+Math.floor(seed(x,y,9)*40)
+      c.fillStyle=r>.88?'#2a4a54':'#1d3945';c.fillRect(xx,yy,n,2)
+      if(r>.72){c.fillStyle='#24434e';c.fillRect(xx+5,yy+3,n*.55,1)}
+    }
+  }
+  // Thick projecting clinker strakes and lower dark waterline. Upper deck
+  // boundary remains precisely +/-width, even where its route bends.
+  ribbon(a,b,width+36,width+79,'#101f2b')
+  ribbon(a,b,width+12,width+57,'#34282e')
+  ribbon(a,b,width+39,width+55,'#533b36')
+  ribbon(a,b,width+37,width+40,'#8c6650')
+  ribbon(a,b,width+23,width+36,'#634739')
+  ribbon(a,b,width+20,width+23,'#98745a')
+  ribbon(a,b,width+4,width+20,'#795544')
+  ribbon(a,b,width+2,width+5,'#b28b5e')
+  ribbon(a,b,width+56,width+60,'#26505a')
+  ribbon(a,b,width+61,width+63,'#36555d')
+  for(let x=minX+24+Math.max(0,Math.floor((left-minX-24)/81))*81;x<Math.min(maxX,right+81);x+=81){
+    const y=yAt(x)+width
+    poly(c,[[x-6,y+7],[x,y+7],[x-5,y+52],[x-11,y+52]],'#35292d')
+    line([[x-6,y+10],[x-11,y+49]],'#987354',1)
+    if(seed(x,0,5)>.45)c.fillRect(x-1,y+28,3,2)
+  }
+  // Raised, capped bow and stern extend outside the playable end walls.
+  for(const [end,sign] of [[minX,-1],[maxX,1]]){
+    if(end<left-180||end>right+180)continue
+    const y=yAt(end),tip=end+sign*152
+    const outline=[[end,y-width-9],[end+sign*70,y-width+11],[tip,y-6],
+      [end+sign*73,y+width-8],[end,y+width+1]]
+    poly(c,outline.map(([x,y])=>[x,y+79]),'#101f2b')
+    poly(c,outline.map(([x,y])=>[x,y+60]),'#36555d')
+    poly(c,outline.map(([x,y])=>[x,y+56]),'#34282e')
+    poly(c,outline.map(([x,y])=>[x,y+40]),'#533b36')
+    poly(c,outline.map(([x,y])=>[x,y+36]),'#8c6650')
+    poly(c,outline.map(([x,y])=>[x,y+23]),'#634739')
+    poly(c,outline.map(([x,y])=>[x,y+20]),'#98745a')
+    poly(c,outline.map(([x,y])=>[x,y+5]),'#795544')
+    poly(c,outline,'#493932')
+    for(let j=-66;j<=66;j+=22){
+      const dx=sign*(109-Math.abs(j)*.8)
+      line([[end,y+j],[end+dx,y+j*.36]],'#85694f',2)
+    }
+    // A raised timber stem and mooring bitt on the inaccessible end cap.
+    const stem=end+sign*94
+    poly(c,[[stem-16,y+3],[stem+16,y+3],[stem+10,y+16],[stem-10,y+16]],'#30272a')
+    c.fillStyle='#8c674a';c.fillRect(stem-6,y-32,12,40)
+    c.fillStyle='#b99565';c.fillRect(stem-18,y-30,36,6)
+    for(let i=0;i<3;i++)dot(c,stem-sign*25,y+20,18-i*4,7-i*1.5,'#49392f','#a28967')
+    line(outline,'#a58256',5)
+    line([[end,y-width],[end,y+width]],'#332a2d',12)
+    line([[end-1,y-width],[end-1,y+width]],'#ae8557',3)
+    for(let j=-89;j<=89;j+=30){
+      c.fillStyle='#29252b';c.fillRect(end-3,y+j-23,6,24)
+      c.fillStyle='#b08b61';c.fillRect(end-5,y+j-25,10,3)
+    }
+  }
+  // Long staggered boards across the route. Distinguish pitch-stained
+  // bilge and chart room from the rain-washed upper planks, with quieter
+  // contrast than the foreground figures/telegraphs. No false obstacle.
+  ribbon(a,b,-width,width,'#342b2d')
+  const rows=14,step=width*2/rows
+  const deck=['#75604a','#796149','#81684d','#6d5948','#705d4b']
+  const below=['#51414a','#57464b','#5d4a4b','#514146','#604c4b']
+  for(let row=0;row<rows;row++){
+    const offset=row*step-width,stagger=(row*47)%146
+    const start=minX+stagger-146
+    for(let x=start+Math.max(0,Math.floor((left-start-160)/146))*146;x<Math.min(maxX,right+160);x+=146){
+      const join=x+Math.floor(seed(x,row,7)*19)
+      const next=x+146+Math.floor(seed(x+146,row,7)*19)
+      for(const [l,r,inner] of [[minX,46,false],[46,993,true],[993,2525,false],[2525,2920,true],[2920,maxX,false]]){
+        const from=Math.max(l,join,minX),to=Math.min(r,next,maxX)
+        if(to<=from)continue
+        const rand=seed(x,row,9),palette=inner?below:deck
+        ribbon(from,to-1,offset,offset+step-1,palette[Math.floor(rand*palette.length)])
+        ribbon(from,to-2,offset+1,offset+2,inner?'#79605a70':'#b7986d80')
+        if(rand>.32){
+          const gx=from+9+Math.floor(rand*12),end=Math.min(to-8,gx+31+rand*63)
+          ribbon(gx,end,offset+step*.57,offset+step*.57+1,inner?'#312a3375':'#413a3570')
+        }
+        if(to-from>28){
+          c.fillStyle=inner?'#2c2630':'#4b3a32'
+          for(const n of [from+4,to-6])c.fillRect(n,yAt(n)+offset+step*.42,2,2)
+        }
+      }
+    }
+  }
+  // Far bulkhead rises entirely away from the playable floor. The
+  // bilge ribs and shuttered chart-room wall are cut away towards camera.
+  for(const [l,r,inner] of [[minX,46,false],[46,993,true],[993,2525,false],[2525,2920,true],[2920,maxX,false]]){
+    const from=Math.max(a,l),to=Math.min(b,r)
+    if(to<=from)continue
+    ribbon(from,to,-width-4,-width+1,'#b18a5f')
+    if(inner){
+      ribbon(from,to,-width-68,-width-5,'#392e38')
+      ribbon(from,to,-width-58,-width-15,'#51404a')
+      for(let j=20;j<56;j+=12)ribbon(from,to,-width-j,-width-j+2,'#2a2530')
+      ribbon(from,to,-width-71,-width-66,'#796156')
+      for(let x=l+24+Math.max(0,Math.floor((left-l-24)/93))*93;x<Math.min(r,right+93);x+=93){
+        const y=yAt(x)-width
+        poly(c,[[x-10,y-70],[x+2,y-70],[x+9,y-4],[x-5,y-4]],'#251f28')
+        line([[x-10,y-68],[x-5,y-6]],'#967762',3)
+        if(x>2525){
+          c.fillStyle='#b1986a';c.fillRect(x+22,y-54,30,22)
+          c.fillStyle='#303943';c.fillRect(x+25,y-51,24,16)
+          c.fillStyle='#8b724e';c.fillRect(x+36,y-52,2,18)
+        }
+      }
+      // Low, dark edge stringer stays outside the collision edge.
+      ribbon(from,to,width+1,width+9,'#342934')
+      ribbon(from,to,width+1,width+3,'#8c7066')
+    }else{
+      ribbon(from,to,-width-26,-width-2,'#503b35')
+      ribbon(from,to,-width-26,-width-22,'#b19062')
+      ribbon(from,to,width+1,width+9,'#503830')
+      ribbon(from,to,width+1,width+4,'#b18a5f')
+      for(let x=minX+18+Math.max(0,Math.floor((left-minX-18)/39))*39;x<Math.min(maxX,right+39);x+=39){
+        if(x<l||x>=r)continue
+        const y=yAt(x)
+        c.fillStyle='#30282b';c.fillRect(x-3,y-width-23,6,23)
+        c.fillStyle='#94754d';c.fillRect(x-4,y-width-26,8,3)
+        c.fillStyle='#39292b';c.fillRect(x-3,y+width+6,6,16)
+        c.fillStyle='#c39a64';c.fillRect(x-4,y+width+6,8,3)
+      }
+    }
+  }
+  // Openings mark the existing sheltered zones without implying a closed
+  // passage or changing the weather/checkpoint transition.
+  for(const x of [46,993,2525,2920]){
+    if(x<left-80||x>right+80)continue
+    const y=yAt(x)
+    ribbon(x-6,x+6,-width,width,'#49393c')
+    ribbon(x-6,x-3,-width,width,'#a08467')
+    for(const direction of [-1,1]){
+      const yy=y+direction*(width+3)
+      const h=direction<0?40:3
+      c.fillStyle='#2d252c';c.fillRect(x-10,yy-h,20,h+9)
+      c.fillStyle='#8d6e53';c.fillRect(x-10,yy-h,5,h+9)
+      c.fillStyle='#ae8a62';c.fillRect(x-12,yy-h-3,24,5)
+    }
+  }
+  // Tucked-away masts, shrouds, and a reefed sail. They are on the far
+  // bulwark, not new blockers in combat. The interactable copper braid
+  // remains the actual conductor rendered by the live game.
+  for(const [x,h] of [[1362,155],[1819,184],[3220,142]]){
+    if(x<left-220||x>right+220)continue
+    const y=yAt(x)-width-11
+    line([[x-92,yAt(x-92)-width-24],[x-2,y-h+13],[x+109,yAt(x+109)-width-24]],'#857252',2)
+    line([[x-61,yAt(x-61)-width-25],[x+1,y-h+27],[x+70,yAt(x+70)-width-25]],'#55483e',2)
+    c.fillStyle='#382b30';c.fillRect(x-10,y-h,21,h)
+    c.fillStyle='#a07850';c.fillRect(x-7,y-h,9,h)
+    c.fillStyle='#c1a174';c.fillRect(x-7,y-h,3,h)
+    line([[x-91,y-h+24],[x+97,y-h+11]],'#402d2d',9)
+    poly(c,[[x-86,y-h+21],[x+91,y-h+8],[x+87,y-h+30],[x-77,y-h+39]],'#98846b')
+    for(let j=-73;j<90;j+=27){
+      const yy=y-h+26-(j+73)*.075
+      line([[x+j,yy-5],[x+j+2,yy+13]],'#564a40',2)
+    }
+    c.fillStyle='#4c3931';c.fillRect(x-12,y-16,24,16)
+    c.fillStyle='#bb9362';c.fillRect(x-13,y-17,26,3)
+  }
+  // Flush gratings at the existing hatch and ladder, with iron rims
+  // and shallow descending treads at the actual objective coordinates.
+  // These are traversable surfaces; they never advertise a new barrier.
+  for(const [x,y,ladder] of [[-72,-132,false],[146,-40,true]]){
+    if(x<left-80||x>right+80)continue
+    const corners=[[x-33,y-21],[x+31,y-21],[x+41,y+20],[x-23,y+20]]
+    poly(c,corners,'#2d272d')
+    line([...corners,corners[0]],'#a48768',3)
+    for(let j=0;j<6;j++){
+      const yy=y-17+j*6
+      line([[x-29+j*2,yy],[x+29+j*2,yy]],ladder?'#6a5750':'#7c6854',ladder?3:2)
+    }
+    if(!ladder)for(const dx of [-12,10])line([[x+dx,y-19],[x+dx+10,y+18]],'#81705d',2)
+    else for(const dx of [-23,23])line([[x+dx,y-18],[x+dx+10,y+19]],'#b39368',2)
+  }
+  // A pump and suction pipe are mounted to the cutaway bilge wall
+  // beside the existing handle fitting, with its drain channel inset.
+  if(left<689&&right>529){
+    const x=609,y=yAt(x)-width-5
+    c.fillStyle='#271f29';c.fillRect(x-32,y-21,61,21)
+    c.fillStyle='#69594f';c.fillRect(x-31,y-20,60,4)
+    c.fillStyle='#3f3836';c.fillRect(x-9,y-53,18,53)
+    c.fillStyle='#b18b58';c.fillRect(x-9,y-51,5,47)
+    dot(c,x,y-53,12,4,'#927755','#312a2c')
+    line([[x+6,y-31],[x+25,y-31],[x+25,y-11],[x+35,y-11]],'#b68e60',5)
+    // Visible empty handle socket; the lever is drawn only once fitted.
+    c.fillStyle='#2b2630';c.fillRect(x-7,y-59,7,7)
+    c.fillStyle='#baa277';c.fillRect(x-7,y-59,7,2)
+    const drainY=yAt(x)
+    poly(c,[[x-5,y+5],[x+5,y+5],[x+5,drainY-9],[x-5,drainY-9]],'#372f35')
+    c.fillStyle='#8c7662';c.fillRect(x-4,y+7,2,drainY-y-18)
+    dot(c,x,drainY-7,9,4,'#271f29','#a08768')
+    ribbon(x-32,x+33,-width+7,-width+13,'#2e2930')
+    for(let n=x-32;n<x+33;n+=9)ribbon(n,n+2,-width+7,-width+13,'#8b7862')
+  }
+  // Navigator's shelves and chart board sit on the aft wall, not
+  // over Danek or the sounding-book pickup in the walkable corridor.
+  if(left<2810&&right>2575){
+    const x=2728,y=yAt(x)-width-6
+    poly(c,[[x-57,y-25],[x+58,y-25],[x+66,y-12],[x-49,y-12]],'#9a7756')
+    poly(c,[[x-49,y-12],[x+66,y-12],[x+66,y-4],[x-49,y-4]],'#382f31')
+    poly(c,[[x-28,y-24],[x+24,y-24],[x+31,y-14],[x-23,y-14]],'#c1ac7b')
+    line([[x-17,y-22],[x-8,y-17],[x+4,y-21],[x+17,y-16]],'#726d59',1)
+    line([[x-27,y-18],[x+25,y-18]],'#8a795c',1)
+    for(const dx of [-44,39]){
+      c.fillStyle='#4e3931';c.fillRect(x+dx,y-30,10,11)
+      c.fillStyle='#bda47b';c.fillRect(x+dx+1,y-31,8,3)
+    }
+  }
+  // Only real ship fittings and sparse existing sprite assets at the
+  // boundaries: mooring boat, cargo stores, lanterns and stern longboat.
+  for(const x of [-840,3838]){
+    if(x<left-140||x>right+140)continue
+    const yy=yAt(x)-width-50
+    dot(c,x,yy,60,14,'#101e2999')
+    prop(c,imgs,'ironhold_boat',x,yy,.83)
+    line([[x-34,yy-8],[x-12,yAt(x)-width-8]],'#b4986d',2)
+    line([[x+35,yy-5],[x+45,yAt(x)-width-8]],'#b4986d',2)
+  }
+  for(const [x,side,key] of [[-576,-1,'barrel'],[-322,1,'crate'],[374,-1,'barrel'],[609,1,'crate'],[1109,1,'crate'],[1578,-1,'barrel'],[2357,1,'crate'],[2834,-1,'crate'],[3343,-1,'barrel']]){
+    if(x<left-100||x>right+100)continue
+    const y=yAt(x)+side*(width+7)
+    prop(c,imgs,key,x,y,.70)
+  }
+  for(const x of [-840,-322,146,654,993,1362,1819,2357,2629,2920,3587]){
+    if(x<left-100||x>right+100)continue
+    const y=yAt(x)-width-5,g=c.createRadialGradient(x,y-18,2,x,y-18,76)
+    g.addColorStop(0,'#e7bd7455');g.addColorStop(1,'#e7bd7400')
+    c.fillStyle=g;c.fillRect(x-76,y-94,152,152)
+    prop(c,imgs,'lamp',x,y,.56)
+  }
+}
+
 function paintGround(c, game, bounds, imgs) {
   const { left, top, right, bottom } = bounds
   const [edge, ground, trail, alternate, lamp, props] = PALETTES[game.data.style]
@@ -176,6 +433,7 @@ function paintGround(c, game, bounds, imgs) {
       }
     }
   }
+  if(game.chapter===4&&!game.memory&&game.data.layout===2){paintRoyalShip(c,game,bounds,imgs);return}
   const xx0 = Math.floor(left / 46) * 46 - 46
   const yy0 = Math.floor(top / 12) * 12 - 24
   for (let y = yy0; y < bottom + 24; y += 12) {
@@ -3360,6 +3618,12 @@ export function drawCampaignTerrain(c, game, bounds, imgs, time) {
       prop(c, imgs, 'lamp', lampX, lampY, 0.46)
     }
   }
+  if (game.chapter===4&&!game.memory&&game.index>6&&left<689&&right>529) {
+    const x=609,y=pathY(game.data.path,x)-game.width-5
+    c.strokeStyle='#a18560';c.lineWidth=3;c.beginPath()
+    c.moveTo(x-5,y-55);c.lineTo(x-5,y-62);c.lineTo(x+18,y-75);c.stroke()
+    c.fillStyle='#bea278';c.fillRect(x+15,y-77,7,4)
+  }
   if (game.chapter === 4 && !game.memory && game.index >= 12 && left < 2300 && right > 1850) {
     const loads = game.rollingCargo ?? SHIP_LOADS.map((load,id) => {
       const center=pathY(game.data.path,load.x)
@@ -3417,7 +3681,7 @@ export function drawCampaignTerrain(c, game, bounds, imgs, time) {
   if (game.chapter === 5 && !game.memory && game.index >= 3 && left < 30 && right > -280)
     paintEmberPass(c, game, imgs, time)
   if (target) {
-    if (game.data.style === 'ship' && game.index > 0 && game.index % 3 === 2) {
+    if (game.data.style === 'ship' && game.memory && game.index > 0 && game.index % 3 === 2) {
       poly(
         c,
         [
@@ -3518,7 +3782,7 @@ export function drawCampaignTerrain(c, game, bounds, imgs, time) {
       lit = game.data.style === 'cathedral' && game.flare > 0
     const lamp=game.cryptLamp
     const center=lamp && !lamp.carried ? lamp : p
-    const radius = lit ? 315 : lamp ? lamp.carried ? 210 : 275 : game.memory ? 225 : game.naveStop ? 245 : 145
+    const radius = lit ? 315 : lamp ? lamp.carried ? 210 : 275 : game.memory ? 225 : game.naveStop ? 245 : game.chapter===4&&!game.memory ? 230 : 145
     const g = c.createRadialGradient(center.x, center.y - 12, 24, center.x, center.y - 12, radius)
     g.addColorStop(0, '#12152200')
     g.addColorStop(1, game.memory ? '#12152276' : game.chapter===6&&game.naveStop ? '#10131c91' : '#10131cc4')
