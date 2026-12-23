@@ -604,6 +604,180 @@ function paintBeaconHills(c,game,{left,top,right,bottom},imgs) {
   }
 }
 
+// The mint is a long cutaway building, not a platform floating in darkness.
+// Every room shares the playable corridor outline. Higher walls, alcoves,
+// foundation blocks and stores sit beyond it; floor joints are decoration.
+function paintCountingHouse(c,game,{left,top,right,bottom},imgs){
+  const yAt=x=>pathY(game.data.path,x), w=x=>game.widthAt(x)
+  const start=game.minX,end=game.maxX
+  const q=(x,o,h=0)=>[x,yAt(x)+o-h]
+  const knots=game.data.path.map(([x])=>x)
+  const segment=(a,b,points=knots)=>[a,...points.filter(x=>x>a&&x<b),b]
+  // Adjacent staggered joints cross tight turns at different x positions.
+  // Follow every real path knot along both edges, avoiding triangular gaps.
+  const slab=(a,b,l,r,h=0)=>{
+    const xs=segment(a,b)
+    return [...xs.map(x=>q(x,l,h)),...xs.slice().reverse().map(x=>q(x,r,h))]
+  }
+  const visible=(a,b)=>b>=left-150&&a<=right+150
+  const bounds=[start,...game.data.path.map(([x])=>x),-3780,-3550,-1105,-820,-3000,-2070,-1065,-143,84,517,652,854,1260,1450,2010,end]
+    .filter(x=>x>=start&&x<=end).sort((a,b)=>a-b)
+  const cuts=[...new Set(bounds)]
+  const edge=(x,side,extra=0,h=0)=>q(x,side*(w(x)+extra),h)
+  const ledge=(a,b,side,l,r,h=0)=>{
+    const xs=segment(a,b,cuts)
+    return [...xs.map(x=>edge(x,side,l,h)),...xs.slice().reverse().map(x=>edge(x,side,r,h))]
+  }
+  const strip=(a,b,side,offset,h0,h1)=>{
+    const xs=segment(a,b,cuts)
+    return [...xs.map(x=>edge(x,side,offset,h0)),...xs.slice().reverse().map(x=>edge(x,side,offset,h1))]
+  }
+  const room=x=>x<-3000?0:x<-2070?1:x<-1065?2:x<84?3:x<1260?4:x<2010?5:6
+  const stone=['#695b55','#57504e','#61564f','#6a5c55','#554950','#5c4945','#62544d']
+  const trim=['#9a8067','#8e7965','#987c62','#a08a73','#887369','#a57a59','#91775f']
+  // A continuous low foundation on the cutaway edge, and the north wall's
+  // outer buttresses, turn the changing corridor width into a building plan.
+  for(let i=0;i<cuts.length-1;i++){
+    const a=cuts[i],b=cuts[i+1],r=room((a+b)/2)
+    if(!visible(a,b))continue
+    for(const side of [-1,1]){
+      poly(c,ledge(a,b,side,0,side<0?52:34),side<0?'#3c343b':'#392e35')
+      poly(c,ledge(a,b,side,34,side<0?76:58), '#302831')
+      poly(c,strip(a,b,side,3,0,-15),'#493c40')
+      poly(c,ledge(a,b,side,-2,8),trim[r])
+      if(side<0){
+        poly(c,strip(a,b,-1,12,0,47),stone[r])
+        poly(c,ledge(a,b,-1,12,38,47),'#75625b')
+        poly(c,strip(a,b,-1,12,42,47),'#aa8c72')
+        poly(c,strip(a,b,-1,12,0,7),'#3f363d')
+      }else{
+        // The lower face is deliberately only a sill in this camera:
+        // nothing tall hides Kael or a traversable rail from the foreground.
+        poly(c,strip(a,b,1,8,0,-20),'#493943')
+        poly(c,ledge(a,b,1,3,13,3),'#78635a')
+      }
+    }
+  }
+  // Clip floor texture to the exact path and preserve the true width changes.
+  c.save()
+  c.beginPath()
+  const outline=[...cuts.map(x=>edge(x,-1,0)),...cuts.slice().reverse().map(x=>edge(x,1,0))]
+  outline.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y))
+  c.closePath();c.clip()
+  const roomCuts=[start,-3000,-2070,-1065,84,1260,2010,end]
+  for(let i=0;i<roomCuts.length-1;i++){
+    const lo=roomCuts[i],hi=roomCuts[i+1],r=room((lo+hi)/2)
+    if(!visible(lo,hi))continue
+    const wood=r===0||r===6,step=wood?86:46,dy=wood?12:23
+    const base=wood?['#625047','#69564a','#705b4b','#655348']:
+      r===1?['#555053','#595152','#5b5452','#5e5654']:
+      r===5?['#5b4a46','#604d46','#654e46','#5e4a47']:
+      ['#625752','#665c56','#6a5e57','#645852']
+    for(let o=-Math.ceil(260/dy)*dy;o<260;o+=dy){
+      const row=Math.floor(o/dy),shift=(row%2?step/2:0)
+      const first=Math.floor((Math.max(lo,left-150)-shift)/step)*step+shift
+      // Stagger and slightly vary every joint along each row.
+      const joint=x=>x+Math.round((seed(x,o,91)-.5)*(wood?22:8))
+      for(let x=first;x<Math.min(hi,right+150)+step;x+=step){
+        const a=Math.max(lo,joint(x)),b=Math.min(hi,joint(x+step)-1)
+        if(b<=a)continue
+        const t=seed(x,o,37),h=seed(x,o,15)
+        poly(c,slab(a,b,o,o+dy-1),base[Math.floor(t*4)])
+        poly(c,slab(a,b,o,o+1),wood?'#8e725874':'#87766b74')
+        poly(c,slab(a,b,o+dy-2,o+dy-1),'#463c4270')
+        if(wood){
+          const z=Math.min(b,a+8+h*38)
+          poly(c,slab(a,z,o+3,o+4),'#96775a66')
+          poly(c,slab(Math.max(a,b-12-h*21),b,o+8,o+9),'#3e333666')
+          if(b-a>18){
+            for(const xx of [a+3,b-3])poly(c,slab(xx,xx+1,o+4,o+5),'#3f3338')
+          }
+        }else if(t>.35){
+          poly(c,slab(a,Math.min(b,a+8+h*13),o+5,o+6),'#99887a55')
+          if(h>.83&&b-a>14)poly(c,[q(a+3,o+11),q(a+10,o+13),q(a+6,o+17),q(a+2,o+16)],'#4a414688')
+        }
+      }
+    }
+  }
+  // Worn bronze inlay along the upper hall and the lower register room.
+  // The route remains a walkable surface. The rail and switch are painted
+  // later using their own exact mechanical coordinates.
+  for(let i=0;i<cuts.length-1;i++){
+    const a=cuts[i],b=cuts[i+1],r=room((a+b)/2)
+    if(!visible(a,b))continue
+    if(r===0||r===6){
+      for(const o of [-46,46]){
+        poly(c,slab(a,b,o-1,o+2),'#947858')
+        poly(c,slab(a,b,o+2,o+3),'#473b39')
+      }
+    }
+    if(r===3&&a>=-782&&b<=-539){
+      for(let x=Math.ceil(a/18)*18;x<b;x+=18){
+        const z=Math.min(b,x+4)
+        poly(c,slab(x,z,-w(x)+4,w(x)-4),'#3e333c')
+        poly(c,slab(z,Math.min(b,z+1),-w(x)+5,w(x)-5),'#a18a72')
+      }
+    }
+  }
+  c.restore()
+  // Far masonry courses and piers support the rooms. Use absolute positions
+  // so cache strips meet without seams, with vertical joints staggered.
+  for(let x=Math.floor((left-130)/28)*28;x<right+130;x+=28){
+    if(x<start||x>end)continue
+    const a=x,b=Math.min(end,x+28),r=room(x)
+    poly(c,ledge(a,Math.min(b,a+1),-1,12,38,47),'#4b4048')
+    if(b-a>5&&seed(x,5,17)>.4)poly(c,ledge(a+3,Math.min(b,a+12),-1,19,21,47),'#9a80706a')
+    for(let h=9;h<43;h+=11){
+      poly(c,strip(a,b,-1,12,h,h+1),'#473b43')
+      const j=x+((h/11|0)%2?13:0)
+      if(j+1<b)poly(c,strip(j,j+1,-1,12,h+1,h+10),'#453b43')
+    }
+    if(seed(x,7,51)>.54)poly(c,strip(a+4,Math.min(a+11,b),1,8,-5,-7),'#887063')
+  }
+  // Built-in account shelves, inset windows and coal stores occupy the
+  // far wall only. Do not simulate blocking cover inside the playable lane.
+  for(let x=Math.ceil((start+35)/112)*112;x<end-40;x+=112){
+    if(!visible(x-55,x+58))continue
+    const r=room(x),yy=yAt(x)-w(x)-13
+    poly(c,strip(x-8,x+8,-1,11,0,53),'#50424a')
+    poly(c,strip(x-9,x+9,-1,11,47,53),'#a18871')
+    const next=x+36
+    if(next+25>=end)continue
+    const lo=next-18,hi=next+22
+    if(seed(x,7,83)<.19)continue // infilled bay
+    poly(c,strip(lo,hi,-1,11,10,38),'#302830')
+    poly(c,strip(lo-3,hi+3,-1,11,7,11),trim[r])
+    if(r===0||r===2||r===6){
+      // Shelved ledgers in the tally and payroll rooms, a sealed strongbox
+      // where the actual gold passes out of the transfer court.
+      for(let j=0;j<5;j++){
+        const z=lo+3+j*7,ht=12+Math.floor(seed(z,7,41)*11)
+        poly(c,strip(z,z+5,-1,11,12,12+ht),r===2?'#a17b48':j%2?'#936f58':'#aea287')
+        poly(c,strip(z+1,z+4,-1,11,17,19),'#d0b38a')
+      }
+    }else if(r===5){
+      poly(c,strip(lo+4,hi-4,-1,11,11,20),'#785046')
+      for(let j=0;j<6;j++)poly(c,strip(lo+5+j*5,lo+8+j*5,-1,11,12,14+seed(x,j,42)*7),'#ad6548')
+    }else{
+      for(const z of [lo+10,lo+25])poly(c,strip(z,z+3,-1,11,10,38),'#72645e')
+      poly(c,strip(lo+4,hi-4,-1,11,23,25),'#65595a')
+    }
+    if(seed(x,7,4)>.35){
+      // Warm pools stay by the far wall, never confuse an objective marker.
+      const g=c.createRadialGradient(x,yy+7,4,x,yy+7,62)
+      g.addColorStop(0,'#d4a06430');g.addColorStop(1,'#d4a06400')
+      c.fillStyle=g;c.fillRect(x-62,yy-55,124,124)
+      prop(c,imgs,'lamp',x,yy,.43)
+    }
+  }
+  // End walls are cut low and left outside the real movement bounds.
+  for(const x of [start,end]){
+    if(!visible(x-20,x+20))continue
+    const a=x===start?x-12:x,b=x===start?x:x+12
+    poly(c,slab(a,b,-w(x)-12,w(x)+12,3),'#79665c')
+    poly(c,[q(a,w(x)+12,3),q(b,w(x)+12,3),q(b,w(x)+12,-12),q(a,w(x)+12,-12)],'#44363f')
+  }
+}
 function paintGround(c, game, bounds, imgs) {
   const { left, top, right, bottom } = bounds
   const [edge, ground, trail, alternate, lamp, props] = PALETTES[game.data.style]
@@ -631,6 +805,7 @@ function paintGround(c, game, bounds, imgs) {
     }
   }
   if(game.chapter===4&&!game.memory&&game.data.layout===2){paintRoyalShip(c,game,bounds,imgs);return}
+  if(game.chapter===7&&!game.memory){paintCountingHouse(c,game,bounds,imgs);paintMintTransfer(c,game,bounds,imgs,'static');return}
   if(game.chapter===5&&!game.memory){paintBeaconHills(c,game,bounds,imgs);paintTwinWatch(c,game,bounds,'static',0);return}
   const xx0 = Math.floor(left / 46) * 46 - 46
   const yy0 = Math.floor(top / 12) * 12 - 24
@@ -814,7 +989,6 @@ function paintGround(c, game, bounds, imgs) {
     }
   }
   if(game.chapter===10&&!game.memory){paintMenderYard(c,game,bounds,'static');paintTextileQuarter(c,game,bounds,imgs,'blocks')}
-  if(game.chapter===7&&!game.memory)paintMintTransfer(c,game,bounds,imgs,'static')
   if(game.chapter===12&&!game.memory){paintPublicApproach(c,game,bounds,'static',imgs);paintMusterYard(c,game,bounds)}
   if(game.chapter===6&&!game.memory)paintOuterNave(c,game,bounds,'static',imgs)
   if(game.chapter===11&&!game.memory)paintClothArcade(c,game,bounds,imgs,'static')
