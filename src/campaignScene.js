@@ -1,3 +1,4 @@
+import { drawUnarmedKael } from './marketWalker.js'
 import { MUSTER_PIERS } from './westGateDuel.js'
 import {WATCH_BLOCKS,WATCH_BELLS,watchWidth} from './watchBell.js'
 import {MENDER_BLOCKS,MENDER_BRIDGE} from './menderYard.js'
@@ -172,6 +173,7 @@ function paintGround(c, game, bounds, imgs) {
       }
       const r = seed(x, y, salt)
       const inside = internalShip(game, x)
+      const arcade=game.chapter===11&&!game.memory&&x>=-4550&&x<=-1831
       poly(
         c,
         [
@@ -180,7 +182,9 @@ function paintGround(c, game, bounds, imgs) {
           [x + 23, y],
           [x, y + 12],
         ],
-        inside
+        arcade
+          ? (Math.abs(dy)<47 ? ['#645b53','#605952','#6b6056','#5a5553'][Math.floor(r*4)] : ['#4a464b','#514b4b','#56504d','#48444b'][Math.floor(r*4)])
+          : inside
           ? r < 0.34
             ? '#382d3b'
             : '#4b3d4b'
@@ -195,6 +199,14 @@ function paintGround(c, game, bounds, imgs) {
       c.fillStyle = edge
       c.fillRect(x - 6, y + 5, Math.floor(r * 13 + 2), 1)
       if (r > 0.63) c.fillRect(x + 7, y - 4, 6, 1)
+      if(arcade){
+        const j=Math.floor(seed(x,y,47)*9)
+        c.fillStyle='#77706855'
+        c.fillRect(x-10+j,y-3,4+Math.floor(r*8),1)
+        if(r>.68)c.fillRect(x-4,y-7,5,1)
+        c.fillStyle='#29283355'
+        c.fillRect(x+3+j,y+2,3,1)
+      }
     }
   }
   if (game.data.style === 'ship') {
@@ -257,6 +269,7 @@ function paintGround(c, game, bounds, imgs) {
   for (let i = 0; i < path.length; i++) {
     const [x, y] = path[i]
     if (x < left - 260 || x > right + 260) continue
+    if(game.chapter===11&&!game.memory&&x>=-4550&&x<=-1831)continue
     const side = i % 3 === 1 ? 1 : -1
     const wide=game.widthAt?.(x)??game.width
     const fy = y + side * (game.data.style === 'ship' && i > 0 ? wide - 19 : wide + 12)
@@ -1108,33 +1121,128 @@ function paintClothArcade(c,game,bounds,imgs,layer){
     poly(c,[q(a,lo,height),q(b,lo,height),q(b,hi,height),q(a,hi,height)],top)
   }
   if(layer==='static'){
-    // Buildings outside the traversable strip frame the market rather than
-    // leaving a void beyond each row. Their masonry never covers a walkable
-    // collision cell; colors stay behind the active lantern and actor.
+    // A shuttered cloth district: separately built narrow burgage houses share
+    // one solid footprint. Stone courses, patched roof tiles and trade signs
+    // distinguish addresses without suggesting new doors or playable gaps.
+    const face=(a,z,o,h0,h1,color)=>poly(c,[q(a,o,h1),q(z,o,h1),q(z,o,h0),q(a,o,h0)],color)
+    const surface=(a,z,lo,hi,h0,h1,color)=>poly(c,[q(a,lo,h0),q(z,lo,h0),q(z,hi,h1),q(a,hi,h1)],color)
+    const roofs=[
+      ['#39343e','#72545a','#50404b','#8c6b65'],
+      ['#323944','#52616a','#394650','#7b8586'],
+      ['#44343c','#785c51','#59463e','#98786a'],
+      ['#38333e','#665568','#4d4254','#877486'],
+    ]
+    const house=(a,z,lo,hi,serial,front=true)=>{
+      const colors=roofs[((serial%roofs.length)+roofs.length)%roofs.length]
+      const h=31+Math.floor(seed(a,5,31)*12)
+      const rise=31+Math.floor(seed(a,6,31)*13)
+      const mid=lo+(hi-lo)*(.42+seed(a,7,31)*.12)
+      const stone=serial%2?'#655b58':'#625963'
+      slab(a,z,lo,hi,h,stone,'#4a4248')
+      // Staggered limestone courses; varied masonry rather than repeated bars.
+      for(let row=0;row<h-4;row+=9){
+        const off=row%18?10:0
+        for(let x=a+off;x<z;x+=20){
+          const end=Math.min(z,x+18)
+          if(end<=x)continue
+          const r=seed(x,row,19)
+          face(x,end,hi,row+1,Math.min(h,row+8),r>.76?'#746763':r>.3?stone:'#514950')
+          if(r>.61)face(x+2,Math.min(end,x+9),hi,row+6,row+7,'#8a7870')
+        }
+      }
+      surface(a,z,lo,mid,h,h+rise,colors[0])
+      surface(a,z,mid,hi,h+rise,h,colors[1])
+      for(let row=0;row<4;row++){
+        const o0=lo+(mid-lo)*row/4,o1=lo+(mid-lo)*(row+1)/4
+        const h0=h+rise*row/4,h1=h+rise*(row+1)/4
+        for(let x=a+(row%2?6:0);x<z;x+=14){
+          const end=Math.min(z,x+13),r=seed(x,row,82)
+          surface(x,end,o0,o1,h0,h1,r>.85?colors[2]:colors[0])
+          surface(x,end,o1-1,o1,h1-rise/(mid-lo),h1,colors[2])
+        }
+      }
+      // Roof shingle courses follow the pitch. Each tile has a broken lip.
+      for(let row=0;row<7;row++){
+        const f=row/7,g=(row+1)/7
+        const o0=mid+(hi-mid)*f,o1=mid+(hi-mid)*g
+        const h0=h+rise*(1-f),h1=h+rise*(1-g)
+        for(let x=a+(row%2?7:0);x<z;x+=14){
+          const end=Math.min(z,x+13)
+          const r=seed(x,row,71)
+          surface(x,end,o0,o1,h0,h1,r>.91?colors[3]:r>.17?colors[1]:colors[2])
+          surface(x,end,o1-2,o1,h1+rise*2/(hi-mid),h1,colors[2])
+          if(r>.83)surface(x+1,Math.min(end,x+7),o0,o0+2,h0,h0-rise*2/(hi-mid),colors[3])
+        }
+      }
+      surface(a,z,mid-2,mid+2,h+rise+1,h+rise+1,colors[3])
+      face(a,z,hi,h-4,h,'#302b36')
+      face(a,a+3,hi,0,h,'#918078');face(z-3,z,hi,0,h,'#403943')
+      if(front){
+        const w=z-a
+        for(let x=a+10;x<z-24;x+=Math.max(35,Math.floor(w/2))){
+          const end=Math.min(z-8,x+27)
+          face(x-2,end+2,hi,1,h-6,'#292833')
+          face(x,end,hi,3,h-9,serial%2?'#4f514d':'#55474d')
+          for(let y=5;y<h-9;y+=4)face(x+1,end-1,hi,y,y+1,'#302b35')
+          face(x,end,hi,4,6,'#87705c')
+          face(x,end,hi,h-10,h-7,'#8e7766')
+          face(x+Math.floor((end-x)/2),x+Math.floor((end-x)/2)+2,hi,4,h-10,'#302c35')
+        }
+        // Signs are painted on closed lintels, not glowing interactables.
+        const m=Math.round((a+z)/2),sy=h-5
+        face(m-9,m+9,hi,sy-10,sy,'#38313a')
+        if(serial%3===0){
+          face(m-6,m+6,hi,sy-7,sy-5,'#a48a74');face(m-3,m+3,hi,sy-10,sy-2,'#a48a74')
+        }else if(serial%3===1){
+          face(m-5,m+5,hi,sy-8,sy-3,'#879795');face(m-1,m+1,hi,sy-9,sy-2,'#413c45')
+        }else{
+          face(m-6,m+6,hi,sy-6,sy-4,'#9f8073');face(m-2,m+2,hi,sy-9,sy-1,'#9f8073')
+        }
+      }
+    }
+    // The raised street frontage sits outside the legal route, so the dark
+    // backdrop now reads as the rest of the town instead of isolated props.
+    for(let a=-4440;a<-1930;a+=24){
+      if(!inView(a,a+24,120))continue
+      const z=Math.min(-1930,a+24)
+      const w=Math.max(arcadeWidth(a),arcadeWidth(z))
+      if(w<195)continue
+      const north=-w-13,south=w+13
+      surface(a,z,north-195,north,0,0,'#33303c')
+      surface(a,z,south,south+125,0,0,'#37323c')
+      surface(a,z,north-8,north,2,2,'#665b5c')
+      surface(a,z,south,south+8,2,2,'#62575d')
+      face(a,z,north,0,2,'#322f3a')
+      if(seed(a,3,67)>.4){
+        surface(a+2,z-2,north-27,north-18,0,0,'#423a43')
+        surface(a+5,z-3,south+20,south+31,0,0,'#443b43')
+      }
+    }
+    // Peripheral houses terminate outside the real walkable strip. Width
+    // and roof palettes vary by address, rather than repeating a whole tile.
     for(let a=-4440;a<-1930;a+=188){
+      const serial=Math.floor((a+4440)/188)
       const z=Math.min(-1910,a+145+Math.floor(seed(a,3,11)*19))
       if(!inView(a,z,120))continue
       const w=arcadeWidth(a),wz=arcadeWidth(z)
       if(Math.min(w,wz)<195)continue
       const north=-Math.max(w,wz)-12
-      const h=26+Math.floor(seed(a,11,3)*14)
-      slab(a,z,north-82,north,h,'#3d3542','#49404a')
-      const ridge=north-43
-      poly(c,[q(a,north-82,h),q(z,north-82,h),q(z,ridge,h+29),q(a,ridge,h+29)],'#302d3c')
-      poly(c,[q(a,ridge,h+29),q(z,ridge,h+29),q(z,north,h),q(a,north,h)],'#504452')
-      for(let x=a+7;x<z-8;x+=16)
-        poly(c,[q(x,ridge,h+29),q(x+2,ridge,h+29),q(x+5,north,h),q(x+2,north,h)],'#3b3341')
-      for(let x=a+13;x<z-21;x+=37){
-        poly(c,[q(x,north,h-5),q(x+20,north,h-5),q(x+20,north,3),q(x,north,3)],'#282733')
-        for(let k=3;k<18;k+=5)
-          poly(c,[q(x+k,north,h-6),q(x+k+1,north,h-6),q(x+k+1,north,4),q(x+k,north,4)],'#6b5a59')
-      }
-      if(Math.floor((a+4440)/188)%2===0){
+      const art=imgs[serial%4===1?'interlude_night_tavern':'interlude_night_cottage']
+      if(art){
+        // Reuse the capital's original night sprites as outer houses, not
+        // obstacles. Anchor their entire silhouettes beyond the lane.
+        const scale=(z-a)/art.width,w=Math.round(art.width*scale),h=Math.round(art.height*scale)
+        const x=Math.round(a),y=Math.round(yAt((a+z)/2)+north-h)
+        dot(c,Math.round((a+z)/2),Math.round(yAt((a+z)/2)+north-9),w*.42,10,'#201e2b')
+        // Alternate orientation in the narrow streets without crossing the
+        // curb. All art is cached with the ground strip.
+        if(serial%3===0){
+          c.save();c.translate(x+w,y);c.scale(-1,1);c.drawImage(art,0,0,w,h);c.restore()
+        }else c.drawImage(art,x,y,w,h)
+      }else house(a,z,north-82,north,serial)
+      if(serial%2===0){
         const south=Math.max(w,wz)+88
-        slab(a+18,z-12,south,south+64,38,'#403542','#322e39')
-        poly(c,[q(a+18,south,38),q(z-12,south,38),q(z-12,south+27,58),q(a+18,south+27,58)],'#5b4650')
-        for(let x=a+24;x<z-16;x+=19)
-          poly(c,[q(x,south,38),q(x+1,south,38),q(x-2,south+27,58),q(x-3,south+27,58)],'#443642')
+        house(a+18,z-12,south,south+64,serial+2,false)
       }
     }
     // Stone, tiled shop ridge and folded fabric give each side a distinct
@@ -1143,51 +1251,62 @@ function paintClothArcade(c,game,bounds,imgs,layer){
       const {x0:a,x1:z,o0:lo,o1:hi,kind}=b
       if(!inView(a,z))continue
       if(kind==='shop'){
-        const mid=(lo+hi)/2
-        slab(a,z,lo,hi,27,'#53484d','#625650')
-        poly(c,[q(a,lo,27),q(z,lo,27),q(z,mid,62),q(a,mid,62)],'#483b48')
-        poly(c,[q(a,mid,62),q(z,mid,62),q(z,hi,27),q(a,hi,27)],'#76575e')
-        for(let x=a+8;x<z-8;x+=21){
-          const h=2+Math.floor(seed(x,3,7)*3)
-          poly(c,[q(x,mid,62),q(x+h,mid,62),q(x+6,hi,27),q(x+4,hi,27)],'#513e49')
-          for(let row=0;row<4;row++){
-            const o=mid+(hi-mid)*row/4,base=62-35*row/4
-            const j=Math.floor(seed(x,row,11)*5),w=Math.min(19,z-x-1)
-            poly(c,[q(x+j,o,base),q(x+w,o,base),q(x+w+1,o+1,base),q(x+j,o+1,base)],row%2?'#a38379':'#5d4853')
-          }
-        }
-        poly(c,[q(a,mid,64),q(z,mid,64),q(z,mid+3,62),q(a,mid+3,62)],'#a08a79')
-        for(let x=a+35;x<z-20;x+=78){
-          poly(c,[q(x,hi,24),q(x+43,hi,24),q(x+43,hi,3),q(x,hi,3)],'#302934')
-          for(let t=3;t<42;t+=8)poly(c,[q(x+t,hi,21),q(x+t+2,hi,21),q(x+t+2,hi,5),q(x+t,hi,5)],'#91725e')
+        // Continuous base: the seams are party walls, never new passages.
+        slab(a,z,lo,hi,12,'#514750','#493d46')
+        let x=a,serial=0
+        while(x<z){
+          const end=Math.min(z,x+82+Math.floor(seed(x,3,23)*28))
+          house(x,end,lo,hi,serial+1)
+          x=end;serial++
         }
       }else if(kind==='stock'){
-        slab(a,z,lo,hi,27,'#827363','#514452')
-        for(let x=a+3;x<z-10;x+=20){
-          const h=29+Math.round(seed(x,5,11)*9),w=Math.min(17,z-x-2)
-          slab(x,x+w,lo+2,hi-2,h,x%3===0?'#977c6e':'#687783','#59465a')
-          poly(c,[q(x+4,lo+2,h+1),q(x+7,lo+2,h+1),q(x+7,hi-2,h+1),q(x+4,hi-2,h+1)],'#bc9e79')
+        slab(a,z,lo,hi,9,'#776454','#493f41')
+        const shades=[['#827e91','#b4aeb4'],['#6e8790','#a1b3af'],['#86545c','#b98782'],['#a18a66','#c3ad87']]
+        for(let x=a+3;x<z-9;x+=18){
+          const h=23+Math.round(seed(x,5,11)*11),w=Math.min(15,z-x-2)
+          const [cloth,edge]=shades[Math.floor(seed(x,4,12)*shades.length)]
+          slab(x,x+w,lo+2,hi-2,h,cloth,'#574852')
+          surface(x+3,x+5,lo+2,hi-2,h+1,h+1,edge)
+          surface(x+w-3,x+w-2,lo+2,hi-2,h+1,h+1,'#39343f')
+          dot(c,x+w*.5,yAt(x+w*.5)+hi-2-h+4,w*.4,4,edge)
+          dot(c,x+w*.5,yAt(x+w*.5)+hi-2-h+4,2,2,'#574852')
         }
       }else if(kind==='baskets'){
-        slab(a,z,lo,hi,7,'#76614a','#423631')
-        for(let x=a+12;x<z-8;x+=23){
-          const y=yAt(x)+(lo+hi)/2
-          dot(c,x,y,11,8,'#44362d','#9d7650')
+        slab(a,z,lo,hi,5,'#69564a','#453932')
+        for(let row=0;row<2;row++)for(let x=a+13+row*10;x<z-10;x+=25){
+          const y=yAt(x)+lo+(hi-lo)*(.26+row*.48)
+          const radius=9+Math.floor(seed(x,row,11)*4)
+          dot(c,x,y+3,radius+1,7,'#423629','#8d6a48')
+          dot(c,x,y-3,radius,7,'#826141','#a18257')
+          dot(c,x,y-4,radius-3,5,'#39473d')
           for(let k=0;k<5;k++){
-            c.fillStyle=['#9f704f','#be9e69','#778765'][k%3]
-            c.fillRect(x-8+k*4,y-6-Math.floor(seed(x,k,7)*6),5,5)
+            const px=x-6+k*3,py=y-6-Math.floor(seed(x,k+row*6,7)*8)
+            c.fillStyle='#5d7657';c.fillRect(px,py,2,y-py)
+            c.fillStyle=['#b18875','#bea47d','#a88baf'][Math.floor(seed(x,k,21)*3)]
+            c.fillRect(px-2,py-2,5,4);c.fillStyle='#d1b99a';c.fillRect(px,py-1,1,1)
           }
         }
       }else{
-        slab(a,z,lo,hi,17,'#8c775e','#594953')
-        for(let x=a+5;x<z-5;x+=14)
-          poly(c,[q(x,lo,17),q(x+3,lo,17),q(x+3,hi,17),q(x,hi,17)],'#b29a79')
+        slab(a,z,lo,hi,6,'#776451','#423943')
+        for(let x=a+3;x<z-5;x+=21)for(let o=lo+3;o<hi-4;o+=15){
+          const end=Math.min(z-2,x+19),far=Math.min(hi-2,o+13)
+          const h=14+Math.floor(seed(x,o,13)*8)
+          const cloth=['#9b8277','#867f93','#798c89','#a28e68'][Math.floor(seed(x,o,31)*4)]
+          slab(x,end,o,far,h,cloth,'#554650')
+          surface(x+4,x+6,o,far,h+1,h+1,'#c0ab87')
+          face(x+8,end-1,far,h-4,h-3,'#9e8980')
+        }
       }
     }
     const g=ARCADE_GATE,w=arcadeWidth(g.x)+4
     if(inView(g.x-g.half,g.x+g.half)){
       slab(g.x-g.half,g.x+g.half,-w,g.gap-g.opening,24,'#8a776a','#4f4447')
       slab(g.x-g.half,g.x+g.half,g.gap+g.opening,w,24,'#8a776a','#4f4447')
+      for(const [lo,hi] of [[-w,g.gap-g.opening],[g.gap+g.opening,w]])for(let o=lo+5;o<hi-3;o+=13){
+        const far=Math.min(hi,o+10)
+        surface(g.x-10,g.x+10,o,far,24,24,seed(g.x,o,92)>.6?'#9a897a':'#76685f')
+        surface(g.x-10,g.x+10,far,Math.min(hi,far+2),24,24,'#51494b')
+      }
       for(const o of [g.gap-g.opening,g.gap+g.opening])
         slab(g.x-17,g.x+17,o-4,o+4,36,'#a18b75','#67534e')
     }
@@ -3140,6 +3259,10 @@ export function drawGrainSled(c, sled) {
 export function drawCampaignWalker(c, game, imgs, time) {
   const p = game.player
   const role = game.data.role || 'Kael'
+  if(role==='Kael'&&game.chapter===11&&!game.memory){
+    drawUnarmedKael(c,p,time)
+    return true
+  }
   const im = { Varric: imgs.varric, Ilse: imgs.ilse }[role]
   const walking = p.moving && time
   const step = walking ? Math.floor(time * 10) % 4 : 0
