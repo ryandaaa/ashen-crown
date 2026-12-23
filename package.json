@@ -10,6 +10,7 @@
     "test:passage-preparation": "node scripts/check-passage-preparation.mjs",
     "test:classic-loading": "node scripts/check-classic-loading.mjs",
     "test:browser": "node scripts/check-browser.mjs",
+    "test:connected-opening": "node scripts/check-connected-opening.mjs",
     "test:gate-braces": "node scripts/check-gate-braces.mjs",
     "test:signal-optic": "node scripts/check-signal-optic.mjs",
     "test:draft-pass": "node scripts/check-draft-pass.mjs",
