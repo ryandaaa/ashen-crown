@@ -407,6 +407,203 @@ function paintRoyalShip(c,game,{left,top,right,bottom},imgs) {
   }
 }
 
+// The beacon line occupies a sloping, exposed moor. Both bell lanes
+// are actual worn tracks around the watchhouse; the old checkerboard
+// does not describe any traversable surface. Terrain and vegetation are
+// world-space and baked once per visible strip. No collision is added.
+function paintBeaconHills(c,game,{left,top,right,bottom},imgs) {
+  const {minX,maxX}=game,path=game.data.path
+  const yAt=x=>pathY(path,x),width=x=>watchWidth(x)
+  const clamp01=v=>Math.max(0,Math.min(1,v))
+  const smooth=v=>{v=clamp01(v);return v*v*(3-2*v)}
+  const noise=(x,o=0)=>Math.sin(x/127+o/61)*.46+Math.sin(x/67-o/52)*.29+Math.sin(x/31+o/39)*.14
+  const a=Math.max(minX,left-280),b=Math.min(maxX,right+280)
+  const visible=(x,size=0)=>x>left-size&&x<right+size
+  const p=(x,o)=>[x,yAt(x)+o]
+  // The sample points include the path bends and fixed world grid; tile
+  // boundaries cannot restart the slopes, footpath or material seams.
+  const xs=(l,r,step=15)=>[l,...Array.from({length:Math.max(0,Math.ceil(r/step)-Math.floor(l/step)-1)},(_,i)=>(Math.floor(l/step)+1+i)*step),...path.filter(([x])=>x>l&&x<r).map(([x])=>x),r].sort((x,y)=>x-y)
+  const band=(l,r,lo,hi,color,step=15)=>{
+    if(r<=l)return
+    const xx=xs(l,r,step),offset=(x,v)=>typeof v==='function'?v(x):v
+    poly(c,[...xx.map(x=>p(x,offset(x,lo))),...xx.reverse().map(x=>p(x,offset(x,hi)))],color)
+  }
+  const rim=(x,side)=>side*width(x)
+  const slope=(x,side,extent)=>side*(width(x)+extent+noise(x,side*109)*extent*.27)
+  // Layered, windswept ridges beyond the actual play surface. Slate faces
+  // darken on the near slope; the far ridge catches a muted overcast light.
+  // Extend past the ends as distant terrain, never as another path.
+  const bgA=left-300,bgB=right+300
+  // Distant hillside under the foreground cutaway, including beyond the
+  // dead ends. This stops the ridges from framing a hole in the map.
+  c.fillStyle='#34413d';c.fillRect(left,top,right-left,bottom-top)
+  band(bgA,bgB,x=>-width(x)-360,x=>width(x)+360,'#3e4a42',29)
+  for(const side of [-1,1]){
+    band(bgA,bgB,x=>slope(x,side,200),x=>slope(x,side,420),side<0?'#344641':'#303b3c',27)
+    band(bgA,bgB,x=>slope(x,side,110),x=>slope(x,side,260),side<0?'#47564b':'#414a42',25)
+    band(bgA,bgB,x=>rim(x,side),x=>slope(x,side,130),side<0?'#535d4c':'#454c43',18)
+    band(bgA,bgB,x=>slope(x,side,62),x=>slope(x,side,74),side<0?'#5f6956':'#373e38',19)
+    // Jagged exposed strata rise out of the heather instead of evenly
+    // spaced wall blocks. A face and top read as a bank, not a walkable lane.
+    for(let cell=Math.floor((left-140)/83)*83;cell<right+140;cell+=83){
+      const r=seed(cell,side,74)
+      if(r<.34)continue
+      const x=cell+Math.floor(r*24),e=x+22+Math.floor(seed(cell,side,71)*49)
+      const o0=slope(x,side,31+67*r),o1=slope(e,side,45+41*r),h=9+Math.floor(r*19)
+      const xx=(x+e)*.5
+      const face=[[x,yAt(x)+o0-4],[x+9,yAt(x)+o0-h],[xx,yAt(xx)+(o0+o1)*.5-h+5],
+        [e-6,yAt(e)+o1-h*.65],[e+2,yAt(e)+o1+side*5],[e-11,yAt(e)+o1+side*21],[x-5,yAt(x)+o0+side*18]]
+      poly(c,face,side<0?'#5d695e':'#525c53')
+      poly(c,[face[5],face[6],[x-5,yAt(x)+o0+side*18+9],[e-11,yAt(e)+o1+side*21+10]],'#35423b')
+      poly(c,[face[0],face[1],face[2],[xx-4,face[2][1]+5],[x+12,face[1][1]+4]],'#768074')
+      for(let j=0;j<3;j++){
+        const x0=x+4+j*7,yy=yAt(x0)+o0+4+j*5
+        poly(c,[[x0,yy],[x0+(e-x)*.45,yy-2],[x0+(e-x)*.39,yy+1],[x0+3,yy+3]],'#424e46')
+      }
+    }
+  }
+  // The blocked edge itself stays crisp. At the two route ends, a low
+  // fractured rock shelf closes the corridor rather than an abrupt void.
+  band(a,b,x=>-width(x)-3,x=>width(x)+3,'#39433b')
+  band(a,b,x=>-width(x),x=>width(x),'#59614c')
+  for(const side of [-1,1]){
+    band(a,b,x=>rim(x,side),x=>rim(x,side)-side*7,side<0?'#777c65':'#333e36')
+    band(a,b,x=>rim(x,side)-side*7,x=>rim(x,side)-side*(19+7*noise(x,side*40)),side<0?'#656d55':'#485440')
+  }
+  for(const [end,side] of [[minX,-1],[maxX,1]]){
+    if(!visible(end,180))continue
+    const w=width(end),y=yAt(end)
+    poly(c,[[end,y-w],[end+side*65,y-w-27],[end+side*106,y-w+27],[end+side*84,y+w-17],
+      [end+side*45,y+w+48],[end,y+w]],'#424d42')
+    for(let o=-w;o<w;o+=26){
+      const r=seed(end,o,34),e=Math.min(w,o+23),h=12+Math.floor(r*25),outer=end+side*(24+r*28)
+      poly(c,[[end,y+o-h],[outer,y+o-h-8],[outer+side*9,y+e-h-4],[end,y+e-h]],'#77796b')
+      poly(c,[[end,y+o-h],[end,y+e-h],[end,y+e],[end,y+o]],'#4b5449')
+      c.fillStyle='#93917a';c.fillRect(Math.min(end,outer),y+o-h,Math.abs(outer-end),2)
+    }
+  }
+  const routeSplit=x=>151*smooth((x+3020)/280)*(1-smooth((x+1740)/360))
+  const lane=(x,side)=>side*routeSplit(x)
+  const laneWidth=x=>24+16*(1-smooth(routeSplit(x)/151))
+  // The approach splits at the twin bells, runs behind either side of
+  // the real central watchhouse, then rejoins at the shutter stair.
+  for(const side of [-1,1]){
+    const lo=x=>lane(x,side)-laneWidth(x)-noise(x,side*31)*9
+    const hi=x=>lane(x,side)+laneWidth(x)+noise(x,side*40)*7
+    band(Math.max(a,minX+8),Math.min(b,-960),x=>lo(x)-8,x=>hi(x)+8,'#686d52')
+    band(Math.max(a,minX+8),Math.min(b,-960),lo,hi,'#837763')
+    band(Math.max(a,minX+8),Math.min(b,-960),x=>lo(x)+5,x=>hi(x)-5,'#8b8068')
+  }
+  // Later the rough footpath becomes stone landings at the lower beacon,
+  // wind gate and optical court. Use a muted, broad worn strip instead
+  // of a decorative paving grid; the actual moving structures render above.
+  const lo=x=>-42-10*noise(x,13),hi=x=>42+11*noise(x,27)
+  band(Math.max(a,-972),b,x=>lo(x)-13,x=>hi(x)+10,'#69705a')
+  band(Math.max(a,-972),b,lo,hi,'#857b64')
+  band(Math.max(a,775),Math.min(b,1660),x=>-width(x)+14,x=>width(x)-14,'#74776a')
+  band(Math.max(a,2420),Math.min(b,3220),x=>-width(x)+9,x=>width(x)-9,'#77786c')
+  band(Math.max(a,2420),Math.min(b,3220),x=>-width(x)+15,x=>width(x)-15,'#818072')
+  // Fine terrain marks are in clusters according to the land, not
+  // uniform diamonds. The actual path stays clear of tall obstacles.
+  const onPath=(x,o)=>x<-960?Math.min(Math.abs(o-lane(x,-1)),Math.abs(o-lane(x,1)))<laneWidth(x)+3:Math.abs(o)<48
+  for(let x=Math.floor((left-70)/18)*18;x<right+70;x+=18){
+    if(x<minX+10||x>maxX-10)continue
+    for(let row=-Math.ceil(width(x)/16);row<=Math.ceil(width(x)/16);row++){
+      const r=seed(x,row,4),xx=x+Math.floor(r*14),o=row*16+Math.floor(seed(x,row,10)*12)-6,y=yAt(xx)+o
+      if(xx>maxX-10||Math.abs(o)>width(xx)-12)continue
+      const pathMark=onPath(xx,o),stoneCourt=(xx>775&&xx<1660)||(xx>2420&&xx<3220)
+      const f=noise(xx,o)
+      if(pathMark||stoneCourt){
+        // Thin fractured slate fragments and worn seams are flat underfoot.
+        if(r>.62&&f>-.42){
+          const w=3+Math.floor(seed(xx,o,5)*13)
+          poly(c,[[xx-3,y],[xx+w-1,y-2],[xx+w+2,y+1],[xx+w-4,y+4],[xx-4,y+3]],stoneCourt?'#686d65':'#756d59')
+          c.fillStyle=stoneCourt?'#a19c87':'#a2977a';c.fillRect(xx-1,y-1,Math.max(2,w*.55),1)
+        }
+        if(stoneCourt&&r>.76){
+          c.fillStyle='#656961';c.fillRect(xx,y+5,9+Math.floor(r*12),1)
+        }
+        continue
+      }
+      if(f>.04&&r>.18){
+        const v=seed(xx,o,53),w=4+v*13,h=3+seed(xx,o,42)*5
+        const col=f>.46?'#626f53':f>.29?'#5f6b50':'#57654b'
+        poly(c,[[xx-w*.6,y+1],[xx-w*.2,y-h],[xx+w*.7,y-h*.7],[xx+w,y+1],[xx+w*.5,y+h],[xx-w*.4,y+h*.6]],col)
+        for(let i=0;i<3+Math.floor(v*3);i++){
+          const px=xx-Math.floor(w/2)+Math.floor(seed(xx,o,i+2)*w*1.8),py=y-3+Math.floor(seed(xx,o,i+19)*7),hh=2+Math.floor(seed(px,py,7)*5)
+          c.fillStyle=i%3===0?'#8d916d':i%3===1?'#71805a':'#44573f'
+          c.fillRect(px,py-hh,1,hh);c.fillRect(px+1,py-hh,2,1)
+        }
+      }else if(f<-.19&&r>.27){
+        const w=4+Math.floor(seed(x,row,31)*13),h=2+Math.floor(r*4)
+        poly(c,[[xx-w*.7,y+1],[xx+2,y-h],[xx+w,y-h/2],[xx+w-1,y+h*.7],[xx+2,y+h]],'#535e4e')
+        c.fillStyle='#727c63';c.fillRect(xx+1,y-h+1,Math.max(2,w/3),1)
+      }else if(r>.82){
+        c.fillStyle='#96927a';c.fillRect(xx,y,3,1);c.fillStyle='#454f42';c.fillRect(xx+1,y+2,5,1)
+      }
+    }
+  }
+  for(let x=Math.floor((left-20)/11)*11;x<right+20;x+=11){
+    if(x<minX+12||x>maxX-12)continue
+    for(let j=-Math.ceil(width(x)/11);j<=Math.ceil(width(x)/11);j++){
+      const r=seed(x,j,61),xx=x+Math.floor(r*9),o=j*11+Math.floor(seed(x,j,12)*9)
+      if(Math.abs(o)>width(xx)-5||r<.38)continue
+      const y=yAt(xx)+o,track=onPath(xx,o)
+      c.fillStyle=track?(r>.73?'#9e927755':'#6a62513d'):(r>.73?'#8a947155':'#3b4b3b48')
+      c.fillRect(xx,y,1+Math.floor(r*3),1)
+    }
+  }
+  // Retained stone thresholds on the real stair approaches, low contrast
+  // to mark the transition without suggesting another blocking gate.
+  for(const [from,to] of [[-1510,-1400],[185,257],[1760,1827],[3650,3720]]){
+    for(let x=from;x<to;x+=18){
+      if(!visible(x,50))continue
+      band(x,x+15,-49,49,'#737665',9)
+      band(x,x+3,-49,49,'#a49d83',9)
+      band(x+14,x+16,-49,49,'#555e53',9)
+    }
+  }
+  // Vegetation is physically beyond the walkable verge. Scale and
+  // silhouettes reflect the windy uplands: scattered bent pines and
+  // low thorn, never a dense forest or fake obstacle inside the lanes.
+  for(let x=Math.floor((left-220)/117)*117;x<right+220;x+=117){
+    const r=seed(x,1,55)
+    for(const side of [-1,1]){
+      const v=seed(x,side,12)
+      const xx=x+Math.round(v*53),o=side*(width(xx)+100+(side>0?81:0)+Math.round(v*93)),yy=yAt(xx)+o
+      if(v>.56){
+        const scale=.52+v*.16
+        dot(c,xx,yy,37,12,'#23332e70')
+        prop(c,imgs,'pine',xx,yy,scale)
+      }else if(v>.22){
+        dot(c,xx,yy,28,8,'#283b3370')
+        prop(c,imgs,v>.43?'rock':v>.33?'thorn':'bush',xx,yy,.55+r*.35)
+      }
+      const oo=side*(width(x)+29+(side>0?24:0)),y=yAt(x)+oo
+      if(r>.32&&v<.8){
+        dot(c,x-15,y,18,5,'#2c382e58')
+        prop(c,imgs,r>.63?'rock':'fern',x-15,y,.36+r*.24)
+      }
+    }
+  }
+  // Fixed architecture belongs to the route: the charcoal keeper's
+  // shelter and signal towers sit on the inaccessible shoulders.
+  for(const [x,side,key,scale] of [[-960,-1,'tower',.62],[-280,-1,'cottage',.57],[205,-1,'tower',.56],
+      [675,-1,'tower',.53],[1700,-1,'tower',.58],[2366,-1,'tower',.7],[3454,-1,'tower',.72]]){
+    if(!visible(x,250))continue
+    const y=yAt(x)+side*(width(x)+43)
+    dot(c,x,y,57,15,'#26352c82')
+    prop(c,imgs,key,x,y,scale)
+  }
+  for(const x of [-3370,-2910,-1780,-950,-540,-280,430,710,1850,2366,3454,4010]){
+    if(!visible(x,100))continue
+    const y=yAt(x)-width(x)-3,g=c.createRadialGradient(x,y-18,1,x,y-18,62)
+    g.addColorStop(0,'#f4b56c35');g.addColorStop(1,'#f4b56c00')
+    c.fillStyle=g;c.fillRect(x-62,y-80,124,124)
+    prop(c,imgs,'lamp',x,y,.50)
+  }
+}
+
 function paintGround(c, game, bounds, imgs) {
   const { left, top, right, bottom } = bounds
   const [edge, ground, trail, alternate, lamp, props] = PALETTES[game.data.style]
@@ -434,6 +631,7 @@ function paintGround(c, game, bounds, imgs) {
     }
   }
   if(game.chapter===4&&!game.memory&&game.data.layout===2){paintRoyalShip(c,game,bounds,imgs);return}
+  if(game.chapter===5&&!game.memory){paintBeaconHills(c,game,bounds,imgs);paintTwinWatch(c,game,bounds,'static',0);return}
   const xx0 = Math.floor(left / 46) * 46 - 46
   const yy0 = Math.floor(top / 12) * 12 - 24
   for (let y = yy0; y < bottom + 24; y += 12) {
@@ -615,7 +813,6 @@ function paintGround(c, game, bounds, imgs) {
       prop(c, imgs, 'lamp', lx, ly, 0.55)
     }
   }
-  if(game.chapter===5&&!game.memory)paintTwinWatch(c,game,bounds,'static',0)
   if(game.chapter===10&&!game.memory){paintMenderYard(c,game,bounds,'static');paintTextileQuarter(c,game,bounds,imgs,'blocks')}
   if(game.chapter===7&&!game.memory)paintMintTransfer(c,game,bounds,imgs,'static')
   if(game.chapter===12&&!game.memory){paintPublicApproach(c,game,bounds,'static',imgs);paintMusterYard(c,game,bounds)}
@@ -2350,13 +2547,27 @@ function paintTwinWatch(c,game,bounds,part,time){
           slab(tower+dx,tower+dx+9,mid-17,mid-9,93,'#a3a58f','#6d7568')
         }
       }else{
-        const h=kind==='wall'?16:11
-        slab(a,z,l,u,h,'#777d6e','#525b55')
-        for(let o=l+2;o<u-1;o+=15)for(let x=a+(Math.floor(o/15)%2)*8;x<z;x+=19){
-          const x0=Math.max(a,x),v=Math.min(z,x+18)
-          const col=['#6c7568','#8e8c76','#7c8270','#59675e'][Math.floor(seed(x,o,3)*4)]
-          poly(c,r(x0,v,o,Math.min(u,o+13),h),col)
-          if(seed(x,o,4)>.76)poly(c,r(x0+2,Math.max(x0+2,v-3),o+1,Math.min(u,o+3),h+1),'#a6a18a')
+        // Footprint is unchanged: foundation stones touch every edge of
+        // the real blocking slab. Fallen cairns have irregular stacked
+        // stones and a broad base; the surviving walls have a second course.
+        slab(a,z,l,u,7,'#666e61','#444e47')
+        for(let o=l+2;o<u-1;o+=21){
+          for(let x=a+(Math.floor(o/21)%2)*8-8;x<z;x+=23){
+            const x0=Math.max(a,x),v=Math.min(z,x+22),oe=Math.min(u,o+20)
+            if(v<x0+3||oe<o+3)continue
+            const n=seed(x,o,11),h=kind==='wall'?22+Math.floor(n*8):10+Math.floor(n*19)
+            const col=['#6c7568','#8e8c76','#7c8270','#59675e'][Math.floor(seed(x,o,3)*4)]
+            poly(c,[q(x0,o+3,h),q(Math.min(v,x0+5),o,h),q(v-1,o+2,h),q(v,oe-2,h),
+              q(Math.max(x0,v-5),oe,h),q(x0,oe-3,h)],col)
+            poly(c,[q(x0,oe-3,h),q(Math.max(x0,v-5),oe,h),q(v,oe-2,h),q(v,oe-2,5),
+              q(Math.max(x0,v-5),oe,5),q(x0,oe-3,5)],'#505a51')
+            poly(c,[q(v-1,o+2,h),q(v,oe-2,h),q(v,oe-2,5),q(v-1,o+2,5)],'#434e48')
+            poly(c,[q(x0+2,o+3,h),q(v-3,o+3,h),q(v-4,o+5,h),q(x0+2,o+5,h)],'#a6a18a')
+            if(kind==='wall'&&n>.44){
+              poly(c,[q(x0+3,o+4,h+7),q(v-3,o+4,h+7),q(v-2,oe-3,h+7),q(x0+2,oe-3,h+7)],'#8c8d79')
+              poly(c,[q(x0+2,oe-3,h+7),q(v-2,oe-3,h+7),q(v-2,oe-3,h),q(x0+2,oe-3,h)],'#676e61')
+            }
+          }
         }
       }
     }
@@ -3579,6 +3790,12 @@ export function drawCampaignTerrain(c, game, bounds, imgs, time) {
   if (game.chapter === 6 && !game.memory) {paintOuterNave(c,game,bounds,'dynamic',imgs);paintOssuary(c,game,bounds,imgs)}
   if (game.chapter === 7 && !game.memory) {paintMintTransfer(c,game,bounds,imgs,'dynamic');paintAssay(c,game,bounds)}
   if (game.chapter === 5 && !game.memory) paintTwinWatch(c,game,bounds,'dynamic',time)
+  if(game.chapter===5&&!game.memory&&left<-630&&right>-900){
+    const x=-772,y=pathY(game.data.path,x)-game.width-6
+    dot(c,x,y,35,9,'#30382d')
+    prop(c,imgs,game.index>0?'litbeacon':'beacon',x,y,.62)
+  }
+
   if (game.chapter === 10 && !game.memory) {paintMenderYard(c,game,bounds,'dynamic');paintTextileQuarter(c,game,bounds,imgs,'gates');paintCistern(c,game,bounds,imgs,time)}
   if (game.chapter === 9 && !game.memory) {
     paintGranaryYard(c,game,bounds,imgs,'dynamic')
